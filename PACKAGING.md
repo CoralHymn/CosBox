@@ -205,6 +205,22 @@ Android 的 `versionName` / `versionCode` 由 Tauri 在构建时按 `tauri.conf.
 的版本自动写入（`versionCode = major*1000000 + minor*1000 + patch`），无需手改
 `tauri.properties`。
 
+## CNB 云原生构建（.cnb.yml）
+
+| 触发 | 流水线 |
+| --- | --- |
+| push / PR 到 `main`、`dev` | `verify`：`check` / `lint` / `test` / `build` |
+| 推送 `v*` tag | `verify`（含四处版本号校验）→ `windows-nsis` + `android` 并行构建 → `release` 建 CNB Release 并上传附件 |
+
+- Windows 在 Linux 上交叉编译（`cargo-xwin`），只产出 NSIS 的
+  `setup.exe`。MSI 需 Windows 构建，仍走 GitHub Actions 流程。
+- 密钥未接入。接入时取消 `.cnb.yml` 里 windows / android 流水线注释掉
+  的 `imports`，密钥仓库文件里填入下列变量（与 GitHub Secrets 同名）：
+  `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`、
+  `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
+  `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。变量缺失时 Windows 不
+  生成 updater `.sig`、Android 产出未签名包。
+
 ## 已知坑
 
 - `/llm-proxy` 只在 `npm run dev` / `preview` 生效；打包版由
