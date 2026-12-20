@@ -40,7 +40,6 @@ import {
 export const ICONS = {
 	/** 多工作区（图层堆叠）。 */
 	layers: Layers,
-	/** 退出到工作区选择。 */
 	'log-out': LogOut,
 	/** 重命名。 */
 	pencil: Pencil,

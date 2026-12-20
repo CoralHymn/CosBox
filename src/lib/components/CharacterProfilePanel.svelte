@@ -11,7 +11,6 @@
 		workspaceName: string;
 		/** 演示状态变化高亮脉冲。 */
 		pulse?: number;
-		onOpenState: () => void;
 		onOpenWardrobe: () => void;
 		onOpenSchedule: () => void;
 		onOpenTimeline: () => void;
@@ -22,7 +21,6 @@
 		characterState,
 		workspaceName,
 		pulse = 0,
-		onOpenState,
 		onOpenWardrobe,
 		onOpenSchedule,
 		onOpenTimeline
@@ -99,13 +97,6 @@
 			</div>
 
 			<div class="character-capabilities" aria-label="角色相关能力">
-				<button class="character-capability" aria-label="状态" onclick={onOpenState}>
-					<span class="character-capability-ico"><Icon name="user" size={15} /></span>
-					<span>
-						<strong>状态</strong>
-						<small>编辑穿着、属性与当前状态</small>
-					</span>
-				</button>
 				<button class="character-capability" aria-label="衣柜" onclick={onOpenWardrobe}>
 					<span class="character-capability-ico"><Icon name="shirt" size={15} /></span>
 					<span>

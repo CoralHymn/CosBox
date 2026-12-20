@@ -25,7 +25,7 @@ export type ThemeColorKey =
 
 /** 主题配置：预设 id + 颜色覆盖 + 背景图。 */
 export interface ThemeConfig {
-	/** 当前预设 id：'default' | 'claude' | 'discord' | 'verge' | 'custom'。 */
+	/** 当前预设 id：'default' | 'claude' | 'discord' | 'verge' | 'light' | 'custom'。 */
 	presetId: string;
 	/** 已应用的颜色值（键与 ThemeColorKey 一致，值为 CSS 颜色）。 */
 	colors: Partial<Record<ThemeColorKey, string>>;
@@ -227,6 +227,28 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
 			warn: '#f5c542',
 			err: '#ff5d5d'
 		}
+	},
+	{
+		id: 'light',
+		label: '浅色',
+		description: '雾白画布 + 白色卡片 + 靛蓝主色，明亮清晰。',
+		colors: {
+			bg: '#f4f5f8',
+			'bg-elevated': '#ffffff',
+			panel: '#ffffff',
+			'panel-2': '#f0f2f6',
+			border: 'rgba(15, 23, 42, 0.08)',
+			'border-strong': 'rgba(15, 23, 42, 0.14)',
+			text: '#111827',
+			'text-dim': '#4b5563',
+			'text-faint': '#8b95a7',
+			accent: '#6366f1',
+			'accent-dim': 'rgba(99, 102, 241, 0.12)',
+			'accent-2': '#4f46e5',
+			ok: '#059669',
+			warn: '#d97706',
+			err: '#dc2626'
+		}
 	}
 ];
 
@@ -290,6 +312,14 @@ export function applyThemeToDocument(theme: ThemeConfig): void {
 	for (const [key, value] of Object.entries(resolveThemeCss(theme))) {
 		root.style.setProperty(key, value);
 	}
+	// 浅色主题（含 Claude 等浅底预设与自定义浅色）通过 data-theme 派生浮层遮罩、
+	// 阴影与悬停色等非颜色 token，避免硬编码深色假设。
+	const merged = { ...DEFAULT_THEME_COLORS, ...theme.colors };
+	if (isLightColor(merged.bg)) {
+		root.dataset.theme = 'light';
+	} else {
+		delete root.dataset.theme;
+	}
 	// 背景图与透明度直接写到专用图层元素的内联样式：
 	// 超长 data URL 存 CSS 变量在部分浏览器会解析失败（表现为背景变黑）。
 	const backdrop = document.querySelector<HTMLElement>('.theme-backdrop');
@@ -312,6 +342,35 @@ export function applyThemeToDocument(theme: ThemeConfig): void {
 		root.style.removeProperty('--bg-app-surface-2');
 		root.style.removeProperty('--bg-app-surface-3');
 	}
+}
+
+/** 判断颜色是否足够明亮（用于切换浅色外观 token）；非 hex 值保守视为深色。 */
+function isLightColor(color: string | undefined): boolean {
+	if (color === undefined) {
+		return false;
+	}
+	const trimmed = color.trim();
+	const full = trimmed.match(/^#([0-9a-f]{6})$/i);
+	const short = trimmed.match(/^#([0-9a-f]{3})$/i);
+	let value: number;
+	if (full !== null) {
+		value = parseInt(full[1]!, 16);
+	} else if (short !== null) {
+		value = parseInt(
+			short[1]!
+				.split('')
+				.map((char) => char + char)
+				.join(''),
+			16
+		);
+	} else {
+		return false;
+	}
+	const r = ((value >> 16) & 255) / 255;
+	const g = ((value >> 8) & 255) / 255;
+	const b = (value & 255) / 255;
+	const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	return luminance > 0.65;
 }
 
 /** 规范化背景图透明度（0-1，非法值回退 1）。 */

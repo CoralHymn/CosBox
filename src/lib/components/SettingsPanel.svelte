@@ -281,11 +281,15 @@
 			});
 	}
 
-	/** 选择预设：用预设完整颜色覆盖并保存。 */
+	/** 选择预设：用预设完整颜色覆盖并保存；浅色预设回到原型纯净浅底，移除背景图。 */
 	function selectThemePreset(id: string): void {
 		const preset = findThemePreset(id);
 		themePresetId = id;
 		themeColors = preset ? { ...preset.colors } : {};
+		if (id === 'light') {
+			officialBackgroundId = '';
+			themeBackground = '';
+		}
 		void persistTheme();
 	}
 

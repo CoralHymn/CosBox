@@ -249,7 +249,7 @@
 		position: fixed;
 		inset: 0;
 		background: rgba(4, 6, 10, 0.6);
-		z-index: 110;
+		z-index: 130;
 		display: flex;
 		align-items: center;
 		justify-content: center;

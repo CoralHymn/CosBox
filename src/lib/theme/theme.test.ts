@@ -63,9 +63,25 @@ describe('THEME_PRESETS', () => {
 
 describe('findThemePreset', () => {
 	it('按 id 命中预设', () => {
+		expect(findThemePreset('default')?.label).toContain('CosBox');
 		expect(findThemePreset('claude')?.label).toContain('Claude');
 		expect(findThemePreset('discord')?.label).toContain('Discord');
 		expect(findThemePreset('verge')?.label).toContain('Verge');
+		expect(findThemePreset('light')?.label).toContain('浅色');
+	});
+
+	it('浅色预设使用浅色调色板', () => {
+		expect(findThemePreset('light')?.colors).toMatchObject({
+			bg: '#f4f5f8',
+			'bg-elevated': '#ffffff',
+			'panel-2': '#f0f2f6',
+			text: '#111827',
+			accent: '#6366f1',
+			'accent-2': '#4f46e5',
+			ok: '#059669',
+			warn: '#d97706',
+			err: '#dc2626'
+		});
 	});
 
 	it('未知 id（含 custom）返回 undefined', () => {

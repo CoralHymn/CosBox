@@ -6,29 +6,31 @@
 		formatWorldTime,
 		sortScheduleEntries
 	} from '../core/state';
-	import type { CharacterState, OutfitSlot, StatePatch } from '../core/types';
+	import type { CharacterState, OutfitSlot } from '../core/types';
 	import { wardrobeItemsForSlot } from '../context/state-summary';
 	import { getEditionRules, isWardrobeItemHidden } from '../platform/edition';
 
 	interface Props {
 		characterState: CharacterState;
-		onUpdate: (patch: StatePatch, desc: string) => void;
 	}
 
-	let { characterState, onUpdate }: Props = $props();
+	let { characterState }: Props = $props();
 
 	const rules = getEditionRules();
 	const slots = rules.outfitSlots;
 
-	const wardrobe = $derived(characterState.outfit.wardrobe);
-	const visibleWardrobe = $derived(wardrobe.filter((item) => !isWardrobeItemHidden(item, rules)));
+	const visibleWardrobe = $derived(
+		characterState.outfit.wardrobe.filter((item) => !isWardrobeItemHidden(item, rules))
+	);
 
 	/** 每个槽位的真实衣柜候选（按版本可见性过滤）。 */
 	const slotGroups = $derived(
-		slots.map((slot) => ({
-			...slot,
-			items: wardrobeItemsForSlot(visibleWardrobe, slot.key)
-		}))
+		slots
+			.map((slot) => ({
+				...slot,
+				items: wardrobeItemsForSlot(visibleWardrobe, slot.key)
+			}))
+			.filter((group) => group.items.length > 0)
 	);
 
 	const accessoryItems = $derived(wardrobeItemsForSlot(visibleWardrobe, 'accessory'));
@@ -46,20 +48,6 @@
 		return value !== null && value.trim() !== '' ? value : '未穿';
 	}
 
-	function wearSlot(slot: OutfitSlot, item: string): void {
-		const patch: Partial<CharacterState['outfit']> = {};
-		patch[slot] = item;
-		onUpdate({ outfit: patch }, '更新穿着');
-	}
-
-	function toggleAccessory(name: string): void {
-		const current = characterState.outfit.accessories;
-		const next = current.includes(name)
-			? current.filter((item) => item !== name)
-			: [...current, name];
-		onUpdate({ outfit: { accessories: next } }, '更新穿着');
-	}
-
 	function placeName(locationId: string | undefined): string {
 		if (locationId === undefined || locationId === '') {
 			return '';
@@ -75,7 +63,7 @@
 <div class="panel wardrobe-schedule-panel">
 	<h2 class="panel-title">衣柜日程</h2>
 	<p class="panel-sub">
-		当前穿着、真实衣柜快速换装与日程安排；完整维护仍在「世界」中的衣柜与日程页。
+		只读查看当前穿着、真实衣柜预设与日程安排；换装与维护请前往主界面「角色 → 状态」或「世界 → 衣柜」。
 	</p>
 
 	<div class="card">
@@ -111,32 +99,30 @@
 	</div>
 
 	<div class="card">
-		<h3 class="card-title">快速换装</h3>
+		<div class="ws-card-head">
+			<h3 class="card-title">衣柜预设</h3>
+			<span class="badge-pill">只读</span>
+		</div>
 		{#if visibleWardrobe.length === 0}
 			<p class="empty-hint">衣柜里还没有可用衣物，可在「世界 → 衣柜」添加。</p>
 		{:else}
 			{#each slotGroups as group (group.key)}
-				{#if group.items.length > 0}
-					<div class="ws-quick-group">
-						<div class="ws-quick-label">{group.label}</div>
-						<div class="ws-quick-chips">
-							{#each group.items as item (item.id)}
-								{@const active = characterState.outfit[group.key] === item.name}
-								<button
-									type="button"
-									class="quick-wear-chip"
-									class:active
-									aria-pressed={active}
-									aria-label={`${group.label}：${item.name}`}
-									title={item.description}
-									onclick={() => wearSlot(group.key, item.name)}
-								>
-									{item.name}
-								</button>
-							{/each}
-						</div>
+				<div class="ws-quick-group">
+					<div class="ws-quick-label">{group.label}</div>
+					<div class="ws-quick-chips">
+						{#each group.items as item (item.id)}
+							{@const active = characterState.outfit[group.key] === item.name}
+							<span
+								class="quick-wear-chip"
+								class:active
+								aria-current={active ? 'true' : undefined}
+								title={item.description}
+							>
+								{item.name}
+							</span>
+						{/each}
 					</div>
-				{/if}
+				</div>
 			{/each}
 			{#if accessoryItems.length > 0}
 				<div class="ws-quick-group">
@@ -144,17 +130,14 @@
 					<div class="ws-quick-chips">
 						{#each accessoryItems as item (item.id)}
 							{@const active = characterState.outfit.accessories.includes(item.name)}
-							<button
-								type="button"
+							<span
 								class="quick-wear-chip"
 								class:active
-								aria-pressed={active}
-								aria-label={`配饰：${item.name}`}
+								aria-current={active ? 'true' : undefined}
 								title={item.description}
-								onclick={() => toggleAccessory(item.name)}
 							>
 								{item.name}
-							</button>
+							</span>
 						{/each}
 					</div>
 				</div>
@@ -273,6 +256,7 @@
 	}
 
 	.quick-wear-chip {
+		display: inline-flex;
 		padding: 5px 9px;
 		border: 1px solid var(--border-1);
 		border-radius: 999px;
@@ -280,15 +264,6 @@
 		color: var(--text-2);
 		font-size: 12px;
 		line-height: 1.3;
-		transition:
-			border-color 0.12s,
-			background 0.12s,
-			color 0.12s;
-	}
-
-	.quick-wear-chip:hover {
-		border-color: var(--accent);
-		color: var(--text-1);
 	}
 
 	.quick-wear-chip.active {

@@ -64,7 +64,13 @@ export const TAB_META: Record<TabId, TabMeta> = {
 		primary: 'characters',
 		place: 'main'
 	},
-	state: { id: 'state', label: '状态', icon: 'user', primary: 'chat', place: 'inspector' },
+	state: {
+		id: 'state',
+		label: '状态',
+		icon: 'user',
+		primary: 'characters',
+		place: 'main'
+	},
 	locations: {
 		id: 'locations',
 		label: '地点',
@@ -103,7 +109,7 @@ export const TAB_META: Record<TabId, TabMeta> = {
 
 /** 二级导航：一级入口下的内容页。 */
 export const SECONDARY_NAV: Partial<Record<PrimaryId, readonly TabId[]>> = {
-	characters: ['character', 'prompts', 'transfer'],
+	characters: ['character', 'state', 'prompts', 'transfer'],
 	world: ['locations', 'wardrobe', 'schedule', 'world']
 };
 
@@ -165,7 +171,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = SETTINGS_GROUPS
 	(group) => group.items
 );
 
-/** 移动端功能菜单：状态 / 版本 / 上下文由检视器底部 Sheet 承载，这里不重复列出。 */
+/** 移动端功能菜单：只读检视与上下文由聊天页底部 Sheet 承载，状态编辑在角色二级页面。 */
 export const MOBILE_FEATURE_GROUPS: readonly {
 	label: string;
 	items: readonly { id: TabId; label: string; icon: IconName }[];
@@ -174,6 +180,7 @@ export const MOBILE_FEATURE_GROUPS: readonly {
 		label: '角色与世界',
 		items: [
 			{ id: 'character', label: '角色档案', icon: 'user' },
+			{ id: 'state', label: '状态编辑', icon: 'user' },
 			{ id: 'locations', label: '地点', icon: 'map-pin' },
 			{ id: 'wardrobe', label: '衣柜', icon: 'shirt' },
 			{ id: 'schedule', label: '日程', icon: 'calendar-days' },

@@ -12,6 +12,11 @@
 		providerLabel: string;
 		snapshotCount: number;
 		busy?: boolean;
+		sidebarOpen?: boolean;
+		onToggleSidebar?: () => void;
+		inspectorOpen?: boolean;
+		showInspectorToggle?: boolean;
+		onToggleInspector?: () => void;
 	}
 
 	let {
@@ -20,7 +25,12 @@
 		timeText,
 		providerLabel,
 		snapshotCount,
-		busy = false
+		busy = false,
+		sidebarOpen = true,
+		onToggleSidebar,
+		inspectorOpen = true,
+		showInspectorToggle = false,
+		onToggleInspector
 	}: Props = $props();
 
 	const currentMeta = $derived(workspaces.find((meta) => meta.id === currentWorkspaceId) ?? null);
@@ -58,6 +68,19 @@
 		<span class="brand-mark" aria-hidden="true"></span>
 		<span>CosBox</span>
 	</div>
+	{#if onToggleSidebar}
+		<button
+			class="titlebar-toggle"
+			class:active={sidebarOpen}
+			type="button"
+			title="展开/收起左侧工作区侧栏"
+			aria-label="切换工作区侧栏"
+			aria-pressed={sidebarOpen}
+			onclick={onToggleSidebar}
+		>
+			<Icon name="sidebar-left" size={16} />
+		</button>
+	{/if}
 	<div class="titlebar-ws" title="当前工作区" data-tauri-drag-region>
 		{#if currentMeta !== null}
 			<WorkspaceAvatar meta={currentMeta} size={16} />
@@ -72,6 +95,19 @@
 	<span class="chip titlebar-chip"><span class="dot"></span>{snapshotCount} 快照</span>
 	{#if busy}
 		<span class="chip busy titlebar-chip"><span class="dot"></span>思考中…</span>
+	{/if}
+	{#if showInspectorToggle && onToggleInspector}
+		<button
+			class="titlebar-toggle"
+			class:active={inspectorOpen}
+			type="button"
+			title="开关右侧状态检视器"
+			aria-label="切换检视器"
+			aria-pressed={inspectorOpen}
+			onclick={onToggleInspector}
+		>
+			<Icon name="sidebar" size={16} />
+		</button>
 	{/if}
 	<div class="titlebar-controls">
 		<button class="titlebar-control" aria-label="最小化" title="最小化" onclick={minimize}>

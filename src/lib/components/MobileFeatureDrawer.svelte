@@ -54,7 +54,7 @@
 		{#each MOBILE_FEATURE_GROUPS as group (group.label)}
 			<div class="feature-group">{group.label}</div>
 			{#if group.label === '角色与世界'}
-				<div class="feature-group-hint">状态、版本与上下文在聊天页点「实时状态」</div>
+				<div class="feature-group-hint">版本与上下文在聊天页点「实时状态」只读查看；状态编辑在这里</div>
 			{/if}
 			{#each group.items as item (item.id)}
 				<button

@@ -6,29 +6,18 @@
 	interface Props {
 		workspaces: WorkspaceMeta[];
 		currentId: string | null;
-		currentName: string;
 		/** 侧栏展开状态（桌面折叠由宽度动画控制）。 */
 		open?: boolean;
 		busy?: boolean;
-		/** Tauri 桌面版：切换入口在标题栏，侧栏只保留工作区列表。 */
-		hideSwitcher?: boolean;
-		hideExit?: boolean;
 		onEnter: (id: string) => void;
-		onManage: () => void;
-		onExit: () => void;
 	}
 
 	let {
 		workspaces,
 		currentId,
-		currentName,
 		open = true,
 		busy = false,
-		hideSwitcher = false,
-		hideExit = false,
-		onEnter,
-		onManage,
-		onExit
+		onEnter
 	}: Props = $props();
 
 	let keyword = $state('');
@@ -67,27 +56,6 @@
 <aside class="workspace-sidebar" class:collapsed={!open} aria-label="工作区">
 	<div class="ws-side-inner">
 		<div class="ws-side-head">
-			{#if hideSwitcher}
-				<div class="world-switcher static" title={currentName}>
-					<span class="world-switcher-left">
-						<span class="world-dot"></span>
-						<span class="nav-workspace-name">{currentName || '未选择工作区'}</span>
-					</span>
-				</div>
-			{:else}
-				<button
-					class="world-switcher nav-workspace-switch"
-					title="管理工作区"
-					aria-label="管理工作区"
-					onclick={onManage}
-				>
-					<span class="world-switcher-left">
-						<span class="world-dot"></span>
-						<span class="nav-workspace-name">{currentName || '未选择工作区'}</span>
-					</span>
-					<span class="world-switcher-caret"><Icon name="chevron-down" size={12} /></span>
-				</button>
-			{/if}
 			<div class="session-search-row">
 				<div class="search-box">
 					<Icon name="search" size={14} />
@@ -129,16 +97,5 @@
 				<p class="empty-hint">没有匹配的工作区</p>
 			{/each}
 		</div>
-		{#if !hideExit}
-			<button
-				class="ws-side-exit"
-				title="退出到工作区选择"
-				aria-label="退出到工作区选择"
-				onclick={onExit}
-			>
-				<Icon name="log-out" size={14} />
-				<span>退出到工作区选择</span>
-			</button>
-		{/if}
 	</div>
 </aside>

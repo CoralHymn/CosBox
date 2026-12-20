@@ -71,20 +71,16 @@ if (seed > 0) {
 const t0 = Date.now();
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 const t1 = Date.now();
-await page.locator('.ws-enter').first().waitFor({ state: 'visible', timeout: 30000 });
-const t2 = Date.now();
-let t3 = -1;
 let chatFailed = false;
 try {
-	await page.locator('.ws-enter').filter({ hasText: '默认工作区' }).click();
+	// 启动自动进入当前/默认工作区，无工作区选择页。
 	await page.getByPlaceholder(/输入消息/).first().waitFor({ state: 'visible', timeout: 30000 });
-	t3 = Date.now();
 } catch {
-	t3 = Date.now();
 	chatFailed = true;
 }
+const t2 = Date.now();
 console.log(
-	`[${url}] seed=${seed}: domcontentloaded=${t1 - t0}ms | landing-visible=${t2 - t1}ms | enter→chat=${t3 - t2}ms | total=${t3 - t0}ms${chatFailed ? ' (CHAT TIMEOUT)' : ''}`
+	`[${url}] seed=${seed}: domcontentloaded=${t1 - t0}ms | auto-enter→chat=${t2 - t1}ms | total=${t2 - t0}ms${chatFailed ? ' (CHAT TIMEOUT)' : ''}`
 );
 console.log('page errors:', errors.length === 0 ? '(none)' : errors.join(' | '));
 await browser.close();

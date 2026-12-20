@@ -138,8 +138,6 @@
 	import VersionPanel from '../lib/components/VersionPanel.svelte';
 	import WardrobePanel from '../lib/components/WardrobePanel.svelte';
 	import WorldInfoPanel from '../lib/components/WorldInfoPanel.svelte';
-	import WorkspaceHome from '../lib/components/WorkspaceHome.svelte';
-	import WorkspaceListHome from '../lib/components/WorkspaceListHome.svelte';
 	import WorkspaceModal from '../lib/components/WorkspaceModal.svelte';
 	import WorkspaceSidebar from '../lib/components/WorkspaceSidebar.svelte';
 	import MobileFeatureDrawer from '../lib/components/MobileFeatureDrawer.svelte';
@@ -199,10 +197,6 @@
 	const demoFeaturesEnabled = !tauriDesktop;
 	/** 是否处于移动端视口（≤768px）：决定是否渲染移动端外壳。 */
 	let isMobile = $state(false);
-	/** 移动端首屏底部标签：会话列表 / 设置菜单 / 全屏设置详情。 */
-	let mobileHomeTab = $state<'chat' | 'settings' | 'settings-detail'>('chat');
-	/** 移动端未进入工作区时选中的底部主导航（对话/角色/世界/记忆）。 */
-	let mobileLandingPrimary = $state<PrimaryId>('chat');
 	/** 移动端聊天页右上角「功能菜单」抽屉是否打开。 */
 	let mobileFeatureOpen = $state(false);
 	/** 移动端工作区抽屉是否打开（真实 WorkspaceRegistry 列表）。 */
@@ -261,7 +255,7 @@
 		return buildBaseSystemPrompt(name, profile);
 	}
 
-	/** 注册表与设置已加载：初始界面（工作区选择）可用。 */
+	/** 注册表与设置已加载：可以自动进入当前/首个工作区。 */
 	let booted = $state(false);
 	/** 首访示例工作区 id（null = 本次运行没有示例）。 */
 	let demoId = $state<string | null>(null);
@@ -279,7 +273,7 @@
 	let demoRolledBack = $state(false);
 	/** 状态变化脉冲：递增后重播预览高亮。 */
 	let demoPulse = $state(0);
-	/** 已进入某个工作区（主界面显示）；false 时显示工作区选择初始界面。 */
+	/** 已进入某个工作区：启动时自动进入当前工作区或第一个可用工作区，不再有选择界面。 */
 	let entered = $state(false);
 	/** 正在进入/切换/创建/复制/删除工作区（禁用相关操作，防竞态）。 */
 	let switchingWorkspace = $state(false);
@@ -373,23 +367,18 @@
 	);
 
 	/** 当前一级导航：由当前内容页与设置浮层状态统一推导。 */
-	const primary = $derived<PrimaryId>(
-		settingsOpen || tab === 'settings' ? 'settings' : primaryForTab(tab)
-	);
+	const primary = $derived<PrimaryId>(settingsOpen ? 'settings' : primaryForTab(tab));
 
 	/** 当前一级入口对应的二级导航（角色 / 世界）。 */
 	const secondaryTabs = $derived(
 		SECONDARY_NAV[primary]?.map((id) => TAB_META[id]) ?? []
 	);
 
-	/** 移动端当前生效的设置分组：进入工作区后由 mobileSettingsSection 控制，未进入由 mobileHomeTab 控制。 */
-	const activeMobileSettingsSection = $derived<SettingsSectionId | null>(
-		entered
-			? mobileSettingsSection
-			: mobileHomeTab === 'settings-detail'
-				? mobileSettingsSection
-				: null
-	);
+	/** 移动端设置浮层当前显示的分组详情（null = 设置分组菜单）。 */
+	const activeMobileSettingsSection = $derived<SettingsSectionId | null>(mobileSettingsSection);
+
+	/** 系统顶栏是否显示右侧检视器开关：聊天工作台且已进入工作区。 */
+	const showInspectorToggle = $derived(entered && tab === 'chat');
 
 	/** 当前是否处在示例工作区（非 Web 平台永远不视为演示工作区）。 */
 	const isDemoWorkspace = $derived(
@@ -475,7 +464,7 @@
 			return;
 		}
 		if (next === 'characters') {
-			if (tab !== 'character' && tab !== 'prompts' && tab !== 'transfer') {
+			if (tab !== 'character' && tab !== 'state' && tab !== 'prompts' && tab !== 'transfer') {
 				tab = 'character';
 			}
 			return;
@@ -505,11 +494,6 @@
 		}
 	}
 
-	/** 角色档案页直达状态编辑（桌面：聊天页检视器；移动端：聊天页状态 Sheet）。 */
-	function openCharacterState(): void {
-		openInspectorShortcut('state');
-	}
-
 	/** 角色档案页直达时间线。 */
 	function openCharacterTimeline(): void {
 		showVersions();
@@ -520,49 +504,68 @@
 		tab = next;
 	}
 
-	/** 切到指定内容页：桌面设置/检视器与移动端全屏页共用入口。 */
+	/** 切到指定内容页：桌面设置浮层/检视器与移动端全屏页共用入口。 */
 	function openTab(next: TabId): void {
 		settingsOpen = false;
+		mobileSettingsSection = null;
 		mobileInspectorOpen = false;
 		if (isMobile) {
-			mobileSettingsSection = null;
-			tab = next === 'settings' ? 'chat' : next;
-			if (next === 'settings' && entered) {
-				tab = 'settings';
+			if (next === 'settings') {
+				openMobileSettingsMenu();
+				return;
 			}
+			tab = next;
 			return;
 		}
-		if (next === 'state' || next === 'versions') {
-			inspectorTab = next === 'versions' ? 'timeline' : 'state';
+		if (next === 'versions') {
+			inspectorTab = 'timeline';
 			inspectorOpen = true;
 			return;
 		}
 		if (next === 'settings') {
 			commandOpen = false;
+			settingsSection = 'model';
 			settingsOpen = true;
 			return;
 		}
 		tab = next;
 	}
 
-	/** 打开设置：桌面弹出浮层，移动端进入分组菜单/钻取详情。 */
+	/** 打开移动端设置浮层：先展示分组菜单。 */
+	function openMobileSettingsMenu(): void {
+		commandOpen = false;
+		closeTransientOverlays();
+		settingsOpen = true;
+		mobileSettingsSection = null;
+		mobileSettingsQuery = '';
+	}
+
+	/** 关闭瞬态抽屉/Sheet：设置浮层打开时只保留主界面在其下方。 */
+	function closeTransientOverlays(): void {
+		mobileInspectorOpen = false;
+		mobileFeatureOpen = false;
+		mobileWorkspaceDrawerOpen = false;
+	}
+
+	/** 关闭设置浮层（桌面与移动端共用）。 */
+	function closeSettings(): void {
+		settingsOpen = false;
+		mobileSettingsSection = null;
+		mobileSettingsQuery = '';
+	}
+
+	/** 打开设置：桌面弹出浮层，移动端在同一浮层内进入分组菜单/钻取详情。 */
 	function openSettings(section: SettingsSectionId = 'model'): void {
 		commandOpen = false;
 		if (isMobile) {
-			settingsOpen = false;
+			closeTransientOverlays();
+			settingsOpen = true;
 			mobileSettingsQuery = '';
 			mobileSettingsSection = section;
-			if (entered) {
-				tab = 'settings';
-			} else {
-				mobileLandingPrimary = 'settings';
-				mobileHomeTab = 'settings-detail';
-			}
 			return;
 		}
 		settingsSection = section;
 		settingsOpen = true;
-		inspectorOpen = false;
 	}
 
 	function selectInspectorTab(next: InspectorTab): void {
@@ -607,21 +610,7 @@
 		}
 		settingsOpen = false;
 		mobileSettingsQuery = '';
-		if (isMobile) {
-			mobileSettingsSection = null;
-			if (entered && tab === 'settings') {
-				tab = 'chat';
-			}
-			if (
-				!entered &&
-				(mobileHomeTab === 'settings' ||
-					mobileHomeTab === 'settings-detail' ||
-					mobileLandingPrimary === 'settings')
-			) {
-				mobileHomeTab = 'chat';
-				mobileLandingPrimary = 'chat';
-			}
-		}
+		mobileSettingsSection = null;
 		commandOpen = true;
 	}
 
@@ -781,13 +770,13 @@
 				run: () => selectSubTab('memory')
 			},
 			{
-				id: 'inspector-state',
-				group: '状态与时间线',
+				id: 'character-state',
+				group: '角色与世界',
 				label: '状态编辑',
-				hint: '聊天检视器 · 状态',
+				hint: '角色 · 状态',
 				icon: 'user',
 				keywords: '状态 编辑 穿着 属性 地点 当前',
-				run: () => openInspectorShortcut('state')
+				run: () => selectSubTab('state')
 			},
 			{
 				id: 'inspector-timeline',
@@ -823,31 +812,19 @@
 
 	/** 移动端底部主导航切换。 */
 	function selectMobilePrimary(next: PrimaryId): void {
-		if (!entered) {
-			if (next === 'settings') {
-				mobileLandingPrimary = 'settings';
-				mobileHomeTab = 'settings';
-				mobileSettingsSection = null;
-				return;
-			}
-			mobileLandingPrimary = next;
-			mobileHomeTab = 'chat';
-			return;
-		}
 		if (next === 'settings') {
-			commandOpen = false;
-			tab = 'settings';
-			mobileSettingsSection = null;
-			mobileInspectorOpen = false;
+			openMobileSettingsMenu();
 			return;
 		}
+		settingsOpen = false;
 		mobileSettingsSection = null;
+		mobileInspectorOpen = false;
 		if (next === 'chat') {
 			tab = 'chat';
 			return;
 		}
 		if (next === 'characters') {
-			if (tab !== 'character' && tab !== 'prompts' && tab !== 'transfer') {
+			if (tab !== 'character' && tab !== 'state' && tab !== 'prompts' && tab !== 'transfer') {
 				tab = 'character';
 			}
 			return;
@@ -865,12 +842,7 @@
 
 	/** 移动端底部导航当前高亮项。 */
 	const mobileActivePrimary = $derived.by((): PrimaryId => {
-		if (!entered) {
-			return mobileHomeTab === 'settings' || mobileHomeTab === 'settings-detail'
-				? 'settings'
-				: mobileLandingPrimary;
-		}
-		if (tab === 'settings') {
+		if (settingsOpen) {
 			return 'settings';
 		}
 		return primaryForTab(tab);
@@ -900,20 +872,13 @@
 		if (!isMobile) {
 			return 0;
 		}
-		let depth = 0;
-		if (entered) {
-			// 聊天沉浸页是一层；功能全屏页/设置菜单再叠一层，设置钻取详情再加一层。
-			if (tab === 'settings') {
-				depth = 2 + (mobileSettingsSection !== null ? 1 : 0);
-			} else {
-				depth = tab === 'chat' ? 1 : 2;
+		// 聊天是根界面（0 层，再返回退出应用）；功能页/版本页各叠一层。
+		let depth = tab === 'chat' ? 0 : 1;
+		if (settingsOpen) {
+			depth += 1;
+			if (mobileSettingsSection !== null) {
+				depth += 1;
 			}
-		} else if (mobileHomeTab === 'settings') {
-			depth = 1;
-		} else if (mobileHomeTab === 'settings-detail') {
-			depth = 2;
-		} else if (mobileLandingPrimary !== 'chat') {
-			depth = 1;
 		}
 		// 浮层最后叠加，因此也最先被返回键关掉。
 		if (commandOpen) {
@@ -937,7 +902,7 @@
 		return depth;
 	});
 
-	/** 返回键退一层：从最上面的浮层往下，最后才回「对话」标签 / 退出工作区。 */
+	/** 返回键退一层：从最上面的浮层往下，最后回到聊天根界面。 */
 	function popMobileBackLevel(): void {
 		if (commandOpen) {
 			commandOpen = false;
@@ -951,26 +916,15 @@
 			mobileWorkspaceDrawerOpen = false;
 		} else if (mobileInspectorOpen) {
 			mobileInspectorOpen = false;
-		} else if (entered) {
-			if (tab === 'settings') {
-				if (mobileSettingsSection !== null) {
-					mobileSettingsSection = null;
-				} else {
-					tab = 'chat';
-				}
-			} else if (tab === 'chat') {
-				handleExitToLanding();
+		} else if (settingsOpen) {
+			if (mobileSettingsSection !== null) {
+				mobileSettingsSection = null;
 			} else {
-				tab = 'chat';
+				closeSettings();
 			}
-		} else if (mobileHomeTab === 'settings-detail') {
-			mobileHomeTab = 'settings';
+		} else if (tab !== 'chat') {
+			tab = 'chat';
 			mobileSettingsSection = null;
-		} else if (mobileHomeTab === 'settings') {
-			mobileHomeTab = 'chat';
-			mobileLandingPrimary = 'chat';
-		} else if (mobileLandingPrimary !== 'chat') {
-			mobileLandingPrimary = 'chat';
 		}
 	}
 
@@ -1106,7 +1060,7 @@
 			await metrics.load();
 			await syncService.load();
 			// 首访演示：只在 Web 端且没有任何用户数据时播种；老用户不受打扰。
-			// Tauri 端不播种、不自动进入示例，已有示例工作区仅作为普通工作区出现在列表里。
+			// Tauri 端不播种，已有示例工作区仅作为普通工作区展示。
 			// `?demo=off` 是给自动化测试/截图用的显式关闭入口，不影响正常访问。
 			const demoDisabled =
 				!demoFeaturesEnabled || new URLSearchParams(window.location.search).get('demo') === 'off';
@@ -1130,8 +1084,18 @@
 					showDemoIntro = true;
 					demoDismissed = false;
 					demoNote = '示例剧本已就位：点下面任意一句，状态会跟着变。';
+				} else {
+					// 用户明确关闭过预览：下次打开直接进入工作区，不再展示演示 Dock。
+					demoDismissed = true;
 				}
 				refreshWorkspaceList();
+			}
+			// 没有工作区选择界面：自动进入当前工作区；没有当前工作区时进入第一个可用工作区。
+			if (!entered) {
+				const targetId = currentWorkspaceId ?? workspaceList[0]?.id ?? null;
+				if (targetId !== null) {
+					await handleEnterWorkspace(targetId);
+				}
 			}
 			session.subscribe(() => {
 				syncService.notifyChanged();
@@ -1151,6 +1115,13 @@
 			}
 		} catch (err) {
 			toasts.error(err);
+			// 兜底：即使演示播种/初始化失败，也尝试进入当前或首个可用工作区。
+			if (!entered && !switchingWorkspace) {
+				const fallbackId = currentWorkspaceId ?? workspaceList[0]?.id ?? null;
+				if (fallbackId !== null) {
+					await handleEnterWorkspace(fallbackId);
+				}
+			}
 		} finally {
 			booted = true;
 		}
@@ -2150,7 +2121,6 @@
 		tourIndex = null;
 		showDemoIntro = false;
 		await kv.set(DEMO_HIDDEN_KEY, true);
-		handleExitToLanding();
 		toasts.success('已关闭预览，下次打开会直接进入工作区');
 	}
 
@@ -2285,8 +2255,6 @@
 			mobileFeatureOpen = false;
 			mobileWorkspaceDrawerOpen = false;
 			mobileSettingsSection = null;
-			mobileHomeTab = 'chat';
-			mobileLandingPrimary = 'chat';
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
@@ -2309,8 +2277,6 @@
 			mobileFeatureOpen = false;
 			mobileWorkspaceDrawerOpen = false;
 			mobileSettingsSection = null;
-			mobileHomeTab = 'chat';
-			mobileLandingPrimary = 'chat';
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
@@ -2427,8 +2393,6 @@
 			mobileFeatureOpen = false;
 			mobileWorkspaceDrawerOpen = false;
 			mobileSettingsSection = null;
-			mobileHomeTab = 'chat';
-			mobileLandingPrimary = 'chat';
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
@@ -2438,26 +2402,6 @@
 		} finally {
 			switchingWorkspace = false;
 		}
-	}
-
-	/** 退出到工作区选择初始界面（生成中不可退出）。 */
-	function handleExitToLanding(): void {
-		if (busy) {
-			toasts.push('info', '请先停止当前生成，再退出到工作区选择');
-			return;
-		}
-		syncService.stop();
-		workspaceModalOpen = false;
-		mobileFeatureOpen = false;
-		mobileWorkspaceDrawerOpen = false;
-		mobileInspectorOpen = false;
-		settingsOpen = false;
-		mobileSettingsSection = null;
-		entered = false;
-		tab = 'chat';
-		// 回到会话列表首屏：底部标签复位到「对话」。
-		mobileHomeTab = 'chat';
-		mobileLandingPrimary = 'chat';
 	}
 
 	/** 保存主题（即时生效，SettingsPanel 在每次修改时调用）。 */
@@ -2749,7 +2693,6 @@
 		onSelect={selectInspectorTab}
 		pulse={demoPulse}
 		characterState={session.state}
-		onStateUpdate={handleStateUpdate}
 		snapshots={session.snapshots}
 		headId={session.headId}
 		branches={session.branches}
@@ -2805,7 +2748,6 @@
 			characterState={session.state}
 			workspaceName={currentWorkspaceName}
 			pulse={demoPulse}
-			onOpenState={openCharacterState}
 			onOpenWardrobe={() => selectSubTab('wardrobe')}
 			onOpenSchedule={() => selectSubTab('schedule')}
 			onOpenTimeline={openCharacterTimeline}
@@ -2915,20 +2857,6 @@
 
 {#snippet mobileSettingsMenu()}
 	<div class="mobile-settings-menu">
-		{#if entered}
-			<div class="mobile-screen-head">
-				<button
-					class="mobile-back"
-					aria-label="返回对话"
-					onclick={() => {
-						tab = 'chat';
-						mobileSettingsSection = null;
-					}}><ChevronLeft size={20} /></button
-				>
-				<span class="mobile-screen-title">设置</span>
-			</div>
-		{/if}
-		<div class="mobile-settings-title">设置</div>
 		<div class="mobile-settings-search">
 			<Icon name="search" size={15} />
 			<input
@@ -2960,9 +2888,6 @@
 							data-section={item.id}
 							onclick={() => {
 								mobileSettingsSection = item.id;
-								if (!entered) {
-									mobileHomeTab = 'settings-detail';
-								}
 							}}
 						>
 							<span class="mobile-settings-icon"><Icon name={item.icon} size={16} /></span>
@@ -2981,28 +2906,12 @@
 
 {#snippet mobileSettingsDetail()}
 	{@const section = activeMobileSettingsSection ?? 'model'}
-	{@const meta = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0]!}
-	<div class="mobile-screen">
-		<div class="mobile-screen-head">
-			<button
-				class="mobile-back"
-				aria-label="返回设置菜单"
-				onclick={() => {
-					mobileSettingsSection = null;
-					if (!entered) {
-						mobileHomeTab = 'settings';
-					}
-				}}><ChevronLeft size={20} /></button
-			>
-			<span class="mobile-screen-title">{meta.label}</span>
-		</div>
-		<div class="mobile-screen-body">
-			{#if section === 'monitor'}
-				{@render monitorPanel()}
-			{:else}
-				{@render settingsPanel(section)}
-			{/if}
-		</div>
+	<div class="mobile-screen-body mobile-settings-detail-body">
+		{#if section === 'monitor'}
+			{@render monitorPanel()}
+		{:else}
+			{@render settingsPanel(section)}
+		{/if}
 	</div>
 {/snippet}
 
@@ -3066,6 +2975,11 @@
 			{providerLabel}
 			snapshotCount={session.snapshots.length}
 			{busy}
+			sidebarOpen={sidebarOpen}
+			onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+			{inspectorOpen}
+			{showInspectorToggle}
+			onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
 		/>
 	{/if}
 	{#if entered && !tauriDesktop && !isMobile}
@@ -3074,6 +2988,17 @@
 				<span class="brand-mark" aria-hidden="true"></span>
 				<span>CosBox</span>
 			</div>
+			<button
+				class="btn-ghost header-icon"
+				class:active={sidebarOpen}
+				type="button"
+				title="展开/收起左侧工作区侧栏"
+				aria-label="切换工作区侧栏"
+				aria-pressed={sidebarOpen}
+				onclick={() => (sidebarOpen = !sidebarOpen)}
+			>
+				<Icon name="sidebar-left" size={17} />
+			</button>
 			<div class="header-spacer"></div>
 			<span class="chip"
 				><span class="dot"></span>{formatWorldTime(session.state.schedule.time)}</span
@@ -3083,143 +3008,86 @@
 			{#if busy}
 				<span class="chip busy"><span class="dot"></span>思考中…</span>
 			{/if}
+			{#if showInspectorToggle}
+				<button
+					class="btn-ghost header-icon"
+					class:active={inspectorOpen}
+					type="button"
+					title="开关右侧状态检视器"
+					aria-label="切换检视器"
+					aria-pressed={inspectorOpen}
+					onclick={() => (inspectorOpen = !inspectorOpen)}
+				>
+					<Icon name="sidebar" size={16} />
+				</button>
+			{/if}
 		</header>
 	{/if}
 
-	{#if !booted}
+	{#if !booted || !entered}
 		<div class="body landing">
 			<main class="content full">
 				<div class="panel">
-					<p class="empty-hint">正在加载本地数据库…</p>
+					<p class="empty-hint">
+						{!booted ? '正在加载本地数据库…' : '正在进入工作区…'}
+					</p>
 				</div>
 			</main>
 		</div>
-	{:else if !entered}
-		{#if isMobile}
-			<div class="mobile-home">
-				{#if mobileHomeTab === 'settings' || mobileHomeTab === 'settings-detail' || mobileLandingPrimary === 'settings'}
-					{#if mobileHomeTab === 'settings-detail'}
-						{@render mobileSettingsDetail()}
-					{:else}
-						{@render mobileSettingsMenu()}
-					{/if}
-				{:else if mobileLandingPrimary === 'chat'}
-					<WorkspaceListHome
-						workspaces={workspaceList}
-						busy={switchingWorkspace}
-						onEnter={handleEnterWorkspace}
-						onOpenManager={() => openWorkspaceModal(false)}
-						onEditAvatar={(meta) => (avatarEditing = meta)}
-					/>
-				{:else}
-					<div class="mobile-guard">
-						<div class="mobile-guard-icon">
-							<Icon
-								name={PRIMARY_NAV.find((item) => item.id === mobileLandingPrimary)?.icon ??
-									'message-circle'}
-								size={26}
-							/>
-						</div>
-						<h2>{PRIMARY_NAV.find((item) => item.id === mobileLandingPrimary)?.label}</h2>
-						<p>选择一个工作区后，这里会显示该工作区的真实内容。</p>
-						<button
-							class="btn btn-primary"
-							onclick={() => {
-								mobileLandingPrimary = 'chat';
-								mobileHomeTab = 'chat';
-							}}
-						>
-							去选择工作区
-						</button>
-					</div>
-				{/if}
-				{@render mobileBottomNav()}
-			</div>
-		{:else}
-			<div class="body landing">
-				<main class="content full">
-					<WorkspaceHome
-						workspaces={workspaceList}
-						currentId={currentWorkspaceId}
-						busy={switchingWorkspace}
-						onEnter={handleEnterWorkspace}
-						onCreate={handleCreateWorkspace}
-						onRename={handleRenameWorkspace}
-						onDuplicate={handleDuplicateWorkspace}
-						onDelete={handleDeleteWorkspace}
-						onExport={handleExportWorkspaceById}
-						onImportFile={handleImportAsNewWorkspace}
-						onEditAvatar={(meta) => (avatarEditing = meta)}
-					/>
-				</main>
-			</div>
-		{/if}
 	{:else if isMobile}
-		{#if tab !== 'settings'}
-			<header class="mobile-chat-head">
+		<header class="mobile-chat-head">
+			{#if tab !== 'chat'}
 				<button
 					class="mobile-back"
-					aria-label={tab === 'chat' ? '返回会话列表' : '返回对话'}
+					aria-label="返回对话"
 					onclick={() => {
-						if (tab === 'chat') {
-							handleExitToLanding();
-						} else {
-							tab = 'chat';
-							mobileSettingsSection = null;
-						}
+						tab = 'chat';
+						mobileSettingsSection = null;
 					}}><ChevronLeft size={20} /></button
 				>
-				{#if tab === 'chat'}
-					<button
-						class="mobile-chat-title"
-						data-demo-tour="mobile-state"
-						aria-label="实时状态"
-						title="查看状态、版本与上下文"
-						onclick={() => (mobileInspectorOpen = true)}
+			{/if}
+			{#if tab === 'chat'}
+				<button
+					class="mobile-chat-title"
+					data-demo-tour="mobile-state"
+					aria-label="实时状态"
+					title="查看状态、版本与上下文"
+					onclick={() => (mobileInspectorOpen = true)}
+				>
+					<span class="mobile-chat-name">{currentWorkspaceName}</span>
+					<span class="mobile-chat-sub"
+						>{formatWorldTime(session.state.schedule.time)} ·
+						{session.state.location.name}</span
 					>
-						<span class="mobile-chat-name">{currentWorkspaceName}</span>
-						<span class="mobile-chat-sub"
-							>{formatWorldTime(session.state.schedule.time)} ·
-							{session.state.location.name}</span
-						>
-					</button>
-				{:else}
-					<div class="mobile-chat-title static">
-						<span class="mobile-chat-name">{currentWorkspaceName}</span>
-						<span class="mobile-chat-sub"
-							>{TAB_META[tab].label ?? ''} · {formatWorldTime(
-								session.state.schedule.time
-							)}</span
-						>
-					</div>
-				{/if}
-				{#if busy}
-					<span class="chip busy"><span class="dot"></span>思考中…</span>
-				{/if}
-				{#if tab === 'chat'}
-					<button
-						class="mobile-feature-toggle"
-						data-demo-tour="mobile-menu"
-						aria-label="功能菜单"
-						title="功能菜单"
-						onclick={() => (mobileFeatureOpen = true)}><Ellipsis size={20} /></button
+				</button>
+			{:else}
+				<div class="mobile-chat-title static">
+					<span class="mobile-chat-name">{currentWorkspaceName}</span>
+					<span class="mobile-chat-sub"
+						>{TAB_META[tab].label ?? ''} · {formatWorldTime(
+							session.state.schedule.time
+						)}</span
 					>
-				{/if}
-			</header>
-		{/if}
+				</div>
+			{/if}
+			{#if busy}
+				<span class="chip busy"><span class="dot"></span>思考中…</span>
+			{/if}
+			{#if tab === 'chat'}
+				<button
+					class="mobile-feature-toggle"
+					data-demo-tour="mobile-menu"
+					aria-label="功能菜单"
+					title="功能菜单"
+					onclick={() => (mobileFeatureOpen = true)}><Ellipsis size={20} /></button
+				>
+			{/if}
+		</header>
 
 		{#if tab === 'chat'}
 			<main class="content mobile-content">
 				{@render mainPanels()}
 			</main>
-		{:else if tab === 'settings'}
-			<div class="mobile-content mobile-settings-page">
-				{#if activeMobileSettingsSection === null}
-					{@render mobileSettingsMenu()}
-				{:else}
-					{@render mobileSettingsDetail()}
-				{/if}
-			</div>
 		{:else}
 			{#if secondaryTabs.length > 0}
 				{@render secondaryNav(true)}
@@ -3257,36 +3125,19 @@
 			<WorkspaceSidebar
 				workspaces={workspaceList}
 				currentId={currentWorkspaceId}
-				currentName={currentWorkspaceName}
 				open={sidebarOpen}
 				busy={busy || switchingWorkspace}
 				onEnter={(id) => void handleEnterWorkspace(id)}
-				onManage={() => openWorkspaceModal(false)}
-				onExit={handleExitToLanding}
 			/>
 			<main class="stage">
 				<div class="topbar">
 					<div class="topbar-left">
-						<button
-							class="btn-ghost topbar-icon"
-							title="展开/收起左侧工作区侧栏"
-							aria-label="切换工作区侧栏"
-							onclick={() => (sidebarOpen = !sidebarOpen)}
-						>
-							<Icon name="sidebar-left" size={17} />
-						</button>
 						<div class="topbar-titles">
 							<div class="topbar-title">
-								{settingsOpen
-									? '设置'
-									: tab === 'chat'
-										? currentWorkspaceName
-										: TAB_META[tab].label}
+								{tab === 'chat' ? currentWorkspaceName : TAB_META[tab].label}
 							</div>
 							<div class="topbar-sub">
-								{#if settingsOpen}
-									模型、外观与数据
-								{:else if tab === 'chat'}
+								{#if tab === 'chat'}
 									{formatWorldTime(session.state.schedule.time)} · {session.state.location.name} ·
 									{session.snapshots.length} 快照
 								{:else}
@@ -3309,61 +3160,110 @@
 							<span class="topbar-action-label">命令</span>
 							<kbd class="kbd-chip topbar-kbd">{isMacPlatform ? '⌘K' : 'Ctrl K'}</kbd>
 						</button>
-						{#if tab === 'chat' && !settingsOpen}
-							<button
-								class="btn-ghost topbar-inspector-toggle"
-								class:active={inspectorOpen}
-								title="开关右侧状态检视器"
-								aria-label="切换检视器"
-								aria-pressed={inspectorOpen}
-								onclick={() => (inspectorOpen = !inspectorOpen)}
-							>
-								<Icon name="sidebar" size={16} />
-								<span class="topbar-action-label">检视器</span>
-							</button>
-						{/if}
 					</div>
 				</div>
-				{#if secondaryTabs.length > 0 && !settingsOpen}
+				{#if secondaryTabs.length > 0}
 					{@render secondaryNav(false)}
 				{/if}
 				<div class="stage-content">
 					{@render mainPanels()}
 				</div>
-				{#if settingsOpen}
-					<SettingsModal
-						section={settingsSection}
-						onSelectSection={openSettingsSection}
-						onClose={() => (settingsOpen = false)}
-						workspaceName={currentWorkspaceName}
-						config={settings.config}
-						profile={settings.profile}
-						developerMode={settings.developerMode}
-						syncSettings={settings.sync}
-						theme={settings.theme}
-						onSaveConfig={handleSaveConfig}
-						onSaveProfile={handleSaveProfile}
-						onSaveDeveloperMode={handleSaveDeveloperMode}
-						onSaveSync={handleSaveSync}
-						onSaveTheme={handleSaveTheme}
-						onAutoSaveConfig={handleAutoSaveConfig}
-						onTestSync={handleTestSync}
-						onSyncNow={handleSyncNow}
-						onFetchModels={handleFetchModels}
-						onTestConnection={handleTestConnection}
-						onExportWorkspace={handleExportWorkspace}
-						onImportWorkspace={handleImportWorkspace}
-						monitor={monitorPanel}
-					/>
-				{/if}
 			</main>
-			{#if tab === 'chat' && !settingsOpen}
+			{#if tab === 'chat'}
 				<aside class="inspector" class:open={inspectorOpen} aria-label="状态检视器">
 					<div class="inspector-inner">
 						{@render inspectorPane()}
 					</div>
 				</aside>
 			{/if}
+		</div>
+	{/if}
+
+	{#if settingsOpen && !isMobile}
+		<SettingsModal
+			section={settingsSection}
+			onSelectSection={openSettingsSection}
+			onClose={closeSettings}
+			workspaceName={currentWorkspaceName}
+			onManageWorkspace={() => openWorkspaceModal(false)}
+			config={settings.config}
+			profile={settings.profile}
+			developerMode={settings.developerMode}
+			syncSettings={settings.sync}
+			theme={settings.theme}
+			onSaveConfig={handleSaveConfig}
+			onSaveProfile={handleSaveProfile}
+			onSaveDeveloperMode={handleSaveDeveloperMode}
+			onSaveSync={handleSaveSync}
+			onSaveTheme={handleSaveTheme}
+			onAutoSaveConfig={handleAutoSaveConfig}
+			onTestSync={handleTestSync}
+			onSyncNow={handleSyncNow}
+			onFetchModels={handleFetchModels}
+			onTestConnection={handleTestConnection}
+			onExportWorkspace={handleExportWorkspace}
+			onImportWorkspace={handleImportWorkspace}
+			monitor={monitorPanel}
+		/>
+	{/if}
+
+	{#if settingsOpen && isMobile}
+		{@const mobileSectionMeta =
+			activeMobileSettingsSection !== null
+				? (SETTINGS_SECTIONS.find((item) => item.id === activeMobileSettingsSection) ?? null)
+				: null}
+		<div
+			class="settings-overlay mobile-settings-overlay open"
+			role="presentation"
+			onclick={(event) => {
+				if (event.target === event.currentTarget) {
+					closeSettings();
+				}
+			}}
+		>
+			<div class="mobile-settings-modal" role="dialog" aria-modal="true" aria-label="设置">
+				<div class="mobile-settings-head">
+					{#if activeMobileSettingsSection !== null}
+						<button
+							class="mobile-back"
+							aria-label="返回设置菜单"
+							onclick={() => (mobileSettingsSection = null)}
+						>
+							<ChevronLeft size={20} />
+						</button>
+					{:else}
+						<span class="mobile-settings-head-ico"><Icon name="settings" size={16} /></span>
+					{/if}
+					<span class="mobile-settings-title"
+						>{mobileSectionMeta?.label ?? '设置'}</span
+					>
+					<div class="mobile-settings-head-actions">
+						<button
+							type="button"
+							class="sm-ws-chip"
+							title="管理工作区"
+							aria-label="管理工作区"
+							onclick={() => openWorkspaceModal(false)}
+						>
+							<Icon name="layers" size={13} />
+							<span class="sm-ws-chip-name">{currentWorkspaceName || '工作区'}</span>
+						</button>
+						<button
+							class="sm-close-btn"
+							aria-label="关闭设置"
+							title="关闭设置"
+							onclick={closeSettings}
+						>
+							<Icon name="x" size={16} />
+						</button>
+					</div>
+				</div>
+				{#if activeMobileSettingsSection === null}
+					{@render mobileSettingsMenu()}
+				{:else}
+					{@render mobileSettingsDetail()}
+				{/if}
+			</div>
 		</div>
 	{/if}
 
@@ -3375,12 +3275,11 @@
 				mobileFeatureOpen = false;
 				mobileInspectorOpen = false;
 				if (next === 'settings') {
-					tab = 'settings';
-					mobileSettingsSection = null;
+					openMobileSettingsMenu();
 				} else if (next === 'monitor') {
-					tab = 'settings';
-					mobileSettingsSection = 'monitor';
+					openSettings('monitor');
 				} else {
+					settingsOpen = false;
 					mobileSettingsSection = null;
 					tab = next;
 				}

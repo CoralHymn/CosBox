@@ -6,12 +6,20 @@ test.beforeEach(async ({ page }) => {
 	await page.addInitScript('window.__TAURI_INTERNALS__ = {};');
 });
 
-test('Tauri 桌面：标题栏仅展示当前工作区与状态，侧栏是唯一切换/管理入口', async ({ page }) => {
+test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关，设置在右上角管理工作区', async ({
+	page
+}) => {
 	await page.goto(APP_URL);
-	// 标题栏：40px，只含当前工作区展示、状态信息、窗口控制。
+	// 启动自动进入当前/默认工作区，不再有选择界面。
+	await enterDefaultWorkspace(page);
+	await expect(page.locator('.home')).toHaveCount(0);
+	await expect(page.locator('.ws-enter')).toHaveCount(0);
+
+	// 标题栏：40px，只含品牌、侧栏开关、当前工作区展示、状态信息、窗口控制。
 	const titlebarBox = await page.locator('.titlebar').boundingBox();
 	expect(titlebarBox).not.toBeNull();
 	expect(titlebarBox!.height).toBe(40);
+	await expect(page.locator('.titlebar-brand')).toBeVisible();
 	await expect(page.getByRole('button', { name: '最小化' })).toBeVisible();
 	await expect(page.getByRole('button', { name: '最大化/还原' })).toBeVisible();
 	await expect(page.getByRole('button', { name: '关闭' })).toBeVisible();
@@ -20,14 +28,27 @@ test('Tauri 桌面：标题栏仅展示当前工作区与状态，侧栏是唯�
 	await expect(page.locator('button.titlebar-ws')).toHaveCount(0);
 	await expect(page.locator('.titlebar .titlebar-caret')).toHaveCount(0);
 
-	// 初始界面占满标题栏以下的空间。
-	const homeBox = await page.locator('.home').boundingBox();
-	expect(homeBox).not.toBeNull();
-	expect(homeBox!.height).toBeGreaterThan(500);
+	// 左右侧栏开关位于系统标题栏，主工作区 topbar 不重复放置。
+	const sidebarToggle = page
+		.locator('.titlebar')
+		.getByRole('button', { name: '切换工作区侧栏' });
+	const inspectorToggle = page.locator('.titlebar').getByRole('button', { name: '切换检视器' });
+	await expect(sidebarToggle).toBeVisible();
+	await expect(inspectorToggle).toBeVisible();
+	await expect(page.locator('.topbar [aria-label="切换工作区侧栏"]')).toHaveCount(0);
+	await expect(page.locator('.topbar [aria-label="切换检视器"]')).toHaveCount(0);
+	await sidebarToggle.click();
+	await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
+	await sidebarToggle.click();
+	await expect(page.locator('.workspace-sidebar')).not.toHaveClass(/collapsed/);
+	await expect(inspectorToggle).toHaveAttribute('aria-pressed', 'true');
+	await inspectorToggle.click();
+	await expect(inspectorToggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.inspector')).not.toHaveClass(/open/);
+	await inspectorToggle.click();
+	await expect(page.locator('.inspector')).toHaveClass(/open/);
 
-	await enterDefaultWorkspace(page);
-
-	// 进入工作区后：不再有独立 54px 顶栏，状态 chips 并入标题栏，
+	// 标题栏模式不再渲染 Web 54px 顶栏；状态 chips 并入标题栏，
 	// 内容区占满剩余空间（回归护栏：曾被压成 54px 细条）。
 	await expect(page.locator('.header')).toHaveCount(0);
 	await expect(page.locator('.titlebar').locator('.chip').first()).toContainText('周一 08:00');
@@ -43,11 +64,27 @@ test('Tauri 桌面：标题栏仅展示当前工作区与状态，侧栏是唯�
 	await page.locator('.titlebar-ws').click();
 	await expect(page.getByRole('dialog', { name: '切换工作区' })).toHaveCount(0);
 
-	// 侧栏是唯一切换与管理入口：管理弹层保留新建/导入/重命名/复制/删除/导出/头像编辑。
-	const sidebarSwitch = page.locator('.workspace-sidebar .nav-workspace-switch');
-	await expect(sidebarSwitch).toBeVisible();
-	await expect(sidebarSwitch).toContainText('默认工作区');
-	await sidebarSwitch.click();
+	// 左侧图标栏：无重复 logo/退出入口；侧栏保留真实列表直接切换。
+	await expect(page.locator('.app-rail .rail-brand')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: '退出到工作区选择' })).toHaveCount(0);
+	await expect(page.locator('.workspace-sidebar .nav-workspace-switch')).toHaveCount(0);
+	await expect(page.locator('.workspace-sidebar .ws-side-exit')).toHaveCount(0);
+	await expect(
+		page.locator('.workspace-sidebar .ws-side-item.active .ws-side-title')
+	).toHaveText('默认工作区');
+
+	// 设置悬浮窗从标题栏下沿开始覆盖主工作区，不遮挡窗口控制；
+	// 右上角工作区入口打开真实管理弹层。
+	await page.locator('.app-rail [data-primary="settings"]').click();
+	const settings = page.getByRole('dialog', { name: '设置' });
+	await expect(settings).toBeVisible();
+	const settingsOverlayBox = await page.locator('.settings-overlay').boundingBox();
+	expect(settingsOverlayBox).not.toBeNull();
+	expect(Math.round(settingsOverlayBox!.y)).toBe(40);
+	const wsChip = settings.locator('.sm-topbar .sm-ws-chip');
+	await expect(wsChip).toContainText('默认工作区');
+	await expect(settings.locator('.sm-sidebar .sm-ws-chip')).toHaveCount(0);
+	await wsChip.click();
 	const manager = page.getByRole('dialog', { name: '管理工作区' });
 	await expect(manager).toBeVisible();
 	await expect(manager.getByPlaceholder('新工作区名称')).toBeVisible();
@@ -59,10 +96,11 @@ test('Tauri 桌面：标题栏仅展示当前工作区与状态，侧栏是唯�
 	await expect(defaultRow.getByRole('button', { name: '导出工作区' })).toBeVisible();
 	await expect(defaultRow.getByRole('button', { name: '删除工作区' })).toBeDisabled();
 
-	// 在侧栏管理弹层新建工作区 → 自动进入，标题栏仅同步展示新工作区名。
+	// 在管理弹层新建工作区 → 自动进入，标题栏仅同步展示新工作区名。
 	await manager.getByPlaceholder('新工作区名称').fill('第二');
 	await manager.getByRole('button', { name: '新建工作区' }).click();
 	await expect(manager).toHaveCount(0);
+	await expect(settings).toHaveCount(0);
 	await expect(page.locator('.titlebar-ws')).toContainText('第二');
 
 	// 侧栏列表切换回默认工作区，标题栏展示同步更新。
@@ -72,28 +110,45 @@ test('Tauri 桌面：标题栏仅展示当前工作区与状态，侧栏是唯�
 	await expect(page.locator('.titlebar-ws')).not.toContainText('第二');
 });
 
-test('Tauri 桌面不初始化示例剧本：已有示例工作区只作为普通工作区展示', async ({ browser }) => {
+test('Tauri 桌面不初始化 Web 示例剧本；已有示例工作区只作为普通工作区展示', async ({
+	browser
+}) => {
 	const baseURL = test.info().project.use.baseURL;
+
+	// 全新 Tauri 桌面环境：不播种示例，自动进入默认工作区且不展示演示界面。
+	const freshContext = await browser.newContext({ baseURL });
+	await freshContext.addInitScript('window.__TAURI_INTERNALS__ = {};');
+	const fresh = await freshContext.newPage();
+	await fresh.goto('/');
+	await enterDefaultWorkspace(fresh);
+	await expect(fresh.locator('.titlebar')).toBeVisible();
+	await expect(fresh.locator('.titlebar-ws')).toContainText('默认工作区');
+	await expect(fresh.getByText('一个会记住角色此刻处境的叙事引擎')).toHaveCount(0);
+	await expect(fresh.getByText('演示剧本')).toHaveCount(0);
+	await expect(fresh.locator('.ws-side-item')).toHaveCount(1);
+	await expect(fresh.locator('.ws-side-item').filter({ hasText: '示例：校庆前夜' })).toHaveCount(0);
+	await freshContext.close();
+
+	// 先在 Web 环境生成示例工作区数据。
 	const context = await browser.newContext({ baseURL });
 	const web = await context.newPage();
-	// 先在 Web 环境生成示例工作区数据。
 	await web.goto('/');
 	await expect(web.getByText('一个会记住角色此刻处境的叙事引擎')).toBeVisible();
 	await web.getByRole('button', { name: '开始 3 分钟体验' }).click();
 	await web.getByRole('button', { name: '跳过导览' }).click();
 	await expect(web.getByText('演示剧本')).toBeVisible();
 
-	// 同一份本地数据在 Tauri 桌面环境重新打开：不自动进入、不弹介绍、不显示演示 Dock。
+	// 同一份本地数据在 Tauri 桌面环境重新打开：自动进入当前工作区（示例作为普通工作区），
+	// 不弹介绍、不显示演示剧本 Dock。
 	await context.addInitScript('window.__TAURI_INTERNALS__ = {};');
 	await web.reload();
-	await expect(web.locator('.home')).toBeVisible();
 	await expect(web.locator('.titlebar')).toBeVisible();
-	await expect(web.getByText('一个会记住角色此刻处境的叙事引擎')).toHaveCount(0);
-	await expect(web.locator('.ws-row').filter({ hasText: '示例：校庆前夜' })).toBeVisible();
-	await expect(web.locator('.ws-row').filter({ hasText: '默认工作区' })).toBeVisible();
-
-	await web.locator('.ws-enter').filter({ hasText: '示例：校庆前夜' }).click();
+	await expect(web.locator('.home')).toHaveCount(0);
+	await expect(web.locator('.titlebar-ws')).toContainText('示例：校庆前夜');
 	await expect(web.locator('.titlebar .chip').first()).toContainText('周五 18:40');
+	await expect(web.getByText('一个会记住角色此刻处境的叙事引擎')).toHaveCount(0);
 	await expect(web.getByText('演示剧本')).toHaveCount(0);
+	await expect(web.locator('.ws-side-item').filter({ hasText: '示例：校庆前夜' })).toBeVisible();
+	await expect(web.locator('.ws-side-item').filter({ hasText: '默认工作区' })).toBeVisible();
 	await context.close();
 });

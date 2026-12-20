@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { APP_URL, enterDefaultWorkspace, openInspectorTab, openSettings, openTab } from './utils';
+import {
+	APP_URL,
+	enterDefaultWorkspace,
+	openInspectorTab,
+	openSettings,
+	openTab,
+	openWorkspaceManager
+} from './utils';
 
 /** 示例角色卡 JSON（chara_card_v3 规范）。 */
 const SAMPLE_CARD = JSON.stringify({
@@ -32,10 +39,17 @@ test('首访展示作品介绍并直接进入示例剧本', async ({ page }) => 
 	await expect(page.getByText('演示剧本')).toBeVisible();
 	await expect(page.getByText('校庆前夜').first()).toBeVisible();
 
-	// 退出示例后仍可从工作区列表进入默认工作区。
-	await page.getByRole('button', { name: '退出到工作区选择' }).click();
-	await expect(page.getByText('选择一个工作区开始')).toBeVisible();
-	await expect(page.locator('.ws-enter').filter({ hasText: '示例：校庆前夜' })).toBeVisible();
+	// 不再有工作区选择界面与退出入口；从设置浮层右上角工作区入口切到默认工作区。
+	await expect(page.getByText('选择一个工作区开始')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: '退出到工作区选择' })).toHaveCount(0);
+	await openWorkspaceManager(page);
+	const manager = page.getByRole('dialog', { name: '管理工作区' });
+	await expect(manager).toBeVisible();
+	await manager
+		.locator('.ws-row')
+		.filter({ hasText: '默认工作区' })
+		.locator('.ws-enter')
+		.click();
 	await enterDefaultWorkspace(page);
 	await expect(page.getByText('CosBox')).toBeVisible();
 	await expect(page.getByRole('banner').getByText('周一 08:00')).toBeVisible();
@@ -517,21 +531,48 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 
 	const bgVar = () =>
 		page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+	const accentVar = () =>
+		page.evaluate(() =>
+			getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+		);
 
 	// 默认主题（The Verge 酸薄荷）
 	await expect(page.locator('#theme-preset')).toHaveValue('verge');
 	await expect.poll(bgVar).toBe('#131313');
+	// 原有预设全部保留，并新增原型浅色。
+	const presetValues = await page
+		.locator('#theme-preset option')
+		.evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+	expect(presetValues).toEqual(
+		expect.arrayContaining(['default', 'claude', 'discord', 'verge', 'light', 'custom'])
+	);
 
-	// 切换到 Discord 预设：即时应用
-	await page.locator('#theme-preset').selectOption('discord');
-	await expect.poll(bgVar).toBe('#0a0d3a');
+	// 原型浅色：即时应用浅色调色板与浅色外观 token。
+	await page.locator('#theme-preset').selectOption('light');
+	await expect.poll(bgVar).toBe('#f4f5f8');
+	await expect.poll(accentVar).toBe('#6366f1');
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.dataset.theme))
+		.toBe('light');
 	await expect
 		.poll(() =>
-			page.evaluate(() =>
-				getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
-			)
+			page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text').trim())
 		)
-		.toBe('#5865f2');
+		.toBe('#111827');
+	// 浅色预设不带深色官方背景图，确保主界面真正呈现原型浅色画布。
+	await expect
+		.poll(() =>
+			page.evaluate(() => getComputedStyle(document.querySelector('.theme-backdrop')!).backgroundImage)
+		)
+		.toBe('none');
+
+	// 切换到 Discord 预设：即时应用并退出浅色外观。
+	await page.locator('#theme-preset').selectOption('discord');
+	await expect.poll(bgVar).toBe('#0a0d3a');
+	await expect.poll(accentVar).toBe('#5865f2');
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.dataset.theme ?? ''))
+		.toBe('');
 
 	// 刷新后主题持久化
 	await page.reload();
@@ -1343,7 +1384,7 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	await expect(page.getByText('连接成功，API 可用')).toBeVisible();
 });
 
-test('检视器四标签：衣柜日程复用真实衣柜/日程，时间线与上下文保留真实数据', async ({ page }) => {
+test('检视器四标签只读：状态对齐原型不可编辑，衣柜日程只读复用真实数据', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	const inspector = page.locator('.inspector');
@@ -1351,17 +1392,31 @@ test('检视器四标签：衣柜日程复用真实衣柜/日程，时间线与�
 		await expect(inspector.getByRole('button', { name: label, exact: true })).toBeVisible();
 	}
 
-	// 衣柜日程：真实衣柜快捷换装 + 真实日程；聊天工作台不额外放时间推进入口。
+	// 状态：原型式只读卡片（场景与时间 / 当前穿着 / 关系与属性），无任何编辑控件。
+	await openInspectorTab(page, 'state');
+	const body = inspector.locator('.inspector-body');
+	await expect(body.getByText('场景与时间')).toBeVisible();
+	await expect(body.getByText('当前穿着', { exact: true })).toBeVisible();
+	await expect(body.getByText('关系与属性')).toBeVisible();
+	await expect(body.getByText('当前时间')).toBeVisible();
+	await expect(body.getByText('只读检视 · 编辑请前往主界面「角色 → 状态」')).toBeVisible();
+	await expect(body.locator('input, select, textarea, button')).toHaveCount(0);
+	const snapshotsState = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
+
+	// 衣柜日程：只读查看真实衣柜与日程；无快捷换装按钮、无时间推进入口。
 	await openInspectorTab(page, 'wardrobe');
 	await expect(inspector.getByRole('heading', { name: '衣柜日程' })).toBeVisible();
 	await expect(inspector.getByText('晨会').first()).toBeVisible();
+	await expect(inspector.getByRole('heading', { name: '衣柜预设' })).toBeVisible();
 	await expect(page.getByRole('button', { name: '+15m' })).toHaveCount(0);
-	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
-	await inspector.getByRole('button', { name: '上衣：黑色卫衣' }).click();
-	await expect(inspector.locator('.ws-outfit-value').filter({ hasText: '黑色卫衣' })).toBeVisible();
-	await expect
-		.poll(async () => page.locator('.chip').filter({ hasText: '快照' }).textContent())
-		.toContain(String((snapshotsBefore ? parseInt(snapshotsBefore, 10) : 1) + 1));
+	await expect(
+		inspector.locator('.inspector-body input, .inspector-body select, .inspector-body button')
+	).toHaveCount(0);
+	await expect(
+		inspector.locator('.quick-wear-chip').filter({ hasText: '黑色卫衣' })
+	).toHaveJSProperty('tagName', 'SPAN');
+	await expect(inspector.locator('.ws-outfit-value').filter({ hasText: '白色衬衫' })).toBeVisible();
+	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(snapshotsState ?? '');
 
 	// 时间线：真实版本面板；上下文：真实用量面板。
 	await openInspectorTab(page, 'timeline');
@@ -1377,6 +1432,15 @@ test('检视器为聊天页专用：非聊天页面不挂载 Inspector 与切换
 	const toggle = page.getByRole('button', { name: '切换检视器' });
 	await expect(inspector).toBeVisible();
 	await expect(toggle).toBeVisible();
+	// 侧栏/检视器开关位于系统顶栏（Web .header），主工作区 topbar 不重复放置。
+	await expect(page.locator('.header [aria-label="切换检视器"]')).toHaveCount(1);
+	await expect(page.locator('.header [aria-label="切换工作区侧栏"]')).toHaveCount(1);
+	await expect(page.locator('.topbar [aria-label="切换检视器"]')).toHaveCount(0);
+	await expect(page.locator('.topbar [aria-label="切换工作区侧栏"]')).toHaveCount(0);
+	await page.locator('.header [aria-label="切换工作区侧栏"]').click();
+	await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
+	await page.locator('.header [aria-label="切换工作区侧栏"]').click();
+	await expect(page.locator('.workspace-sidebar')).not.toHaveClass(/collapsed/);
 
 	// 世界 → 衣柜：主页面独占换装能力，右侧不再挂载状态/衣柜日程检视器。
 	await openTab(page, 'wardrobe');
@@ -1426,16 +1490,28 @@ test('角色入口：单角色档案展示真实档案与状态摘要，并直�
 	await expect(page.locator('.inspector')).toHaveCount(0);
 	await expect(page.locator('#outfit-top')).toHaveCount(0);
 	const subnav = page.locator('.workspace-subnav:not(.mobile-subnav)');
-	for (const label of ['角色档案', '提示词', '导入导出']) {
+	for (const label of ['角色档案', '状态', '提示词', '导入导出']) {
 		await expect(subnav.getByRole('button', { name: label, exact: true })).toBeVisible();
 	}
 	await expect(page.getByText('当前状态摘要')).toBeVisible();
 
-	// 档案页一键进入状态（聊天检视器）与衣柜（世界衣柜完整面板）。
-	await page.getByRole('button', { name: '状态', exact: true }).click();
-	await expect(page.locator('.inspector').getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
+	// 完整状态编辑位于角色二级页面（主界面），不在检视器侧栏；档案页不重复放同功能入口。
+	const capabilities = page.locator('.character-capabilities');
+	await expect(capabilities.getByRole('button', { name: '状态', exact: true })).toHaveCount(0);
+	await subnav.getByRole('button', { name: '状态', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
+	await expect(page.locator('.inspector')).toHaveCount(0);
+	await expect(subnav.locator('[data-tab="state"]')).toHaveClass(/active/);
+	await expect(page.locator('#outfit-top')).toBeVisible();
+	// 在角色状态页完成一次真实换装并生成快照。
+	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
+	await page.locator('#outfit-top').selectOption('黑色卫衣');
+	await expect
+		.poll(async () => page.locator('.chip').filter({ hasText: '快照' }).textContent())
+		.toContain(String((snapshotsBefore ? parseInt(snapshotsBefore, 10) : 1) + 1));
+
 	await openTab(page, 'character');
-	await page.getByRole('button', { name: '衣柜', exact: true }).click();
+	await capabilities.getByRole('button', { name: '衣柜', exact: true }).click();
 	await expect(page.getByRole('heading', { name: '衣柜', exact: true })).toBeVisible();
 	await expect(page.locator('.inspector')).toHaveCount(0);
 });
@@ -1557,8 +1633,27 @@ test('设置浮层：分组搜索、空态、焦点循环与 ESC 层级', async 
 		await page.evaluate(() => Boolean(document.activeElement?.closest('.settings-modal')))
 	).toBe(true);
 
-	// 设置打开时再从侧栏打开工作区管理：ESC 只关闭最上层的工作区弹层。
-	await page.locator('.workspace-sidebar .nav-workspace-switch').click();
+	// 设置悬浮窗右上角是工作区入口；左侧搜索框上方不再有工作区切换器。
+	const wsChip = settings.locator('.sm-topbar .sm-ws-chip');
+	await expect(wsChip).toBeVisible();
+	await expect(wsChip).toContainText('默认工作区');
+	await expect(settings.locator('.sm-sidebar .sm-ws-chip')).toHaveCount(0);
+	// 设置是覆盖在主界面上的悬浮窗：底层主界面仍保留挂载。
+	await expect(page.locator('.workspace-sidebar')).toBeAttached();
+	await expect(page.locator('.stage-content')).toBeAttached();
+	// 左侧图标栏去掉了重复 logo，主导航保持原型顺序且设置位于左下角。
+	await expect(page.locator('.app-rail .rail-brand')).toHaveCount(0);
+	const railButtons = page.locator('.app-rail .rail-btn');
+	await expect(railButtons).toHaveCount(5);
+	expect(await railButtons.evaluateAll((els) => els.map((el) => el.getAttribute('data-primary')))).toEqual(
+		['chat', 'characters', 'world', 'memory', 'settings']
+	);
+	const memoryBox = await page.locator('.app-rail [data-primary="memory"]').boundingBox();
+	const settingsBox = await page.locator('.app-rail [data-primary="settings"]').boundingBox();
+	expect(settingsBox!.y).toBeGreaterThan(memoryBox!.y + 40);
+
+	// 设置打开时从右上角工作区入口打开真实管理弹层：ESC 只关闭最上层的工作区弹层。
+	await wsChip.click();
 	const manager = page.getByRole('dialog', { name: '管理工作区' });
 	await expect(manager).toBeVisible();
 	await expect(settings).toBeVisible();

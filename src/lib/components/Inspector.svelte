@@ -1,13 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { BranchSummary, CharacterState, SnapshotNode, StatePatch } from '../core/types';
+	import type { BranchSummary, CharacterState, SnapshotNode } from '../core/types';
 	import type { ContextBundle } from '../context/pipeline';
 	import type { CompactionState } from '../llm/compaction';
 	import type { LlmConfig, TokenUsage } from '../llm/types';
 	import type { InspectorTab } from '../nav';
 	import ContextPanel from './ContextPanel.svelte';
-	import StatePanel from './StatePanel.svelte';
-	import StatePreview from './StatePreview.svelte';
+	import InspectorStateView from './InspectorStateView.svelte';
 	import VersionPanel from './VersionPanel.svelte';
 	import WardrobeSchedulePanel from './WardrobeSchedulePanel.svelte';
 
@@ -17,7 +16,6 @@
 		/** 演示状态变化脉冲（StatePreview 高亮）。 */
 		pulse?: number;
 		characterState: CharacterState;
-		onStateUpdate: (patch: StatePatch, desc: string) => void;
 		snapshots: SnapshotNode[];
 		headId: string | null;
 		branches: BranchSummary[];
@@ -43,7 +41,6 @@
 		onSelect,
 		pulse = 0,
 		characterState,
-		onStateUpdate,
 		snapshots,
 		headId,
 		branches,
@@ -86,12 +83,9 @@
 </div>
 <div class="inspector-body">
 	{#if active === 'state'}
-		<div class="insp-block">
-			<StatePreview {characterState} {pulse} />
-		</div>
-		<StatePanel {characterState} onUpdate={onStateUpdate} />
+		<InspectorStateView {characterState} {pulse} />
 	{:else if active === 'wardrobe'}
-		<WardrobeSchedulePanel {characterState} onUpdate={onStateUpdate} />
+		<WardrobeSchedulePanel {characterState} />
 	{:else if active === 'timeline'}
 		{@render cue?.()}
 		<VersionPanel

@@ -18,6 +18,8 @@
 		onSelectSection: (section: SettingsSectionId) => void;
 		onClose: () => void;
 		workspaceName: string;
+		/** 设置浮层右上角的工作区入口：打开真实工作区管理弹层。 */
+		onManageWorkspace: () => void;
 		config: LlmConfig;
 		profile: AppProfile;
 		developerMode: boolean;
@@ -44,6 +46,7 @@
 		onSelectSection,
 		onClose,
 		workspaceName,
+		onManageWorkspace,
 		config,
 		profile,
 		developerMode,
@@ -202,13 +205,6 @@
 >
 	<div class="settings-modal" role="dialog" aria-modal="true" aria-label="设置" bind:this={dialogEl}>
 		<aside class="sm-sidebar">
-			<div class="sm-sidebar-head">
-				<span class="sm-sidebar-title">设置</span>
-				<span class="sm-ws-chip" title="当前工作区">
-					<Icon name="layers" size={13} />
-					<span>{workspaceName}</span>
-				</span>
-			</div>
 			<div class="sm-search">
 				<Icon name="search" size={14} />
 				<input
@@ -255,9 +251,27 @@
 					<span class="sm-section-kicker">{current.label}</span>
 					<span class="sm-section-desc">{current.desc}</span>
 				</div>
-				<button class="sm-close-btn" aria-label="关闭设置" title="关闭设置 (ESC)" onclick={onClose}>
-					<X size={16} />
-				</button>
+				<div class="sm-topbar-actions">
+					<button
+						type="button"
+						class="sm-ws-chip"
+						title="管理工作区"
+						aria-label="管理工作区"
+						onclick={onManageWorkspace}
+					>
+						<Icon name="layers" size={13} />
+						<span class="sm-ws-chip-name">{workspaceName || '工作区'}</span>
+						<Icon name="chevron-down" size={12} />
+					</button>
+					<button
+						class="sm-close-btn"
+						aria-label="关闭设置"
+						title="关闭设置 (ESC)"
+						onclick={onClose}
+					>
+						<X size={16} />
+					</button>
+				</div>
 			</div>
 			<div class="sm-body">
 				{#if section === 'monitor'}

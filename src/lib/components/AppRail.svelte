@@ -8,13 +8,13 @@
 	}
 
 	let { active, onSelect }: Props = $props();
+
+	const mainNav = PRIMARY_NAV.filter((item) => item.id !== 'settings');
+	const settingsNav = PRIMARY_NAV.find((item) => item.id === 'settings');
 </script>
 
 <nav class="app-rail" aria-label="主导航" data-demo-tour="nav">
-	<div class="rail-brand" title="CosBox">
-		<span class="brand-mark" aria-hidden="true"></span>
-	</div>
-	{#each PRIMARY_NAV as item (item.id)}
+	{#each mainNav as item (item.id)}
 		<button
 			class="rail-btn"
 			class:active={item.id === active}
@@ -28,4 +28,19 @@
 			<span class="rail-label">{item.label}</span>
 		</button>
 	{/each}
+	<div class="rail-spacer" aria-hidden="true"></div>
+	{#if settingsNav}
+		<button
+			class="rail-btn rail-settings"
+			class:active={settingsNav.id === active}
+			data-primary={settingsNav.id}
+			title={settingsNav.label}
+			aria-label={settingsNav.label}
+			aria-current={settingsNav.id === active ? 'page' : undefined}
+			onclick={() => onSelect(settingsNav.id)}
+		>
+			<span class="rail-ico"><Icon name={settingsNav.icon} size={18} /></span>
+			<span class="rail-label">{settingsNav.label}</span>
+		</button>
+	{/if}
 </nav>
