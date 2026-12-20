@@ -15,6 +15,7 @@
 	let activeIndex = $state(0);
 	let inputEl = $state<HTMLInputElement | null>(null);
 	let listEl = $state<HTMLDivElement | null>(null);
+	let modalEl = $state<HTMLDivElement | null>(null);
 	let overlay: OverlayHandle | null = null;
 
 	const filtered = $derived.by(() => {
@@ -108,8 +109,42 @@
 		}
 	}
 
+	function trapFocus(event: KeyboardEvent): void {
+		if (modalEl === null) {
+			return;
+		}
+		const items = Array.from(
+			modalEl.querySelectorAll<HTMLElement>(
+				'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+			)
+		).filter((el) => el.offsetParent !== null || el === document.activeElement);
+		if (items.length === 0) {
+			event.preventDefault();
+			return;
+		}
+		const first = items[0]!;
+		const last = items[items.length - 1]!;
+		const active = document.activeElement;
+		if (event.shiftKey) {
+			if (active === first || !modalEl.contains(active)) {
+				event.preventDefault();
+				last.focus();
+			}
+		} else if (active === last || !modalEl.contains(active)) {
+			event.preventDefault();
+			first.focus();
+		}
+	}
+
 	function onWindowKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || overlay === null || !overlay.isTop()) {
+		if (overlay === null || !overlay.isTop()) {
+			return;
+		}
+		if (event.key === 'Tab') {
+			trapFocus(event);
+			return;
+		}
+		if (event.key !== 'Escape') {
 			return;
 		}
 		if (event.target === inputEl) {
@@ -131,7 +166,7 @@
 		}
 	}}
 >
-	<div class="cmd-modal" role="dialog" aria-label="命令面板">
+	<div class="cmd-modal" role="dialog" aria-modal="true" aria-label="命令面板" bind:this={modalEl}>
 		<div class="cmd-head">
 			<Icon name="search" size={16} />
 			<input

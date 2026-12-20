@@ -759,9 +759,10 @@ button.world-switcher:hover {
 }
 
 @media (max-width: 1159px) {
+	/* 窄桌面下检视器改为右侧浮层，但从主工作区顶栏下方开始，避免遮挡顶栏的命令/检视器按钮。 */
 	.inspector {
 		position: fixed;
-		top: var(--chrome-top, 0px);
+		top: calc(var(--chrome-top, 0px) + 52px);
 		right: 0;
 		bottom: 0;
 		width: 326px !important;
@@ -3405,5 +3406,11 @@ button.world-switcher:hover {
 @media (max-width: 960px) and (min-width: 769px) {
 	.topbar-kbd {
 		display: none;
+	}
+}
+
+@media (max-width: 1000px) {
+	.character-grid {
+		grid-template-columns: 1fr;
 	}
 }
