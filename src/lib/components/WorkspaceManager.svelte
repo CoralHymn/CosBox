@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { WorkspaceMeta } from '../workspace/types';
 	import Icon from './Icon.svelte';
+	import WorkspaceAvatar from './WorkspaceAvatar.svelte';
 
 	interface Props {
 		workspaces: WorkspaceMeta[];
@@ -14,6 +15,8 @@
 		onDelete: (id: string) => Promise<void>;
 		onExport: (id: string) => Promise<void>;
 		onImportFile: (file: File) => Promise<void>;
+		/** 点击头像编辑工作区头像。 */
+		onEditAvatar?: (meta: WorkspaceMeta) => void;
 	}
 
 	let {
@@ -26,7 +29,8 @@
 		onDuplicate,
 		onDelete,
 		onExport,
-		onImportFile
+		onImportFile,
+		onEditAvatar
 	}: Props = $props();
 
 	let newName = $state('');
@@ -119,6 +123,16 @@
 						<button class="btn btn-small" onclick={cancelRename}>取消</button>
 					</div>
 				{:else}
+					{#if onEditAvatar}
+						<button
+							class="ws-row-avatar"
+							title="编辑头像"
+							aria-label={`编辑「${ws.name}」的头像`}
+							onclick={() => onEditAvatar(ws)}
+						>
+							<WorkspaceAvatar meta={ws} size={34} />
+						</button>
+					{/if}
 					<button
 						class="ws-enter"
 						class:is-current={ws.id === currentId}

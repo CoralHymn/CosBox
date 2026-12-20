@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { APP_URL, enterDefaultWorkspace } from './utils';
+import { APP_URL, enterDefaultWorkspace, openInspectorTab, openSettings, openTab } from './utils';
 
 /** 示例角色卡 JSON（chara_card_v3 规范）。 */
 const SAMPLE_CARD = JSON.stringify({
@@ -51,7 +51,7 @@ test('发送消息：演示模式回复并追加快照', async ({ page }) => {
 	await page.getByPlaceholder(/输入消息/).fill('你好，绫音');
 	await page.getByRole('button', { name: '发送' }).click();
 
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 	await expect(page.locator('.message.user')).toHaveCount(1);
 	await expect(page.locator('.message.assistant')).toHaveCount(1);
 
@@ -64,14 +64,14 @@ test('导出最近消息日志：从最近用户发言开始包含回复', async
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	// 导出日志属于开发者功能：先开启开发者模式
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 
 	await page.getByPlaceholder(/输入消息/).fill('你好，绫音');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	const downloadPromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: /导出最近日志/ }).click();
@@ -88,7 +88,7 @@ test('编辑 assistant 回复正文并原地落库', async ({ page }) => {
 	await enterDefaultWorkspace(page);
 	await page.getByPlaceholder(/输入消息/).fill('你好，绫音');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	const bubble = page.locator('.message.assistant').first();
 	const assistantRow = page.locator('.message-row.assistant').first();
@@ -116,12 +116,12 @@ test('编辑 assistant 回复正文并原地落库', async ({ page }) => {
 test('状态编辑生成快照并在预览中反映', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: '状态', exact: true }).click();
+	await openTab(page, 'state');
 	await page.locator('#outfit-top').selectOption('custom');
 	await page.locator('#outfit-top-custom').fill('红色风衣');
 	await page.getByRole('button', { name: '确定' }).click();
 
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await expect(page.getByText('红色风衣')).toBeVisible();
 });
 
@@ -162,10 +162,10 @@ test('手动 LLM 状态确认：灯泡按钮补执行状态工具', async ({ pag
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	// 灯泡按钮依赖「允许 AI 自主修改状态」开关
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 
 	await page.getByPlaceholder(/输入消息/).fill('时间推进，过了一段时间');
 	await page.getByRole('button', { name: '发送' }).click();
@@ -193,12 +193,12 @@ test('版本页切换回退状态与对话', async ({ page }) => {
 	// 先产生一条消息与一次状态变更
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
-	await page.getByRole('button', { name: '状态', exact: true }).click();
+	await openTab(page, 'state');
 	await page.locator('#outfit-top').selectOption('黑色卫衣');
 
-	await page.getByRole('button', { name: /版本/ }).click();
+	await openTab(page, 'versions');
 	await expect(page.getByText('更新穿着').first()).toBeVisible();
 	await expect(page.getByText('分支列表').first()).toBeVisible();
 
@@ -208,7 +208,8 @@ test('版本页切换回退状态与对话', async ({ page }) => {
 	await expect(chainRows.first()).toContainText('更新穿着');
 	await expect(chainRows.last()).toContainText('初始状态');
 	await chainRows.locator('button', { hasText: '切换' }).last().click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
+	await openInspectorTab(page, 'state');
 	await expect(page.getByText('白色衬衫').first()).toBeVisible();
 	await expect(page.getByText(/早上好/)).not.toBeVisible();
 });
@@ -220,22 +221,22 @@ test('版本页删除分支后快照数减少且分支消失', async ({ page }) 
 	// 分支 A：早上好
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	// 切回根，再开分支 B：中午好
-	await page.getByRole('button', { name: /版本/ }).click();
+	await openTab(page, 'versions');
 	await page.getByRole('button', { name: '展开' }).first().click();
 	await page
 		.locator('.branch-chain .version-row')
 		.locator('button', { hasText: '切换' })
 		.last()
 		.click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('中午好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
-	await page.getByRole('button', { name: /版本/ }).click();
+	await openTab(page, 'versions');
 	await expect(page.locator('.branch-card')).toHaveCount(2);
 	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
 
@@ -254,22 +255,22 @@ test('版本页批量删除：勾选分支后删除所选分支', async ({ page 
 	// 分支 A
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	// 切回根，再开分支 B
-	await page.getByRole('button', { name: /版本/ }).click();
+	await openTab(page, 'versions');
 	await page.getByRole('button', { name: '展开' }).first().click();
 	await page
 		.locator('.branch-chain .version-row')
 		.locator('button', { hasText: '切换' })
 		.last()
 		.click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('中午好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
-	await page.getByRole('button', { name: /版本/ }).click();
+	await openTab(page, 'versions');
 	await expect(page.locator('.branch-card')).toHaveCount(2);
 	await page.getByRole('button', { name: '批量删除' }).click();
 	await expect(page.locator('.batch-bar')).toBeVisible();
@@ -289,13 +290,14 @@ test('输入 / 触发快捷命令补全：/goto 补地点、/wear 先补槽位�
 	const input = page.getByPlaceholder(/输入消息/);
 
 	// / 显示命令候选，选择 /goto
+	const suggest = page.locator('.suggest-popup');
 	await input.fill('/');
-	await expect(page.getByRole('option', { name: /\/goto 地点/ })).toBeVisible();
+	await expect(suggest.getByRole('option', { name: /\/goto 地点/ })).toBeVisible();
 	await input.press('Enter');
 	await expect(input).toHaveValue('/goto ');
 
 	// /goto 补地点：选「学校 > 食堂」
-	await expect(page.getByRole('option', { name: /学校 > 食堂/ })).toBeVisible();
+	await expect(suggest.getByRole('option', { name: /学校 > 食堂/ })).toBeVisible();
 	await input.press('ArrowDown');
 	await input.press('ArrowDown');
 	await input.press('Enter');
@@ -306,11 +308,11 @@ test('输入 / 触发快捷命令补全：/goto 补地点、/wear 先补槽位�
 
 	// /wear 先补槽位，再补该槽位的衣物
 	await input.fill('/wear ');
-	await expect(page.getByRole('option', { name: /上衣=/ })).toBeVisible();
+	await expect(suggest.getByRole('option', { name: /上衣=/ })).toBeVisible();
 	await input.press('ArrowDown');
 	await input.press('Enter');
 	await expect(input).toHaveValue('/wear 上衣=');
-	await expect(page.getByRole('option', { name: /黑色卫衣/ })).toBeVisible();
+	await expect(suggest.getByRole('option', { name: /黑色卫衣/ })).toBeVisible();
 	await input.press('ArrowDown');
 	await input.press('ArrowDown');
 	await input.press('Enter');
@@ -322,7 +324,7 @@ test('输入 / 触发快捷命令补全：/goto 补地点、/wear 先补槽位�
 test('日程：时间推进自动生成快照', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /日程/ }).click();
+	await openTab(page, 'schedule');
 	await page.getByRole('button', { name: '+15m' }).click();
 	await expect(page.getByRole('banner').getByText('周一 08:15')).toBeVisible();
 });
@@ -330,7 +332,7 @@ test('日程：时间推进自动生成快照', async ({ page }) => {
 test('日程：条目编辑属于配置，不生成版本快照', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /日程/ }).click();
+	await openTab(page, 'schedule');
 
 	// 修改最后一条（午休）的星期：自动排序后仍在末尾，状态更新但不生成快照
 	await page.locator('.list-row select').last().selectOption('6');
@@ -351,7 +353,7 @@ test('地点库与衣柜的维护编辑不生成版本快照', async ({ page }) 
 	await enterDefaultWorkspace(page);
 
 	// 地点：添加地点是配置编辑，不生成快照；设为当前所在地才是剧情状态
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 	await page.locator('#new-place-category').fill('校外');
 	await page.locator('#new-place-name').fill('海边');
 	await page.locator('#new-place-desc').fill('涨潮');
@@ -361,7 +363,7 @@ test('地点库与衣柜的维护编辑不生成版本快照', async ({ page }) 
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/2 快照/);
 
 	// 衣柜：添加衣物是配置编辑，不生成快照；更换当前穿着才是剧情状态
-	await page.getByRole('button', { name: /衣柜/ }).click();
+	await openTab(page, 'wardrobe');
 	await page.locator('#new-item-category').fill('常服');
 	await page.locator('#new-item-name').fill('红色风衣');
 	await page.locator('#new-item-desc').fill('修身款');
@@ -374,12 +376,15 @@ test('地点库与衣柜的维护编辑不生成版本快照', async ({ page }) 
 test('地点分类在失焦/回车时才提交，输入过程不实时分组', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 	await page.locator('#new-place-category').fill('市中心');
 	await page.locator('#new-place-name').fill('测试地点A');
 	await page.getByRole('button', { name: '添加地点' }).click();
 
-	const rowCategory = page.locator('input[placeholder="分类"]').last();
+	const cityGroup = page
+		.locator('div.group')
+		.filter({ has: page.locator('.group-name', { hasText: '市中心' }) });
+	const rowCategory = cityGroup.locator('input[placeholder="分类"]').last();
 	await expect(rowCategory).toHaveValue('市中心');
 
 	// 输入新分类时仍是原分组：旧实现每敲一个字就换分组，打断中文输入
@@ -402,19 +407,19 @@ test('地点分类在失焦/回车时才提交，输入过程不实时分组', a
 test('导入 SillyTavern V3 角色卡并写入世界书', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /导入导出/ }).click();
+	await openTab(page, 'transfer');
 	await page.locator('#import-text').fill(SAMPLE_CARD);
 	await page.getByRole('button', { name: '导入角色卡' }).click();
 
 	await expect(page.getByText(/导入成功/)).toBeVisible();
-	await page.getByRole('button', { name: /世界书/ }).click();
+	await openTab(page, 'world');
 	await expect(page.locator('.card textarea').first()).toHaveValue('来自测试卡的角色背景');
 });
 
 test('设置页选择主流服务商预设自动填充地址与模型', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'model');
 	await page.getByRole('button', { name: /添加模型服务/ }).click();
 	await page.locator('#svc-provider').selectOption('deepseek');
 	await expect(page.locator('#svc-base-url')).toHaveValue('https://api.deepseek.com/v1');
@@ -429,6 +434,7 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 
 	await page.locator('#svc-provider').selectOption('ollama');
 	await expect(page.locator('#svc-base-url')).toHaveValue('http://localhost:11434/v1');
+	await openSettings(page, 'memory');
 
 	// 上下文压缩默认开启，可关闭并随配置保存
 	await expect(page.locator('#auto-compact-enabled')).toBeChecked();
@@ -444,13 +450,13 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	// 未启用网络搜索时，对话页不显示搜索按钮
 	await expect(page.getByRole('button', { name: '网络搜索' })).toHaveCount(0);
 
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'profile');
 	// 设置页只剩角色名，默认角色与提示词字段已经迁走
 	await expect(page.locator('#profile-name')).toHaveValue('绫音');
 	await expect(page.locator('#profile-prompt')).toHaveCount(0);
 
 	// 提示词标签页：默认系统提示存在，四段扩展提示留空
-	await page.getByRole('button', { name: '提示词' }).click();
+	await openTab(page, 'prompts');
 	await expect(page.locator('#prompt-system')).not.toHaveValue('');
 	await expect(page.locator('#prompt-character')).toHaveValue('');
 	await expect(page.locator('#prompt-user')).toHaveValue('');
@@ -469,11 +475,11 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	await expect(page.locator('#prompt-character')).toHaveValue('你叫测试角色');
 
 	// 设置页修改角色名不会覆盖提示词
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'profile');
 	await page.locator('#profile-name').fill('测试角色');
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.locator('#profile-name')).toHaveValue('测试角色');
-	await page.getByRole('button', { name: '提示词' }).click();
+	await openTab(page, 'prompts');
 	await expect(page.locator('#prompt-character')).toHaveValue('你叫测试角色');
 
 	// 恢复默认提示词：系统提示回退模板，扩展提示清空；角色名保持「测试角色」
@@ -482,14 +488,14 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	await expect(page.locator('#prompt-character')).toHaveValue('');
 
 	// 设置页单独恢复默认角色名
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'profile');
 	await page.getByRole('button', { name: '恢复默认角色名' }).click();
 	await expect(page.locator('#profile-name')).toHaveValue('绫音');
 
 	// 开发者模式：开启后对话页可展开查看完整提示词
 	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
 	// 开发者模式：打开大尺寸弹窗查看完整提示词，可滚动、可关闭
@@ -507,7 +513,7 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 test('设置：主题预设即时生效并持久化，背景图透明度可调', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'theme');
 
 	const bgVar = () =>
 		page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -530,7 +536,7 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 	// 刷新后主题持久化
 	await page.reload();
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'theme');
 	await expect(page.locator('#theme-preset')).toHaveValue('discord');
 	await expect.poll(bgVar).toBe('#0a0d3a');
 
@@ -588,36 +594,37 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 test('开启 AI 状态工具后，演示模式按剧情自主切换地点', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
 
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('我们去食堂吧');
 	await page.getByRole('button', { name: '发送' }).click();
 
-	await expect(page.getByText(/好，那我们过去吧/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/好，那我们过去吧/)).toBeVisible();
 	await expect(page.getByText('学校 > 食堂', { exact: true })).toBeVisible();
 });
 
 test('开启 AI 状态工具后，演示模式 set_outfit 换装生成快照并反映到状态', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
+	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
 
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
 
 	await page.getByPlaceholder(/输入消息/).fill('换上运动服');
 	await page.getByRole('button', { name: '发送' }).click();
 
 	// 工具调用 → 状态快照 → 最终回复
-	await expect(page.getByText(/这套很适合现在/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/这套很适合现在/)).toBeVisible();
 	// 工具段在可折叠的「工作过程」区：落库后默认收起，展开再断言。
 	await page.locator('.message.assistant .work-process summary').click();
 	await expect(page.getByText('黑色卫衣').first()).toBeVisible();
@@ -684,13 +691,14 @@ test('AI 一次回复可包含多段：工具轮次叙事文本与最终回复�
 
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'model');
 	await addDeepSeekService(page);
+	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
 
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
 	await page.getByPlaceholder(/输入消息/).fill('好了快穿上吧，别着凉了');
 	await page.getByRole('button', { name: '发送' }).click();
@@ -699,9 +707,11 @@ test('AI 一次回复可包含多段：工具轮次叙事文本与最终回复�
 	// 展开工作过程区后，叙事文本与工具分段都保留。
 	await page.locator('.message.assistant .work-process summary').click();
 	await expect(
-		page.getByText('（愣了一下，低头看看自己，脸颊一下子红了）啊！？我……')
+		page.locator('.messages').getByText('（愣了一下，低头看看自己，脸颊一下子红了）啊！？我……')
 	).toBeVisible();
-	await expect(page.getByText('（手忙脚乱地把衬衫扣子扣好）呼——这下不会着凉了。')).toBeVisible();
+	await expect(
+		page.locator('.messages').getByText('（手忙脚乱地把衬衫扣子扣好）呼——这下不会着凉了。')
+	).toBeVisible();
 	await expect(page.locator('.message.assistant')).toHaveCount(1);
 	await expect(page.locator('.message.assistant .tool-segment')).toHaveCount(1);
 	await expect(page.getByText('黑色卫衣').first()).toBeVisible();
@@ -731,13 +741,14 @@ test('流式输出：开启后按 SSE 逐块渲染，请求携带 stream: true',
 
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'model');
 	await addDeepSeekService(page);
+	await openSettings(page, 'behavior');
 	await page.locator('#stream-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
 
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
 	await expect(page.locator('.message.assistant').last()).toContainText('你好呀');
@@ -758,11 +769,12 @@ test('流式输出：思考内容实时渲染并保留在气泡思考区', async
 
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'model');
 	await addDeepSeekService(page);
+	await openSettings(page, 'behavior');
 	await page.locator('#stream-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
 
@@ -785,11 +797,12 @@ test('打断生成：busy 时发送按钮变「停止」，点击中止请求', 
 
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'model');
 	await addDeepSeekService(page);
+	await openSettings(page, 'behavior');
 	await page.locator('#stream-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
 
@@ -808,16 +821,17 @@ test('打断生成：busy 时发送按钮变「停止」，点击中止请求', 
 test('启用状态工具后，系统提示注入工具使用说明', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
+	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
 
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	await page.getByRole('button', { name: '开发者：查看最近一次完整提示词' }).click();
 	const promptBody = page.locator('.prompt-modal-body');
@@ -853,10 +867,10 @@ test('/help 帮助文本只在聊天里展示，不进入发送给 AI 的提示�
 	await enterDefaultWorkspace(page);
 
 	// 开启开发者模式以便查看完整提示词
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 
 	// /help 生成一条 system 帮助消息，聊天里可见
 	await page.getByPlaceholder(/输入消息/).fill('/help');
@@ -866,7 +880,7 @@ test('/help 帮助文本只在聊天里展示，不进入发送给 AI 的提示�
 	// 再发一条普通消息触发 LLM 请求
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	// 完整提示词中不应出现帮助文本
 	await page.getByRole('button', { name: '开发者：查看最近一次完整提示词' }).click();
@@ -881,7 +895,7 @@ test('AI 思考内容可在对话中展开查看', async ({ page }) => {
 	await enterDefaultWorkspace(page);
 	await page.getByPlaceholder(/输入消息/).fill('你现在在想什么？');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	// 演示思考默认收起，点击「思考过程」展开
 	const thinking = page.locator('.thinking').last();
@@ -894,10 +908,10 @@ test('AI 思考内容可在对话中展开查看', async ({ page }) => {
 test('开发者预览：展示输入框内容点击发送将发送给 AI 的完整提示词', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 
 	// 输入但未发送：预览应包含待发送的用户消息与完整系统提示，且不产生聊天记录
 	await page.getByPlaceholder(/输入消息/).fill('早上好，我们什么时候去食堂？');
@@ -923,18 +937,21 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 	await enterDefaultWorkspace(page);
 
 	// 地点 tab：新增地点并设为当前所在地
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 	await page.locator('#new-place-category').fill('校外');
 	await page.locator('#new-place-name').fill('海边');
 	await page.locator('#new-place-desc').fill('午后涨潮，可以听到海浪声');
 	await page.getByRole('button', { name: '添加地点' }).click();
-	await expect(page.locator('input[placeholder="地点名"]').last()).toHaveValue('海边');
-	await expect(page.locator('input[placeholder="分类"]').last()).toHaveValue('校外');
+	const offCampusGroup = page
+		.locator('div.group')
+		.filter({ has: page.locator('.group-name', { hasText: '校外' }) });
+	await expect(offCampusGroup.locator('input[placeholder="地点名"]').last()).toHaveValue('海边');
+	await expect(offCampusGroup.locator('input[placeholder="分类"]').last()).toHaveValue('校外');
 	await expect(page.locator('#current-place option').filter({ hasText: '海边' })).toHaveCount(1);
 	await page.locator('#current-place').selectOption({ label: '校外 > 海边' });
 
 	// 衣柜 tab：新增衣物并作为当前上衣
-	await page.getByRole('button', { name: /衣柜/ }).click();
+	await openTab(page, 'wardrobe');
 	await page.locator('#new-item-category').fill('常服');
 	await page.locator('#new-item-name').fill('白色连衣裙');
 	await page.locator('#new-item-desc').fill('白色碎花连衣裙，及膝，裙摆很轻');
@@ -952,7 +969,7 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 	await expect(page.getByText('白色连衣裙：白色碎花连衣裙，及膝，裙摆很轻')).toBeVisible();
 
 	// 对话 tab 的实时预览反映新地点与衣柜
-	await page.getByRole('button', { name: /对话/ }).click();
+	await openTab(page, 'chat');
 	await expect(page.getByText('校外 > 海边')).toBeVisible();
 	await expect(page.getByText('白色连衣裙').first()).toBeVisible();
 });
@@ -960,7 +977,7 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 test('AI 地点：按古代世界观生成、勾选后一键导入', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 	await page.getByRole('button', { name: 'AI地点' }).click();
 	const modal = page.locator('.ai-modal');
 	await expect(modal).toBeVisible();
@@ -987,7 +1004,7 @@ test('AI 地点：按古代世界观生成、勾选后一键导入', async ({ pa
 test('AI 衣物：性别选项影响生成并批量导入', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /衣柜/ }).click();
+	await openTab(page, 'wardrobe');
 	await page.getByRole('button', { name: 'AI衣物' }).click();
 	const modal = page.locator('.ai-modal');
 	await expect(modal).toBeVisible();
@@ -1008,7 +1025,7 @@ test('AI 衣物：性别选项影响生成并批量导入', async ({ page }) => 
 test('AI 条目：生成日程并批量导入', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /日程/ }).click();
+	await openTab(page, 'schedule');
 	await page.getByRole('button', { name: 'AI条目' }).click();
 	const modal = page.locator('.ai-modal');
 	await page.locator('#ai-requirements').fill('一周课程安排');
@@ -1025,7 +1042,7 @@ test('AI 条目：生成日程并批量导入', async ({ page }) => {
 test('地点库支持拖拽排序', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 	const schoolGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '学校' }) });
@@ -1046,7 +1063,7 @@ test('地点库支持拖拽排序', async ({ page }) => {
 test('衣柜支持拖拽排序', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /衣柜/ }).click();
+	await openTab(page, 'wardrobe');
 	const casualGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '常服' }) });
@@ -1065,7 +1082,7 @@ test('衣柜支持拖拽排序', async ({ page }) => {
 test('日程表按时间自动排序', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /日程/ }).click();
+	await openTab(page, 'schedule');
 
 	// 初始顺序：晨会 08:00、国文课 09:00、午休 12:00
 	await expect(page.locator('.list-row').nth(0).locator('input[type="time"]').first()).toHaveValue(
@@ -1111,7 +1128,7 @@ test('删除地点/衣柜/日程需确认：取消不删除，确认才删除', 
 	await enterDefaultWorkspace(page);
 
 	// 地点：取消确认 → 条目保留
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 	const schoolGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '学校' }) });
@@ -1129,7 +1146,7 @@ test('删除地点/衣柜/日程需确认：取消不删除，确认才删除', 
 	await expect(schoolGroup.locator('input[placeholder="地点名"]').first()).toHaveValue('教室 2-B');
 
 	// 衣柜：取消确认 → 条目保留
-	await page.getByRole('button', { name: /衣柜/ }).click();
+	await openTab(page, 'wardrobe');
 	const casualGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '常服' }) });
@@ -1140,7 +1157,7 @@ test('删除地点/衣柜/日程需确认：取消不删除，确认才删除', 
 	await expect(casualGroup.locator('input[placeholder="衣物名"]').first()).toHaveValue('白色衬衫');
 
 	// 日程：取消确认 → 条目保留
-	await page.getByRole('button', { name: /日程/ }).click();
+	await openTab(page, 'schedule');
 	dialog = page.waitForEvent('dialog');
 	const click4 = page.locator('.list-row button[aria-label="删除条目"]').first().click();
 	await (await dialog).dismiss();
@@ -1151,7 +1168,7 @@ test('删除地点/衣柜/日程需确认：取消不删除，确认才删除', 
 test('地点库导出与导入（JSON 模板）', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /地点/ }).click();
+	await openTab(page, 'locations');
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
@@ -1182,7 +1199,7 @@ test('地点库导出与导入（JSON 模板）', async ({ page }) => {
 test('衣柜导出与导入（JSON 模板）', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /衣柜/ }).click();
+	await openTab(page, 'wardrobe');
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
@@ -1207,7 +1224,7 @@ test('衣柜导出与导入（JSON 模板）', async ({ page }) => {
 test('日程表导出与导入（JSON 模板）', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /日程/ }).click();
+	await openTab(page, 'schedule');
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
@@ -1237,14 +1254,14 @@ test('工作区导出与导入（.cbox 恢复对话与配置）', async ({ page 
 	// 造数据：一条消息 + 一个新地点
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
-	await page.getByRole('button', { name: /地点/ }).click();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
+	await openTab(page, 'locations');
 	await page.locator('#new-place-name').fill('备份地点');
 	await page.locator('#new-place-desc').fill('来自备份');
 	await page.getByRole('button', { name: '添加地点' }).click();
 
 	// 导出 .cbox
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'data');
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
 		page.getByRole('button', { name: '导出工作区' }).click()
@@ -1253,21 +1270,21 @@ test('工作区导出与导入（.cbox 恢复对话与配置）', async ({ page 
 	const path = await download.path();
 
 	// 切回根清空会话，再导入工作区恢复
-	await page.getByRole('button', { name: /版本/ }).click();
+	await openTab(page, 'versions');
 	await page.getByRole('button', { name: '展开' }).first().click();
 	await page
 		.locator('.branch-chain .version-row')
 		.locator('button', { hasText: '切换' })
 		.last()
 		.click();
-	await page.getByRole('button', { name: /对话/ }).click();
-	await expect(page.getByText(/我在听/)).not.toBeVisible();
+	await openTab(page, 'chat');
+	await expect(page.locator('.messages').getByText(/我在听/)).not.toBeVisible();
 
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'data');
 	await page.locator('input[type="file"][accept=".cbox"]').setInputFiles(path!);
 	await expect(page.getByText('工作区已导入')).toBeVisible();
-	await page.getByRole('button', { name: /对话/ }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await openTab(page, 'chat');
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 });
 
 test('对话后侧栏显示上下文用量、费用估算与压缩状态', async ({ page }) => {
@@ -1275,8 +1292,9 @@ test('对话后侧栏显示上下文用量、费用估算与压缩状态', async
 	await enterDefaultWorkspace(page);
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
+	await openInspectorTab(page, 'context');
 	await expect(page.getByText('上下文用量（估算）')).toBeVisible();
 	await expect(page.getByText('输入 / 已缓存')).toBeVisible();
 	// 演示模式默认模型不在本地定价表 → 费用显示「—」
@@ -1303,7 +1321,7 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	);
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
-	await page.getByRole('button', { name: /设置/ }).click();
+	await openSettings(page, 'model');
 	await page.getByRole('button', { name: /添加模型服务/ }).click();
 	await page.locator('#svc-provider').selectOption('deepseek');
 	await page.locator('#svc-api-key').fill('test-key');

@@ -2,25 +2,16 @@
 	import type { WorkspaceMeta } from '../workspace/types';
 	import Icon from './Icon.svelte';
 	import WorkspaceAvatar from './WorkspaceAvatar.svelte';
-	import WorkspaceDropdown from './WorkspaceDropdown.svelte';
 
 	interface Props {
-		/** 全部工作区（下拉面板列表）。 */
+		/** 当前工作区元信息（仅展示，不承载切换入口）。 */
 		workspaces: WorkspaceMeta[];
-		/** 当前工作区 id（下拉面板高亮与头像展示）。 */
 		currentWorkspaceId: string | null;
-		/** 顶栏状态信息（时间 / 模型 / 快照 / 思考中）——桌面端合并进标题栏。 */
+		/** 顶栏状态信息（时间 / 模型 / 快照 / 思考中）。 */
 		timeText: string;
 		providerLabel: string;
 		snapshotCount: number;
 		busy?: boolean;
-		onSwitchWorkspace: (id: string) => void;
-		onCreateWorkspace: (name: string) => Promise<void>;
-		onDuplicateWorkspace: (id: string) => void;
-		onDeleteWorkspace: (id: string) => void;
-		onEditAvatar: (meta: WorkspaceMeta) => void;
-		onOpenWorkspace: () => void;
-		onExitToLanding: () => void;
 	}
 
 	let {
@@ -29,18 +20,8 @@
 		timeText,
 		providerLabel,
 		snapshotCount,
-		busy = false,
-		onSwitchWorkspace,
-		onCreateWorkspace,
-		onDuplicateWorkspace,
-		onDeleteWorkspace,
-		onEditAvatar,
-		onOpenWorkspace,
-		onExitToLanding
+		busy = false
 	}: Props = $props();
-
-	/** 工作区切换下拉面板是否展开。 */
-	let dropdownOpen = $state(false);
 
 	const currentMeta = $derived(workspaces.find((meta) => meta.id === currentWorkspaceId) ?? null);
 	const workspaceName = $derived(currentMeta?.name ?? '未选择工作区');
@@ -71,34 +52,20 @@
 </script>
 
 <!-- 自定义标题栏（仅 Tauri 桌面版渲染）：替换系统标题栏，类似 VSCode。
-     data-tauri-drag-region 区域可拖动窗口；按钮不带该属性，点击正常响应。 -->
+     工作区切换唯一位于左侧工作区侧栏；这里只展示当前工作区，不提供下拉或切换。 -->
 <div class="titlebar" data-tauri-drag-region>
 	<div class="titlebar-brand" data-tauri-drag-region>
 		<span class="brand-mark" aria-hidden="true"></span>
 		<span>CosBox</span>
 	</div>
-	<button
-		class="titlebar-ws"
-		title="切换工作区"
-		aria-label="切换工作区"
-		onclick={() => (dropdownOpen = !dropdownOpen)}
-	>
+	<div class="titlebar-ws" title="当前工作区" data-tauri-drag-region>
 		{#if currentMeta !== null}
 			<WorkspaceAvatar meta={currentMeta} size={16} />
 		{:else}
 			<span class="titlebar-ws-icon"><Icon name="layers" size={15} /></span>
 		{/if}
 		<span class="titlebar-ws-name">{workspaceName}</span>
-		<span class="titlebar-caret"><Icon name="chevron-down" size={11} /></span>
-	</button>
-	<button
-		class="titlebar-exit"
-		title="退出到工作区选择"
-		aria-label="退出到工作区选择"
-		onclick={onExitToLanding}
-	>
-		<Icon name="log-out" size={14} />
-	</button>
+	</div>
 	<div class="titlebar-spacer" data-tauri-drag-region></div>
 	<span class="chip titlebar-chip"><span class="dot"></span>{timeText}</span>
 	<span class="chip ok titlebar-chip"><span class="dot"></span>{providerLabel}</span>
@@ -122,44 +89,4 @@
 			<Icon name="x" size={15} />
 		</button>
 	</div>
-
-	{#if dropdownOpen}
-		<WorkspaceDropdown
-			{workspaces}
-			currentId={currentWorkspaceId}
-			{busy}
-			onSwitch={(id) => {
-				dropdownOpen = false;
-				onSwitchWorkspace(id);
-			}}
-			onCreate={async (name) => {
-				await onCreateWorkspace(name);
-				dropdownOpen = false;
-			}}
-			onDuplicate={async (id) => {
-				onDuplicateWorkspace(id);
-				dropdownOpen = false;
-			}}
-			onDelete={(id) => {
-				dropdownOpen = false;
-				onDeleteWorkspace(id);
-			}}
-			onEditAvatar={(meta) => {
-				dropdownOpen = false;
-				onEditAvatar(meta);
-			}}
-			onOpenManager={() => {
-				dropdownOpen = false;
-				onOpenWorkspace();
-			}}
-			onClose={() => (dropdownOpen = false)}
-		/>
-	{/if}
 </div>
-
-<style>
-	/* 下拉面板以标题栏为定位基准。 */
-	.titlebar {
-		position: relative;
-	}
-</style>

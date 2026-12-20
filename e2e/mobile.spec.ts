@@ -16,6 +16,10 @@ test('移动端：会话列表首屏 + 底部标签栏 + 聊天沉浸页 + 功�
 	const settingsTab = page.locator('.mobile-home-tab', { hasText: '设置' });
 	await expect(chatTab).toBeVisible();
 	await expect(settingsTab).toBeVisible();
+	// 移动端底部 5 个主导航入口。
+	for (const label of ['角色', '世界', '记忆']) {
+		await expect(page.locator('.mobile-home-tab', { hasText: label })).toBeVisible();
+	}
 
 	// 底部「设置」tab：分区菜单 → 全屏设置详情 → 返回。
 	await settingsTab.click();
@@ -42,22 +46,40 @@ test('移动端：会话列表首屏 + 底部标签栏 + 聊天沉浸页 + 功�
 	await expect(chatHead).toContainText('默认工作区');
 	await expect(chatHead).toContainText('周一 08:00');
 
-	// 「⋯」打开功能抽屉：选「状态」进入对应面板。
+	// 点标题（实时状态）打开底部 Sheet：选「状态」进入状态编辑器。
+	await page.getByRole('button', { name: '实时状态' }).click();
+	const sheet = page.getByRole('dialog', { name: '状态检视器' });
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('button', { name: '状态', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
+	await page.getByRole('button', { name: '关闭状态检视器' }).click();
+	await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+
+	// 「⋯」打开功能抽屉：选「地点」进入功能页，顶栏返回箭头回到对话。
 	await page.getByRole('button', { name: '功能菜单' }).click();
 	const drawer = page.getByRole('dialog', { name: '功能菜单' });
 	await expect(drawer).toBeVisible();
 	await expect(drawer.getByText('角色与世界')).toBeVisible();
-	await drawer.getByRole('button', { name: '状态' }).click();
-	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
-
-	// 顶栏返回箭头：功能页回到对话。
+	await drawer.getByRole('button', { name: '地点', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '地点', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: '返回对话' }).click();
 	await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
 
 	// 聊天可用：发送消息并收到演示回复。
 	await page.getByPlaceholder(/输入消息/).fill('你好');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
+
+	// 工作区抽屉同样显示真实 lastMessagePreview。
+	await page.getByRole('button', { name: '功能菜单' }).click();
+	await page
+		.getByRole('dialog', { name: '功能菜单' })
+		.getByRole('button', { name: '切换工作区' })
+		.click();
+	const wsDrawer = page.getByRole('dialog', { name: '工作区列表' });
+	await expect(wsDrawer).toBeVisible();
+	await expect(wsDrawer.locator('.ws-side-preview').first()).toContainText('我在听');
+	await wsDrawer.getByRole('button', { name: '关闭工作区列表' }).click();
 
 	// 返回箭头回到会话列表，且列表预览更新为最近消息。
 	await page.getByRole('button', { name: '返回会话列表' }).click();
@@ -91,13 +113,13 @@ test('移动端：返回键逐层回退（设置详情 → 设置 → 会话列�
 	await page.goBack();
 	await expect(listItem).toBeVisible();
 
-	// 进入工作区 → 「⋯」里的功能全屏页：返回键先回对话，再回会话列表。
+	// 进入工作区 → 「实时状态」底部 Sheet：返回键先关 Sheet 回对话，再回会话列表。
 	await listItem.locator('.ws-home-main').click();
 	await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
-	await page.getByRole('button', { name: '功能菜单' }).click();
+	await page.getByRole('button', { name: '实时状态' }).click();
 	await page
-		.getByRole('dialog', { name: '功能菜单' })
-		.getByRole('button', { name: '状态' })
+		.getByRole('dialog', { name: '状态检视器' })
+		.getByRole('button', { name: '状态', exact: true })
 		.click();
 	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
 

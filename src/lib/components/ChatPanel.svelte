@@ -1,5 +1,4 @@
 <script lang="ts">
-	import type { ContextBundle } from '../context/pipeline';
 	import type {
 		BranchSummary,
 		CharacterState,
@@ -13,35 +12,15 @@
 		type DebugPromptView,
 		type PromptPreviewResult
 	} from '../llm/chat-service';
-	import type { CompactionState } from '../llm/compaction';
 	import type { DecisionDebugView } from '../llm/state-decision';
-	import type { LlmConfig, TokenUsage } from '../llm/types';
 	import type { DemoDockModel } from '../workspace/demo';
 	import DemoDock from './DemoDock.svelte';
 	import ChatInput from './ChatInput.svelte';
-	import ContextPanel from './ContextPanel.svelte';
 	import MessageBubble from './MessageBubble.svelte';
-	import StatePreview from './StatePreview.svelte';
 
 	interface Props {
 		conversation: ChatMessageView[];
 		characterState: CharacterState;
-		config: LlmConfig;
-		/** 最近一次请求的上下文包；null 表示尚未发送消息。 */
-		context: ContextBundle | null;
-		/** 最近一次请求的 token 用量。 */
-		usage: TokenUsage | null;
-		/** 应用重启后从本地恢复的上次请求摘要；context 为 null 但仍有用量数据时展示。 */
-		restored?: { keptRecent: number } | null;
-		/** 最近一次请求使用的压缩状态。 */
-		compaction: CompactionState | null;
-		/** 自动压缩开关（配置持久化在设置页，此处只读展示）。 */
-		autoCompact: boolean;
-		/** 压缩触发阈值。 */
-		compactThreshold: number;
-		/** 正在执行手动压缩。 */
-		compacting: boolean;
-		onCompactNow: () => void;
 		busy: boolean;
 		searchSupported: boolean;
 		searching: boolean;
@@ -80,22 +59,11 @@
 		onStop: () => void;
 		/** 首访演示 Dock；null 表示不在演示工作区。 */
 		demo?: DemoDockModel | null;
-		/** 演示状态脉冲：每次状态变化递增，触发预览卡片高亮。 */
-		pulse?: number;
 	}
 
 	let {
 		conversation,
 		characterState,
-		config,
-		context,
-		usage,
-		restored = null,
-		compaction,
-		autoCompact,
-		compactThreshold,
-		compacting,
-		onCompactNow,
 		busy,
 		searchSupported,
 		searching,
@@ -117,8 +85,7 @@
 		onConfirmState,
 		onSwitchBranch,
 		onStop,
-		demo = null,
-		pulse = 0
+		demo = null
 	}: Props = $props();
 	let listEl = $state<HTMLDivElement | null>(null);
 	/** 输入框当前草稿（供预览）。 */
@@ -479,30 +446,20 @@
 		{#if demo !== null}
 			<DemoDock model={demo} />
 		{/if}
-		<ChatInput
-			disabled={busy}
-			{busy}
-			{searchSupported}
-			{searching}
-			places={characterState.places}
-			wardrobe={characterState.outfit.wardrobe}
-			onTextChange={(text) => (draftText = text)}
-			{onSend}
-			{onStop}
-		/>
+		<div class="composer-wrap">
+			<div class="composer-inner">
+				<ChatInput
+					disabled={busy}
+					{busy}
+					{searchSupported}
+					{searching}
+					places={characterState.places}
+					wardrobe={characterState.outfit.wardrobe}
+					onTextChange={(text) => (draftText = text)}
+					{onSend}
+					{onStop}
+				/>
+			</div>
+		</div>
 	</div>
-	<aside class="side-preview">
-		<StatePreview {characterState} {pulse} />
-		<ContextPanel
-			{config}
-			{context}
-			{usage}
-			{restored}
-			{compaction}
-			{autoCompact}
-			{compactThreshold}
-			{compacting}
-			{onCompactNow}
-		/>
-	</aside>
 </div>

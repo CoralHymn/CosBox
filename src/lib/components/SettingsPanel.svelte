@@ -18,6 +18,7 @@
 		type ModelService
 	} from '../llm/types';
 	import type { WebSearchProvider } from '../search/types';
+	import type { SettingsSectionId } from '../nav';
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
 	import type { SyncResult } from '../sync/sync-service';
 	import type { SyncSettings } from '../sync/types';
@@ -59,6 +60,8 @@
 		onTestConnection: (draft: LlmConfig) => Promise<void>;
 		onExportWorkspace: () => void;
 		onImportWorkspace: (file: File) => Promise<void>;
+		/** 只展示指定分组（移动端钻取详情）；缺省展示全部。 */
+		section?: SettingsSectionId | 'all';
 	}
 
 	let {
@@ -78,8 +81,14 @@
 		onFetchModels,
 		onTestConnection,
 		onExportWorkspace,
-		onImportWorkspace
+		onImportWorkspace,
+		section = 'all'
 	}: Props = $props();
+
+	/** 当前分组是否展示（桌面设置浮层按分组切换，移动端按分组钻取）。 */
+	function show(id: SettingsSectionId): boolean {
+		return section === 'all' || section === id;
+	}
 
 	/** 服务商选择：'demo' | 预设 id | CUSTOM_PROVIDER_ID。 */
 	let presetSelection = $state<string>('demo');
@@ -781,6 +790,7 @@
 		LLM 接入与角色档案。内置演示模式开箱即用；切换到任一主流服务商预设会自动填充兼容端点与常用模型。
 	</p>
 
+	{#if show('model')}
 	<div class="card">
 		<h3 class="card-title">模型服务管理</h3>
 		<p class="muted" style="margin: 0 0 12px;">
@@ -1166,7 +1176,9 @@
 			在 console.typesafe.ai 创建 Key；未配置 Key 或请求失败时按保守策略补执行，不会吞掉状态变更。
 		</p>
 	</div>
+	{/if}
 
+	{#if show('behavior')}
 	<div class="card">
 		<h3 class="card-title">网络搜索</h3>
 		<p class="muted" style="margin: 0 0 10px;">
@@ -1258,7 +1270,9 @@
 			需要补执行时由决策模型判断，执行仍由智能体完成。
 		</p>
 	</div>
+	{/if}
 
+	{#if show('memory')}
 	<div class="card">
 		<h3 class="card-title">长期记忆</h3>
 		<div class="row-actions" style="margin-bottom: 10px;">
@@ -1328,7 +1342,9 @@
 			聊天记录与快照不受影响，可随时在对话页侧栏「立即压缩」。
 		</p>
 	</div>
+	{/if}
 
+	{#if show('theme')}
 	<div class="card">
 		<h3 class="card-title">主题</h3>
 		<p class="muted" style="margin: 0 0 10px;">
@@ -1466,7 +1482,9 @@
 			{#if themeBusy}<span class="muted">保存中…</span>{/if}
 		</div>
 	</div>
+	{/if}
 
+	{#if show('profile')}
 	<div class="card">
 		<h3 class="card-title">角色档案</h3>
 		<p class="muted" style="margin: 0 0 10px;">
@@ -1489,7 +1507,9 @@
 			开启后，在对话页可展开查看最近一次实际发送给 AI 的完整提示词（系统消息 + 全部消息）。
 		</p>
 	</div>
+	{/if}
 
+	{#if show('data')}
 	<div class="card">
 		<h3 class="card-title">工作区</h3>
 		<p class="muted" style="margin: 0 0 10px;">
@@ -1545,7 +1565,9 @@
 			{/if}
 		</div>
 	</div>
+	{/if}
 
+	{#if show('about')}
 	<div class="card">
 		<h3 class="card-title">开源协议声明</h3>
 		<p class="muted" style="margin: 0 0 12px;">
@@ -1580,6 +1602,7 @@
 			{/if}
 		{/if}
 	</div>
+	{/if}
 
 	{#if showCredits}
 		<div
@@ -1627,7 +1650,9 @@
 		</div>
 	{/if}
 
-	<button class="btn btn-primary" onclick={save} disabled={saving}>保存设置</button>
+	{#if show('model') || show('behavior') || show('memory') || show('profile')}
+		<button class="btn btn-primary" onclick={save} disabled={saving}>保存设置</button>
+	{/if}
 </div>
 
 <style>

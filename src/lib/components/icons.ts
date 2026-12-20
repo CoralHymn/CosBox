@@ -4,22 +4,35 @@ import {
 	Brain,
 	CalendarDays,
 	ChevronDown,
+	Command,
 	Copy,
 	Download,
+	Ellipsis,
 	FileText,
 	GitBranch,
+	Globe,
 	Layers,
 	LogOut,
 	MapPin,
+	Menu,
 	MessageCircle,
 	Minus,
+	Moon,
 	Package,
+	Palette,
+	PanelLeft,
+	PanelRight,
 	Pencil,
+	Plus,
+	Search,
 	Settings,
 	Shirt,
+	SlidersHorizontal,
 	Square,
+	Sun,
 	Trash2,
 	User,
+	Users,
 	X
 } from '@lucide/svelte';
 
@@ -68,7 +81,32 @@ export const ICONS = {
 	/** 设置。 */
 	settings: Settings,
 	/** 下拉箭头。 */
-	'chevron-down': ChevronDown
+	'chevron-down': ChevronDown,
+	/** 世界 / 网络。 */
+	globe: Globe,
+	/** 主题外观。 */
+	palette: Palette,
+	/** 搜索。 */
+	search: Search,
+	/** 快捷工具。 */
+	sliders: SlidersHorizontal,
+	/** 右侧检视器。 */
+	sidebar: PanelRight,
+	/** 左侧侧栏。 */
+	'sidebar-left': PanelLeft,
+	/** 新建。 */
+	plus: Plus,
+	/** 菜单。 */
+	menu: Menu,
+	/** 更多。 */
+	ellipsis: Ellipsis,
+	/** 命令面板。 */
+	command: Command,
+	/** 浅色 / 深色（用于外观选项展示）。 */
+	sun: Sun,
+	moon: Moon,
+	/** 角色库 / 成员。 */
+	users: Users
 } as const;
 
 /** 图标名称。 */

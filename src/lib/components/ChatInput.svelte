@@ -100,7 +100,7 @@
 	}
 </script>
 
-<div class="composer">
+<div class="composer composer-box">
 	{#if popupVisible}
 		<div class="suggest-popup" role="listbox" aria-label="快捷命令补全">
 			{#each suggestions as suggestion, i (suggestion.insert + suggestion.label)}
@@ -124,7 +124,8 @@
 		</div>
 	{/if}
 	<textarea
-		class="textarea"
+		class="textarea composer-textarea"
+		rows="2"
 		bind:this={inputEl}
 		placeholder="输入消息；或输入 / 使用快捷命令，Enter 发送，Shift+Enter 换行"
 		bind:value={text}
@@ -136,32 +137,45 @@
 		onblur={() => {
 			dismissed = true;
 		}}></textarea>
-	{#if searchSupported}
-		<button
-			class="btn"
-			class:active={search}
-			title="发送时附带网络搜索"
-			onclick={toggleSearch}
-			disabled={searching}
-			aria-pressed={search}
-			aria-label="网络搜索"
-		>
-			{#if searching}
-				<span class="spin"><LoaderCircle size={16} /></span>
-			{:else}
-				<Search size={16} />
+	<div class="composer-toolbar">
+		<div class="composer-tools-left">
+			<span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
+		</div>
+		<div class="composer-actions">
+			{#if searchSupported}
+				<button
+					class="composer-tool-btn"
+					class:active={search}
+					title="发送时附带网络搜索"
+					onclick={toggleSearch}
+					disabled={searching}
+					aria-pressed={search}
+					aria-label="网络搜索"
+				>
+					{#if searching}
+						<span class="spin"><LoaderCircle size={15} /></span>
+					{:else}
+						<Search size={15} />
+					{/if}
+					<span>网络搜索</span>
+				</button>
 			{/if}
-		</button>
-	{/if}
-	{#if busy}
-		<button class="btn btn-primary btn-stop" onclick={onStop} aria-label="停止生成" title="停止生成">
-			<Square size={12} fill="currentColor" strokeWidth={0} /> 停止
-		</button>
-	{:else}
-		<button class="btn btn-primary" onclick={submit} disabled={disabled || text.trim() === ''}>
-			发送
-		</button>
-	{/if}
+			{#if busy}
+				<button
+					class="btn btn-primary btn-stop"
+					onclick={onStop}
+					aria-label="停止生成"
+					title="停止生成"
+				>
+					<Square size={12} fill="currentColor" strokeWidth={0} /> 停止
+				</button>
+			{:else}
+				<button class="btn btn-primary btn-send" onclick={submit} disabled={disabled || text.trim() === ''}>
+					发送
+				</button>
+			{/if}
+		</div>
+	</div>
 </div>
 
 <style>

@@ -14,6 +14,7 @@
 		onDelete: (id: string) => Promise<void>;
 		onExport: (id: string) => Promise<void>;
 		onImportFile: (file: File) => Promise<void>;
+		onEditAvatar?: (meta: WorkspaceMeta) => void;
 	}
 
 	let {
@@ -26,7 +27,8 @@
 		onDuplicate,
 		onDelete,
 		onExport,
-		onImportFile
+		onImportFile,
+		onEditAvatar
 	}: Props = $props();
 </script>
 
@@ -49,5 +51,6 @@
 		{onDelete}
 		{onExport}
 		{onImportFile}
+		{onEditAvatar}
 	/>
 </div>

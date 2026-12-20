@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { APP_URL, enterDefaultWorkspace } from './utils';
+import { APP_URL, enterDefaultWorkspace, openSettings } from './utils';
 
 test('新建工作区：初始界面创建并进入，与原工作区数据隔离', async ({ page }) => {
 	await page.goto(APP_URL);
@@ -14,7 +14,11 @@ test('新建工作区：初始界面创建并进入，与原工作区数据隔�
 	// 默认工作区先留一条消息。
 	await page.getByPlaceholder(/输入消息/).fill('只属于默认工作区');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
+	// 侧栏展示真实 lastMessagePreview，而非占位文案。
+	await expect(page.locator('.ws-side-item.active .ws-side-preview')).toContainText(
+		'我在听'
+	);
 
 	// 退出回初始界面。
 	await page.getByRole('button', { name: '退出到工作区选择' }).click();
@@ -38,7 +42,7 @@ test('导航切换器：在应用内切换工作区，数据互相隔离', async
 	await enterDefaultWorkspace(page);
 	await page.getByPlaceholder(/输入消息/).fill('只属于默认工作区');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	// 打开管理弹层 → 新建「第二」→ 自动进入。
 	await page.locator('.nav-workspace-switch').click();
@@ -77,7 +81,7 @@ test('复制工作区：副本包含原对话并自动切换', async ({ page }) 
 	await enterDefaultWorkspace(page);
 	await page.getByPlaceholder(/输入消息/).fill('复制前的对话');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	await page.locator('.nav-workspace-switch').click();
 	await page
@@ -116,10 +120,10 @@ test('导出 .cbox 并导入为新工作区', async ({ page }) => {
 	await enterDefaultWorkspace(page);
 	await page.getByPlaceholder(/输入消息/).fill('导出前的对话');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
-	// 设置 → 导出当前工作区（浏览器下载）。
-	await page.getByRole('button', { name: /设置/ }).click();
+	// 设置 → 工作区与同步 → 导出当前工作区（浏览器下载）。
+	await openSettings(page, 'data');
 	const downloadPromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: '导出工作区' }).click();
 	const download = await downloadPromise;
@@ -132,5 +136,5 @@ test('导出 .cbox 并导入为新工作区', async ({ page }) => {
 	await expect(page.locator('.nav-workspace-name')).toHaveText('默认工作区 2');
 	// 导入后落在对话页，用户消息与回复完整。
 	await expect(page.locator('.message.user').filter({ hasText: '导出前的对话' })).toHaveCount(1);
-	await expect(page.getByText(/我在听/)).toBeVisible();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 });
