@@ -28,7 +28,7 @@ export interface PrimaryNavItem {
 
 export const PRIMARY_NAV: readonly PrimaryNavItem[] = [
 	{ id: 'chat', label: '对话', icon: 'message-circle', defaultTab: 'chat' },
-	{ id: 'characters', label: '角色', icon: 'user', defaultTab: 'prompts' },
+	{ id: 'characters', label: '角色', icon: 'user', defaultTab: 'character' },
 	{ id: 'world', label: '世界', icon: 'map-pin', defaultTab: 'locations' },
 	{ id: 'memory', label: '记忆', icon: 'brain', defaultTab: 'memory' },
 	{ id: 'settings', label: '设置', icon: 'settings', defaultTab: 'settings' }
@@ -46,6 +46,13 @@ export interface TabMeta {
 /** 全部 12 个原有 Tab 的统一元信息与唯一归属。 */
 export const TAB_META: Record<TabId, TabMeta> = {
 	chat: { id: 'chat', label: '对话', icon: 'message-circle', primary: 'chat', place: 'main' },
+	character: {
+		id: 'character',
+		label: '角色档案',
+		icon: 'user',
+		primary: 'characters',
+		place: 'main'
+	},
 	state: { id: 'state', label: '状态', icon: 'user', primary: 'chat', place: 'inspector' },
 	locations: {
 		id: 'locations',
@@ -85,7 +92,7 @@ export const TAB_META: Record<TabId, TabMeta> = {
 
 /** 二级导航：一级入口下的内容页。 */
 export const SECONDARY_NAV: Partial<Record<PrimaryId, readonly TabId[]>> = {
-	characters: ['prompts', 'transfer'],
+	characters: ['character', 'prompts', 'transfer'],
 	world: ['locations', 'wardrobe', 'schedule', 'world']
 };
 
@@ -110,18 +117,42 @@ export interface SettingsSectionMeta {
 	label: string;
 	desc: string;
 	icon: IconName;
+	group: string;
 }
 
-export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
-	{ id: 'model', label: '模型服务', desc: '服务商 / 模型 / 决策模型', icon: 'layers' },
-	{ id: 'behavior', label: '搜索与 AI 行为', desc: '联网搜索 / 工具 / 流式输出', icon: 'globe' },
-	{ id: 'memory', label: '记忆与压缩', desc: '长期记忆 / 上下文压缩', icon: 'brain' },
-	{ id: 'theme', label: '主题与外观', desc: '配色预设 / 背景图 / 透明度', icon: 'palette' },
-	{ id: 'profile', label: '角色与开发', desc: '角色名 / 开发者模式', icon: 'user' },
-	{ id: 'data', label: '工作区与同步', desc: '导入导出 / 远程同步', icon: 'package' },
-	{ id: 'monitor', label: '监控', desc: '用量图表 / 运行指标', icon: 'activity' },
-	{ id: 'about', label: '关于', desc: '版本更新 / 开源声明', icon: 'settings' }
+/** 设置分组（桌面左侧导航与移动端分组列表共用；按原型分组粒度）。 */
+export const SETTINGS_GROUPS: readonly {
+	label: string;
+	items: readonly SettingsSectionMeta[];
+}[] = [
+	{
+		label: '模型与能力',
+		items: [
+			{ id: 'model', label: '模型服务', desc: '服务商 / 模型 / 决策模型', icon: 'layers', group: '模型与能力' },
+			{ id: 'behavior', label: '搜索与 AI 行为', desc: '联网搜索 / 工具 / 流式输出', icon: 'globe', group: '模型与能力' },
+			{ id: 'memory', label: '记忆与压缩', desc: '长期记忆 / 上下文压缩', icon: 'brain', group: '模型与能力' },
+			{ id: 'monitor', label: '监控', desc: '用量图表 / 运行指标', icon: 'activity', group: '模型与能力' }
+		]
+	},
+	{
+		label: 'CosBox',
+		items: [
+			{ id: 'theme', label: '主题与外观', desc: '配色预设 / 背景图 / 透明度', icon: 'palette', group: 'CosBox' },
+			{ id: 'profile', label: '角色与开发', desc: '角色名 / 开发者模式', icon: 'user', group: 'CosBox' },
+			{ id: 'about', label: '关于', desc: '版本更新 / 开源声明', icon: 'settings', group: 'CosBox' }
+		]
+	},
+	{
+		label: '工作区',
+		items: [
+			{ id: 'data', label: '工作区与同步', desc: '导入导出 / 远程同步', icon: 'package', group: '工作区' }
+		]
+	}
 ];
+
+export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = SETTINGS_GROUPS.flatMap(
+	(group) => group.items
+);
 
 /** 移动端功能菜单：状态 / 版本 / 上下文由检视器底部 Sheet 承载，这里不重复列出。 */
 export const MOBILE_FEATURE_GROUPS: readonly {
@@ -131,6 +162,7 @@ export const MOBILE_FEATURE_GROUPS: readonly {
 	{
 		label: '角色与世界',
 		items: [
+			{ id: 'character', label: '角色档案', icon: 'user' },
 			{ id: 'locations', label: '地点', icon: 'map-pin' },
 			{ id: 'wardrobe', label: '衣柜', icon: 'shirt' },
 			{ id: 'schedule', label: '日程', icon: 'calendar-days' },

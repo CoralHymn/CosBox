@@ -24,6 +24,7 @@ test('移动端：会话列表首屏 + 底部标签栏 + 聊天沉浸页 + 功�
 	// 底部「设置」tab：分区菜单 → 全屏设置详情 → 返回。
 	await settingsTab.click();
 	await expect(page.locator('.mobile-settings-title')).toHaveText('设置');
+	await expect(page.locator('.mobile-settings-group-label').first()).toBeVisible();
 	await page.locator('.mobile-settings-item').first().click();
 	await expect(page.getByText('模型服务管理')).toBeVisible();
 	await page.getByRole('button', { name: '返回设置菜单' }).click();
@@ -73,6 +74,8 @@ test('移动端：会话列表首屏 + 底部标签栏 + 聊天沉浸页 + 功�
 	const drawer = page.getByRole('dialog', { name: '功能菜单' });
 	await expect(drawer).toBeVisible();
 	await expect(drawer.getByText('角色与世界')).toBeVisible();
+	await expect(drawer.getByRole('button', { name: '角色档案', exact: true })).toBeVisible();
+	await expect(drawer.getByRole('button', { name: '地点', exact: true })).toBeVisible();
 	await drawer.getByRole('button', { name: '地点', exact: true }).click();
 	await expect(page.getByRole('heading', { name: '地点', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: '返回对话' }).click();

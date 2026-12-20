@@ -2,6 +2,7 @@
 	import { X } from '@lucide/svelte';
 	import type { WorldInfoEntry } from '../core/types';
 	import { newId } from '../utils/id';
+	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
 		entries: WorldInfoEntry[];
@@ -47,34 +48,52 @@
 	}
 </script>
 
-<div class="panel">
-	<h2 class="panel-title">世界书（World Info）</h2>
-	<p class="panel-sub">关键词触发式设定：对话中命中关键词时，对应内容会注入 LLM 上下文。</p>
+<div class="panel content-panel">
+	<PageHeader
+		title="世界书"
+		subtitle="关键词触发式设定：对话中命中关键词时，对应内容会注入 LLM 上下文。"
+		badge={`${entries.length} 条设定`}
+	/>
+
+	{#if entries.length === 0}
+		<p class="empty-hint">还没有世界信息条目，先在下方的「新增条目」里添加第一条设定。</p>
+	{/if}
 
 	{#each entries as entry (entry.id)}
-		<div class="card">
-			<div class="row-actions" style="margin-bottom: 10px;">
+		<div class="card wi-entry">
+			<div class="wi-entry-head row-actions">
+				<span
+					class="badge-pill"
+					class:ok={entry.enabled}
+					class:warn={!entry.enabled}
+				>
+					{entry.enabled ? '启用中' : '已停用'}
+				</span>
 				<input
-					class="input"
+					class="input wi-keys-input"
 					value={entry.keys.join('，')}
 					placeholder="触发关键词（逗号分隔）"
+					aria-label="触发关键词"
 					onchange={(event) =>
 						upsertEntry(entry.id, {
 							keys: splitKeys((event.currentTarget as HTMLInputElement).value)
 						})}
 				/>
-				<input
-					class="input"
-					style="width: 90px;"
-					type="number"
-					value={entry.priority}
-					placeholder="优先级"
-					onchange={(event) =>
-						upsertEntry(entry.id, {
-							priority: Number((event.currentTarget as HTMLInputElement).value)
-						})}
-				/>
-				<label class="row-actions" style="gap: 5px;">
+				<label class="wi-priority-field">
+					<span class="muted">优先级</span>
+					<input
+						class="input wi-priority-input"
+						type="number"
+						value={entry.priority}
+						placeholder="优先级"
+						aria-label="优先级"
+						onchange={(event) =>
+							upsertEntry(entry.id, {
+								priority: Number((event.currentTarget as HTMLInputElement).value)
+							})}
+					/>
+				</label>
+				<label class="row-actions wi-switch" style="gap: 5px;">
 					<input
 						class="checkbox"
 						type="checkbox"
@@ -95,19 +114,24 @@
 				class="textarea"
 				value={entry.content}
 				placeholder="设定内容"
+				aria-label="设定内容"
 				onchange={(event) =>
 					upsertEntry(entry.id, { content: (event.currentTarget as HTMLTextAreaElement).value })}
 			></textarea>
 		</div>
-	{:else}
-		<p class="empty-hint">还没有世界信息条目</p>
 	{/each}
 
-	<div class="card">
+	<div class="card wi-compose-card">
 		<h3 class="card-title">新增条目</h3>
-		<div class="field">
-			<label for="wi-keys">触发关键词</label>
-			<input id="wi-keys" class="input" bind:value={draftKeys} placeholder="如：图书馆，禁地" />
+		<div class="grid-2">
+			<div class="field">
+				<label for="wi-keys">触发关键词</label>
+				<input id="wi-keys" class="input" bind:value={draftKeys} placeholder="如：图书馆，禁地" />
+			</div>
+			<div class="field">
+				<label for="wi-priority">优先级</label>
+				<input id="wi-priority" class="input" type="number" bind:value={draftPriority} />
+			</div>
 		</div>
 		<div class="field">
 			<label for="wi-content">设定内容</label>
@@ -116,10 +140,6 @@
 				class="textarea"
 				bind:value={draftContent}
 				placeholder="命中时注入上下文的内容"></textarea>
-		</div>
-		<div class="field">
-			<label for="wi-priority">优先级</label>
-			<input id="wi-priority" class="input" type="number" bind:value={draftPriority} />
 		</div>
 		<button class="btn btn-primary" onclick={addEntry}>添加条目</button>
 	</div>

@@ -4,6 +4,7 @@ import { newId } from '../utils/id';
 /** 全局标签页类型。 */
 export type TabId =
 	| 'chat'
+	| 'character'
 	| 'state'
 	| 'locations'
 	| 'wardrobe'

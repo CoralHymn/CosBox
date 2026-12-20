@@ -26,6 +26,7 @@
 	import AccessoryPicker from './AccessoryPicker.svelte';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import OutfitSlotPicker from './OutfitSlotPicker.svelte';
+	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
 		outfit: OutfitState;
@@ -215,12 +216,12 @@
 	}
 </script>
 
-<div class="panel">
-	<h2 class="panel-title">衣柜</h2>
-	<p class="panel-sub">
-		衣柜条目带分类与衣物类型（如「常服 > 上衣 >
-		白色衬衫」）；槽位只能从匹配类型的衣物中挑选，不会把衣物错配到不合适的部位。
-	</p>
+<div class="panel content-panel">
+	<PageHeader
+		title="衣柜"
+		subtitle="衣柜条目带分类与衣物类型（如「常服 > 上衣 > 白色衬衫」）；槽位只能从匹配类型的衣物中挑选，不会把衣物错配到不合适的部位。"
+		badge={`${outfit.wardrobe.length} 件衣物`}
+	/>
 
 	<div class="card">
 		<h3 class="card-title">当前穿着</h3>
@@ -295,12 +296,11 @@
 					{#if !collapsed[group.category]}
 						{#each group.items as row (row.id)}
 							<div
-								class="list-row"
+								class="list-row wardrobe-row"
 								class:dragging={dragId === row.id}
 								role="button"
 								tabindex="-1"
 								draggable={sortingEnabled}
-								style="align-items: flex-start;"
 								ondragstart={() => (dragId = row.id)}
 								ondragover={(event) => event.preventDefault()}
 								ondrop={(event) => {
@@ -314,7 +314,7 @@
 										<GripVertical size={14} />
 									</span>
 								{/if}
-								<div style="width: 90px; flex: none;">
+								<div class="row-col-cat">
 									<input
 										class="input"
 										bind:value={row.categoryDraft}
@@ -322,7 +322,7 @@
 										placeholder="分类"
 									/>
 								</div>
-								<div style="width: 100px; flex: none;">
+								<div class="row-col-kind">
 									<select
 										class="select"
 										value={row.kind}
@@ -336,7 +336,7 @@
 										{/each}
 									</select>
 								</div>
-								<div style="width: 130px; flex: none;">
+								<div class="row-col-name">
 									<input
 										class="input"
 										bind:value={row.name}
@@ -345,8 +345,7 @@
 									/>
 								</div>
 								<input
-									class="input"
-									style="flex: 1;"
+									class="input row-col-desc"
 									bind:value={row.description}
 									onchange={commitWardrobe}
 									placeholder="穿后描述，如：白色棉质衬衫，领口带细蕾丝"

@@ -106,6 +106,7 @@
 	import {
 		PRIMARY_NAV,
 		SECONDARY_NAV,
+		SETTINGS_GROUPS,
 		SETTINGS_SECTIONS,
 		TAB_META,
 		primaryForTab,
@@ -116,6 +117,7 @@
 	import AppRail from '../lib/components/AppRail.svelte';
 	import AvatarEditor from '../lib/components/AvatarEditor.svelte';
 	import ChatPanel from '../lib/components/ChatPanel.svelte';
+	import CharacterProfilePanel from '../lib/components/CharacterProfilePanel.svelte';
 	import DemoIntro from '../lib/components/DemoIntro.svelte';
 	import DemoTour from '../lib/components/DemoTour.svelte';
 	import DemoVersionCue from '../lib/components/DemoVersionCue.svelte';
@@ -464,8 +466,8 @@
 			return;
 		}
 		if (next === 'characters') {
-			if (tab !== 'prompts' && tab !== 'transfer') {
-				tab = 'prompts';
+			if (tab !== 'character' && tab !== 'prompts' && tab !== 'transfer') {
+				tab = 'character';
 			}
 			return;
 		}
@@ -478,6 +480,24 @@
 		if (next === 'memory') {
 			tab = 'memory';
 		}
+	}
+
+	/** 角色档案页直达状态编辑（桌面：聊天页检视器；移动端：聊天页状态 Sheet）。 */
+	function openCharacterState(): void {
+		settingsOpen = false;
+		inspectorTab = 'state';
+		if (isMobile) {
+			tab = 'chat';
+			mobileInspectorOpen = true;
+		} else {
+			tab = 'chat';
+			inspectorOpen = true;
+		}
+	}
+
+	/** 角色档案页直达时间线。 */
+	function openCharacterTimeline(): void {
+		showVersions();
 	}
 
 	function selectSubTab(next: TabId): void {
@@ -575,8 +595,8 @@
 			return;
 		}
 		if (next === 'characters') {
-			if (tab !== 'prompts' && tab !== 'transfer') {
-				tab = 'prompts';
+			if (tab !== 'character' && tab !== 'prompts' && tab !== 'transfer') {
+				tab = 'character';
 			}
 			return;
 		}
@@ -2506,6 +2526,17 @@
 			onStop={handleStop}
 			demo={demoDockModel}
 		/>
+	{:else if tab === 'character'}
+		<CharacterProfilePanel
+			profile={settings.profile}
+			characterState={session.state}
+			workspaceName={currentWorkspaceName}
+			pulse={demoPulse}
+			onOpenState={openCharacterState}
+			onOpenWardrobe={() => selectSubTab('wardrobe')}
+			onOpenSchedule={() => selectSubTab('schedule')}
+			onOpenTimeline={openCharacterTimeline}
+		/>
 	{:else if tab === 'locations'}
 		<LocationsPanel
 			places={session.state.places}
@@ -2573,7 +2604,11 @@
 	{:else if tab === 'monitor'}
 		{@render monitorPanel()}
 	{:else if tab === 'transfer'}
-		<ImportExportPanel onImport={handleImport} onExport={handleExport} />
+		<ImportExportPanel
+			onImport={handleImport}
+			onExport={handleExport}
+			profileName={settings.profile.name}
+		/>
 	{:else}
 		<ChatPanel
 			conversation={session.conversation}
@@ -2621,24 +2656,29 @@
 			</div>
 		{/if}
 		<div class="mobile-settings-title">设置</div>
-		{#each SETTINGS_SECTIONS as item (item.id)}
-			<button
-				class="mobile-settings-item"
-				data-section={item.id}
-				onclick={() => {
-					mobileSettingsSection = item.id;
-					if (!entered) {
-						mobileHomeTab = 'settings-detail';
-					}
-				}}
-			>
-				<span class="mobile-settings-icon"><Icon name={item.icon} size={16} /></span>
-				<span class="mobile-settings-text">
-					<span class="mobile-settings-label">{item.label}</span>
-					<span class="mobile-settings-desc">{item.desc}</span>
-				</span>
-				<span class="mobile-settings-caret"><ChevronRight size={16} /></span>
-			</button>
+		{#each SETTINGS_GROUPS as group (group.label)}
+			<div class="mobile-settings-group-label">{group.label}</div>
+			<div class="mobile-settings-group">
+				{#each group.items as item (item.id)}
+					<button
+						class="mobile-settings-item"
+						data-section={item.id}
+						onclick={() => {
+							mobileSettingsSection = item.id;
+							if (!entered) {
+								mobileHomeTab = 'settings-detail';
+							}
+						}}
+					>
+						<span class="mobile-settings-icon"><Icon name={item.icon} size={16} /></span>
+						<span class="mobile-settings-text">
+							<span class="mobile-settings-label">{item.label}</span>
+							<span class="mobile-settings-desc">{item.desc}</span>
+						</span>
+						<span class="mobile-settings-caret"><ChevronRight size={16} /></span>
+					</button>
+				{/each}
+			</div>
 		{/each}
 	</div>
 {/snippet}

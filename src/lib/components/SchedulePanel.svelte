@@ -15,6 +15,7 @@
 	} from '../llm/generator';
 	import { newId } from '../utils/id';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
+	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
 		schedule: ScheduleState;
@@ -110,13 +111,16 @@
 	}
 </script>
 
-<div class="panel">
-	<h2 class="panel-title">日程与时间</h2>
-	<p class="panel-sub">推进时间会自动生成状态快照；日程会注入 LLM 上下文。</p>
+<div class="panel content-panel">
+	<PageHeader
+		title="日程与时间"
+		subtitle="推进时间会自动生成状态快照；日程会注入 LLM 上下文。"
+		badge={`${schedule.entries.length} 条日程`}
+	/>
 
 	<div class="card">
 		<h3 class="card-title">当前世界时间</h3>
-		<p style="font-size: 20px; font-weight: 700; margin: 0 0 12px;">
+		<p style="font-size: 22px; font-weight: 700; margin: 0 0 12px; font-family: var(--font-mono);">
 			{formatWorldTime(schedule.time)}
 		</p>
 		<div class="row-actions">

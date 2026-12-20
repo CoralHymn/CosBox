@@ -2,6 +2,7 @@
 	import { defaultSystemPrompt } from '../context/pipeline';
 	import { getEditionRules } from '../platform/edition';
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
+	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
 		profile: AppProfile;
@@ -65,18 +66,24 @@
 	}
 </script>
 
-<div class="panel">
-	<h2 class="panel-title">提示词</h2>
-	<p class="panel-sub">
-		五段提示词会在每次对话时按「系统 → 人物 → 用户认知 → 世界观 → 风格」的顺序组装进系统消息；
-		留空的段落不会注入。修改后点击保存，立即对下一次对话生效。
-	</p>
+<div class="panel content-panel">
+	<PageHeader
+		title="提示词"
+		subtitle="五段提示词会在每次对话时按「系统 → 人物 → 用户认知 → 世界观 → 风格」的顺序组装进系统消息；留空的段落不会注入。修改后点击保存，立即对下一次对话生效。"
+		badge={profile.name.trim() || '未命名角色'}
+	>
+		{#snippet actions()}
+			<button class="btn btn-primary" onclick={save} disabled={saving}>保存提示词</button>
+			<button class="btn" onclick={reset} disabled={saving}>恢复默认提示词</button>
+			{#if saving}<span class="muted">保存中…</span>{/if}
+		{/snippet}
+	</PageHeader>
 
 	{#if rules.contentNotice !== ''}
 		<p class="muted edition-notice">{rules.contentNotice}</p>
 	{/if}
 
-	<div class="card">
+	<div class="card prompt-card">
 		<h3 class="card-title">系统提示词（{rules.promptRuleLabel}）</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			{rules.promptRuleHint}
@@ -90,7 +97,7 @@
 		</div>
 	</div>
 
-	<div class="card">
+	<div class="card prompt-card">
 		<h3 class="card-title">人物提示词</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			这是 AI 扮演的角色提示词：身份、年龄、性格与说话方式。
@@ -104,7 +111,7 @@
 		</div>
 	</div>
 
-	<div class="card">
+	<div class="card prompt-card">
 		<h3 class="card-title">用户提示词</h3>
 		<p class="muted" style="margin: 0 0 10px;">这是 AI 对用户的看法：关系、称呼与相处方式。</p>
 		<div class="field">
@@ -116,7 +123,7 @@
 		</div>
 	</div>
 
-	<div class="card">
+	<div class="card prompt-card">
 		<h3 class="card-title">世界观提示词</h3>
 		<p class="muted" style="margin: 0 0 10px;">字面意思：故事发生在怎样的世界里。</p>
 		<div class="field">
@@ -128,7 +135,7 @@
 		</div>
 	</div>
 
-	<div class="card">
+	<div class="card prompt-card">
 		<h3 class="card-title">风格提示词</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			期望的文风，例如鲁迅的白描与冷峻，或余华的冷静克制笔触。
@@ -142,11 +149,6 @@
 		</div>
 	</div>
 
-	<div class="row-actions">
-		<button class="btn btn-primary" onclick={save} disabled={saving}>保存提示词</button>
-		<button class="btn" onclick={reset} disabled={saving}>恢复默认提示词</button>
-		{#if saving}<span class="muted">保存中…</span>{/if}
-	</div>
 </div>
 
 <style>

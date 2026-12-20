@@ -1414,6 +1414,32 @@ test('检视器为聊天页专用：非聊天页面不挂载 Inspector 与切换
 	}
 });
 
+test('角色入口：单角色档案展示真实档案与状态摘要，并直达既有能力', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openTab(page, 'character');
+	await expect(page.getByRole('heading', { name: '角色档案' })).toBeVisible();
+	await expect(page.getByText('绫音').first()).toBeVisible();
+	// 不虚构多角色库 / 会话数量。
+	await expect(page.getByText('角色库')).toHaveCount(0);
+	await expect(page.getByText(/个会话/)).toHaveCount(0);
+	await expect(page.locator('.inspector')).toHaveCount(0);
+	await expect(page.locator('#outfit-top')).toHaveCount(0);
+	const subnav = page.locator('.workspace-subnav:not(.mobile-subnav)');
+	for (const label of ['角色档案', '提示词', '导入导出']) {
+		await expect(subnav.getByRole('button', { name: label, exact: true })).toBeVisible();
+	}
+	await expect(page.getByText('当前状态摘要')).toBeVisible();
+
+	// 档案页一键进入状态（聊天检视器）与衣柜（世界衣柜完整面板）。
+	await page.getByRole('button', { name: '状态', exact: true }).click();
+	await expect(page.locator('.inspector').getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
+	await openTab(page, 'character');
+	await page.getByRole('button', { name: '衣柜', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '衣柜', exact: true })).toBeVisible();
+	await expect(page.locator('.inspector')).toHaveCount(0);
+});
+
 test('对话工作台：头像/发送者/时间与快捷命令按钮', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);

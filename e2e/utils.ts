@@ -8,6 +8,7 @@ export const APP_URL = '/?demo=off';
 
 export type E2eTab =
 	| 'chat'
+	| 'character'
 	| 'state'
 	| 'locations'
 	| 'wardrobe'
@@ -71,7 +72,7 @@ export async function openTab(page: Page, tab: E2eTab): Promise<void> {
 	const primary =
 		tab === 'chat'
 			? 'chat'
-			: tab === 'prompts' || tab === 'transfer'
+			: tab === 'character' || tab === 'prompts' || tab === 'transfer'
 				? 'characters'
 				: tab === 'memory'
 					? 'memory'

@@ -2196,6 +2196,469 @@ button.world-switcher:hover {
 	color: var(--text-3);
 }
 
+/* ---------- 内容页面：标题、卡片、列表、角色档案、设置分组 ---------- */
+
+.content-panel {
+	width: 100%;
+	max-width: 1120px;
+	margin: 0 auto;
+}
+
+.page-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	margin-bottom: 18px;
+}
+
+.page-head-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.page-title-row {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	flex-wrap: wrap;
+}
+
+.page-head .panel-title {
+	margin: 0;
+	font-size: 22px;
+	line-height: 1.3;
+}
+
+.page-head .panel-sub {
+	margin: 6px 0 0;
+	max-width: 780px;
+	font-size: 12.5px;
+	line-height: 1.6;
+}
+
+.page-head-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	flex: none;
+}
+
+.list-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 10px;
+	margin-bottom: 6px;
+	border: 1px solid var(--border-1);
+	border-radius: 10px;
+	background: var(--bg-app-surface-2, var(--bg-2));
+	font-size: 13px;
+}
+
+.list-row:last-child {
+	border-bottom: 1px solid var(--border-1);
+}
+
+.group {
+	margin-bottom: 10px;
+}
+
+.group-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 8px 10px;
+	margin-bottom: 6px;
+	border: 1px solid var(--border-1);
+	border-radius: 10px;
+	background: var(--bg-app-surface-2, var(--bg-2));
+	color: var(--text-1);
+	font-size: 12.5px;
+	text-align: left;
+	transition:
+		border-color 0.12s,
+		background 0.12s;
+}
+
+.group-header:hover {
+	border-color: var(--border-2);
+	background: var(--bg-3);
+}
+
+.group-name {
+	font-weight: 650;
+}
+
+.empty-hint {
+	padding: 26px 16px;
+	border: 1px dashed var(--border-2);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--bg-app-surface-2, var(--bg-2)) 70%, transparent);
+	color: var(--text-3);
+	font-size: 12.5px;
+	text-align: center;
+}
+
+.empty-hint:empty {
+	display: none;
+}
+
+/* 角色档案总览 */
+.character-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+	gap: 16px;
+	align-items: start;
+}
+
+.character-profile-card,
+.character-state-card {
+	margin-bottom: 0;
+	padding: 16px 18px;
+}
+
+.character-hero {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--border-1);
+}
+
+.character-avatar {
+	width: 62px;
+	height: 62px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border-radius: 18px;
+	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 58%, #000));
+	color: var(--on-accent);
+	font-size: 26px;
+	font-weight: 800;
+	box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.character-hero-text {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.character-hero-text h3 {
+	margin: 0;
+	font-size: 19px;
+	font-weight: 700;
+	color: var(--text-1);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.character-hero-text p {
+	margin: 0;
+}
+
+.character-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	margin-top: 4px;
+}
+
+.character-prompt-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding-top: 12px;
+}
+
+.character-prompt-row {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+
+.character-prompt-label {
+	flex: none;
+	width: 78px;
+	color: var(--text-3);
+	font-size: 11.5px;
+}
+
+.character-prompt-value {
+	min-width: 0;
+	color: var(--text-2);
+	word-break: break-word;
+}
+
+.character-prompt-value.empty {
+	color: var(--text-3);
+}
+
+.character-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.character-section-head .card-title {
+	margin: 0 0 2px;
+}
+
+.character-section-head .muted {
+	margin: 0;
+}
+
+.character-state-preview {
+	padding: 12px;
+	border: 1px solid var(--border-1);
+	border-radius: var(--radius-md);
+	background: var(--bg-app-surface-2, var(--bg-2));
+}
+
+.character-state-preview .state-preview .card-title {
+	margin-bottom: 8px;
+}
+
+.character-capabilities {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.character-capability {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 10px;
+	border: 1px solid var(--border-1);
+	border-radius: 10px;
+	background: var(--bg-app-surface-2, var(--bg-2));
+	color: var(--text-1);
+	text-align: left;
+	transition:
+		border-color 0.12s,
+		background 0.12s;
+}
+
+.character-capability:hover {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.character-capability-ico {
+	width: 30px;
+	height: 30px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border-radius: 9px;
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.character-capability > span:last-child {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.character-capability strong {
+	font-size: 12.5px;
+	font-weight: 650;
+}
+
+.character-capability small {
+	color: var(--text-3);
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+/* 世界书面板 */
+.wi-entry-head {
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+
+.wi-keys-input {
+	flex: 1 1 180px;
+	min-width: 0;
+}
+
+.wi-priority-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.wi-priority-input {
+	width: 78px;
+}
+
+.wi-switch {
+	flex: none;
+}
+
+.wi-compose-card .grid-2 {
+	margin-bottom: 0;
+}
+
+/* 提示词与导入导出 */
+.prompt-card .prompt-textarea {
+	width: 100%;
+	min-height: 140px;
+}
+
+.import-export-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	gap: 14px;
+	align-items: start;
+}
+
+.import-export-grid .card {
+	margin-bottom: 0;
+}
+
+/* 列表行字段宽度（桌面固定列，移动端换行重排） */
+.loc-row .row-col-cat,
+.wardrobe-row .row-col-cat {
+	width: 100px;
+	flex: none;
+}
+
+.wardrobe-row .row-col-kind {
+	width: 100px;
+	flex: none;
+}
+
+.loc-row .row-col-name,
+.wardrobe-row .row-col-name {
+	width: 140px;
+	flex: none;
+}
+
+.wardrobe-row {
+	align-items: flex-start;
+}
+
+.loc-row .row-col-desc,
+.wardrobe-row .row-col-desc {
+	flex: 1 1 180px;
+	min-width: 0;
+}
+
+.loc-row .btn-danger,
+.wardrobe-row .btn-danger {
+	flex: none;
+	margin-top: 0;
+}
+
+/* 记忆页 */
+.memory-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+}
+
+.memory-count {
+	margin-left: auto;
+	white-space: nowrap;
+}
+
+.memory-card,
+.memory-compose-card,
+.memory-candidate-card {
+	margin-bottom: 12px;
+}
+
+.memory-card-head {
+	margin-bottom: 8px;
+}
+
+.memory-panel .chip-btn {
+	padding: 5px 12px;
+	border: 1px solid var(--border-1);
+	border-radius: 999px;
+	background: var(--bg-app-surface-2, var(--bg-2));
+	color: var(--text-2);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.memory-panel .chip-btn:hover {
+	border-color: var(--border-2);
+	color: var(--text-1);
+}
+
+.memory-panel .chip-active {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent);
+	font-weight: 600;
+}
+
+/* 移动端设置分组（原型 mp-set-group 形态） */
+.mobile-settings-group-label {
+	padding: 12px 6px 6px;
+	font-size: 11.5px;
+	font-weight: 600;
+	color: var(--text-3);
+	letter-spacing: 0.2px;
+}
+
+.mobile-settings-group-label:first-of-type {
+	padding-top: 4px;
+}
+
+.mobile-settings-group {
+	margin-bottom: 12px;
+	overflow: hidden;
+	border: 1px solid var(--border-1);
+	border-radius: 14px;
+	background: var(--bg-app-surface-2, var(--bg-2));
+}
+
+.mobile-settings-group .mobile-settings-item {
+	padding: 12px 14px;
+	border-radius: 0;
+	background: transparent;
+}
+
+.mobile-settings-group .mobile-settings-item + .mobile-settings-item {
+	border-top: 1px solid var(--border-1);
+}
+
+.mobile-settings-group .mobile-settings-item:hover,
+.mobile-settings-group .mobile-settings-item:active {
+	background: var(--bg-hover);
+}
+
+.mobile-settings-group .mobile-settings-icon {
+	width: 30px;
+	height: 30px;
+	border: none;
+	background: transparent;
+	color: var(--text-2);
+}
+
 /* ---------- 移动端媒体查询 ---------- */
 
 @media (max-width: 768px) {
@@ -2423,4 +2886,126 @@ button.world-switcher:hover {
 .header .brand-mark,
 .home-brand .brand-mark {
 	background: var(--accent);
+}
+
+
+/* ---------- 第三阶段：内容页与分组移动端适配 ---------- */
+@media (max-width: 768px) {
+	/* 旧 app.css 给 .content 设了 order:1；移动端内容区必须留在头部/二级导航之后、底部导航之前。 */
+	.content.mobile-content {
+		order: 0;
+	}
+
+	.page-head {
+		gap: 10px;
+		margin-bottom: 14px;
+	}
+
+	.page-head .panel-title {
+		font-size: 20px;
+	}
+
+	.page-head .panel-sub {
+		font-size: 12px;
+	}
+
+	.page-head-actions {
+		width: 100%;
+	}
+
+	.page-head-actions .btn {
+		flex: 1 1 auto;
+	}
+
+	.character-grid {
+		grid-template-columns: 1fr;
+		gap: 12px;
+	}
+
+	.character-profile-card,
+	.character-state-card {
+		padding: 13px;
+	}
+
+	.character-avatar {
+		width: 52px;
+		height: 52px;
+		font-size: 22px;
+		border-radius: 15px;
+	}
+
+	.character-prompt-row {
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.character-prompt-label {
+		width: auto;
+	}
+
+	.character-capabilities {
+		grid-template-columns: 1fr;
+	}
+
+	.wi-priority-field {
+		flex: 1 1 auto;
+	}
+
+	.wi-priority-input {
+		flex: 1;
+		width: auto;
+		min-width: 0;
+	}
+
+	.wi-switch {
+		margin-left: auto;
+	}
+
+	.memory-toolbar {
+		align-items: flex-start;
+	}
+
+	.memory-count {
+		margin-left: 0;
+	}
+
+	.loc-row,
+	.wardrobe-row {
+		flex-wrap: wrap;
+		row-gap: 6px;
+		align-items: center;
+	}
+
+	.loc-row .row-col-cat,
+	.loc-row .row-col-name,
+	.wardrobe-row .row-col-cat,
+	.wardrobe-row .row-col-kind,
+	.wardrobe-row .row-col-name {
+		flex: 1 1 calc(50% - 8px);
+		width: auto;
+		min-width: 0;
+	}
+
+	.wardrobe-row .row-col-cat,
+	.wardrobe-row .row-col-kind,
+	.wardrobe-row .row-col-name {
+		flex-basis: calc(33% - 8px);
+	}
+
+	.loc-row .row-col-desc,
+	.wardrobe-row .row-col-desc {
+		flex: 1 1 100%;
+		width: auto;
+		min-width: 0;
+		order: 5;
+	}
+
+	.loc-row .btn-danger,
+	.wardrobe-row .btn-danger {
+		margin-left: auto;
+	}
+
+	.mobile-settings-menu .mobile-settings-title {
+		margin-bottom: 2px;
+	}
 }

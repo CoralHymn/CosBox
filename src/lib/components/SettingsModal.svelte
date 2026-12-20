@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import { SETTINGS_SECTIONS, type SettingsSectionId } from '../nav';
+	import { SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsSectionId } from '../nav';
 	import Icon from './Icon.svelte';
 	import SettingsPanel from './SettingsPanel.svelte';
 	import type { AppProfile } from '../stores/settings.svelte';
@@ -102,18 +102,20 @@
 				</span>
 			</div>
 			<div class="sm-nav-scroll">
-				<div class="sm-group-label">配置分组</div>
-				{#each SETTINGS_SECTIONS as item (item.id)}
-					<button
-						class="settings-nav-btn"
-						class:active={section === item.id}
-						data-section={item.id}
-						aria-current={section === item.id ? 'true' : undefined}
-						onclick={() => onSelectSection(item.id)}
-					>
-						<Icon name={item.icon} size={15} />
-						<span>{item.label}</span>
-					</button>
+				{#each SETTINGS_GROUPS as group (group.label)}
+					<div class="sm-group-label">{group.label}</div>
+					{#each group.items as item (item.id)}
+						<button
+							class="settings-nav-btn"
+							class:active={section === item.id}
+							data-section={item.id}
+							aria-current={section === item.id ? 'true' : undefined}
+							onclick={() => onSelectSection(item.id)}
+						>
+							<Icon name={item.icon} size={15} />
+							<span>{item.label}</span>
+						</button>
+					{/each}
 				{/each}
 			</div>
 		</aside>

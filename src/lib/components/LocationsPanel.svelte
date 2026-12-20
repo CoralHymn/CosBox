@@ -12,6 +12,7 @@
 	import { newId } from '../utils/id';
 	import { resolveLocationPlace } from '../core/state';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
+	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
 		places: LocationDef[];
@@ -207,11 +208,12 @@
 	}
 </script>
 
-<div class="panel">
-	<h2 class="panel-title">地点</h2>
-	<p class="panel-sub">
-		地点库是 AI 认知中的全部地点（可按大类收纳，如「学校 > 食堂」）；当前所在地独立于日程。
-	</p>
+<div class="panel content-panel">
+	<PageHeader
+		title="地点"
+		subtitle="地点库是 AI 认知中的全部地点（可按大类收纳，如「学校 > 食堂」）；当前所在地独立于日程。"
+		badge={`${places.length} 个地点`}
+	/>
 
 	<div class="card">
 		<h3 class="card-title">当前所在地</h3>
@@ -298,7 +300,7 @@
 					{#if !collapsed[group.category]}
 						{#each group.items as row (row.id)}
 							<div
-								class="list-row"
+								class="list-row loc-row"
 								class:dragging={dragId === row.id}
 								role="button"
 								tabindex="-1"
@@ -315,22 +317,19 @@
 									<span class="drag-handle" title="拖拽排序"><GripVertical size={14} /></span>
 								{/if}
 								<input
-									class="input"
-									style="width: 110px;"
+									class="input row-col-cat"
 									bind:value={row.categoryDraft}
 									onchange={() => commitCategory(row)}
 									placeholder="分类"
 								/>
 								<input
-									class="input"
-									style="width: 150px;"
+									class="input row-col-name"
 									bind:value={row.name}
 									onchange={commitPlaces}
 									placeholder="地点名"
 								/>
 								<input
-									class="input"
-									style="flex: 1;"
+									class="input row-col-desc"
 									bind:value={row.description}
 									onchange={commitPlaces}
 									placeholder="描述"

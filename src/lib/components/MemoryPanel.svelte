@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
 	import { MEMORY_CATEGORIES, type ExtractedMemory, type MemoryEntry } from '../memory/types';
+	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
 		entries: MemoryEntry[];
@@ -126,43 +127,45 @@
 	}
 </script>
 
-<div class="panel">
-	<h2 class="panel-title">记忆（长期记忆库）</h2>
-	<p class="panel-sub">
-		记录值得跨会话记住的剧情事实。每次请求时按关键词与重要度召回注入上下文，
-		弥补上下文压缩丢失的细节；与「世界书」的区别是：世界书是手动设定，记忆库可自动提取。
-	</p>
+<div class="panel content-panel memory-panel">
+	<PageHeader
+		title="长期记忆"
+		subtitle="记录值得跨会话记住的剧情事实。每次请求时按关键词与重要度召回注入上下文，弥补上下文压缩丢失的细节；世界书是手动设定，记忆库可自动提取。"
+		badge={`${entries.length} 条记忆`}
+	>
+		{#snippet actions()}
+			<button class="btn" onclick={runExtract} disabled={extracting}>
+				{extracting ? '提取中…' : '从对话提取'}
+			</button>
+			<button class="btn btn-primary" onclick={() => (showAdd = !showAdd)}>
+				{showAdd ? '收起添加' : '添加记忆'}
+			</button>
+		{/snippet}
+	</PageHeader>
 
-	<div class="row-actions" style="margin-bottom: 12px; flex-wrap: wrap;">
-		<button class="btn btn-small" onclick={runExtract} disabled={extracting}>
-			{extracting ? '提取中…' : '从对话提取'}
-		</button>
-		<button class="btn btn-small" onclick={() => (showAdd = !showAdd)}>
-			{showAdd ? '收起添加' : '添加记忆'}
-		</button>
-		<span class="muted" style="margin-left: auto;">
-			共 {entries.length} 条
+	<div class="memory-toolbar">
+		<div class="row-actions memory-filters" style="flex-wrap: wrap; gap: 6px;">
+			<button
+				class="chip-btn"
+				class:chip-active={filter === '全部'}
+				onclick={() => (filter = '全部')}>全部</button
+			>
+			{#each categories as category (category)}
+				<button
+					class="chip-btn"
+					class:chip-active={filter === category}
+					onclick={() => (filter = category)}>{category}</button
+				>
+			{/each}
+		</div>
+		<span class="muted memory-count">
+			显示 {filtered.length} / {entries.length} 条
 			{#if importStatus !== ''} · {importStatus}{/if}
 		</span>
 	</div>
 
-	<div class="row-actions" style="margin-bottom: 12px; flex-wrap: wrap; gap: 6px;">
-		<button
-			class="chip-btn"
-			class:chip-active={filter === '全部'}
-			onclick={() => (filter = '全部')}>全部</button
-		>
-		{#each categories as category (category)}
-			<button
-				class="chip-btn"
-				class:chip-active={filter === category}
-				onclick={() => (filter = category)}>{category}</button
-			>
-		{/each}
-	</div>
-
 	{#if showAdd}
-		<div class="card" style="margin-bottom: 14px;">
+		<div class="card memory-compose-card">
 			<h3 class="card-title">新记忆</h3>
 			<div class="field">
 				<label for="mem-content">事实内容</label>
@@ -219,7 +222,7 @@
 	{/if}
 
 	{#if candidates !== null}
-		<div class="card" style="margin-bottom: 14px; border-color: var(--accent);">
+		<div class="card memory-candidate-card" style="border-color: var(--accent);">
 			<div class="row-actions" style="margin-bottom: 8px;">
 				<h3 class="card-title" style="margin: 0;">提取候选（{candidates.length} 条）</h3>
 				<div class="row-actions" style="margin-left: auto; gap: 6px;">
@@ -269,8 +272,8 @@
 	{/if}
 
 	{#each filtered as entry (entry.id)}
-		<div class="card" style="margin-bottom: 12px;">
-			<div class="row-actions" style="margin-bottom: 8px; gap: 6px; flex-wrap: wrap;">
+		<div class="card memory-card">
+			<div class="row-actions memory-card-head" style="margin-bottom: 8px; gap: 6px; flex-wrap: wrap;">
 				<select
 					class="select"
 					style="width: auto;"
