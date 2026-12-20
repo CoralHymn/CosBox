@@ -47,17 +47,16 @@ export async function enterDefaultWorkspace(page: Page): Promise<void> {
  * 打开原有 12 个 Tab 中的任意一个。
  */
 export async function openTab(page: Page, tab: E2eTab): Promise<void> {
-	const settingsModal = page.locator('.settings-modal');
 	if (tab === 'state' || tab === 'versions') {
-		if (await settingsModal.isVisible().catch(() => false)) {
-			await page.locator('.app-rail [data-primary="chat"]').click();
-		}
+		// 检视器仅属于聊天工作台：先回到对话页（同时关闭设置浮层）。
+		await page.locator('.app-rail [data-primary="chat"]').click();
 		const inspector = page.locator('.inspector');
 		const cls = (await inspector.getAttribute('class')) ?? '';
 		if (!cls.split(/\s+/).includes('open')) {
 			await page.getByRole('button', { name: '切换检视器' }).click();
 		}
-		await inspector.locator(`[data-itab="${tab}"]`).click();
+		const domTab = tab === 'versions' ? 'timeline' : 'state';
+		await inspector.locator(`[data-itab="${domTab}"]`).click();
 		return;
 	}
 	if (tab === 'settings') {
@@ -92,12 +91,18 @@ export async function openSettings(
 	await page.locator(`.settings-modal .settings-nav-btn[data-section="${section}"]`).click();
 }
 
-/** 打开右侧检视器的指定分页（状态 / 版本 / 上下文）。 */
-export async function openInspectorTab(page: Page, tab: 'state' | 'versions' | 'context'): Promise<void> {
+/** 打开右侧检视器的指定分页（状态 / 衣柜日程 / 版本(时间线) / 上下文）。 */
+export async function openInspectorTab(
+	page: Page,
+	tab: 'state' | 'wardrobe' | 'versions' | 'timeline' | 'context'
+): Promise<void> {
+	// 检视器只在聊天页挂载：先回到对话页。
+	await page.locator('.app-rail [data-primary="chat"]').click();
 	const inspector = page.locator('.inspector');
 	const cls = (await inspector.getAttribute('class')) ?? '';
 	if (!cls.split(/\s+/).includes('open')) {
 		await page.getByRole('button', { name: '切换检视器' }).click();
 	}
-	await inspector.locator(`[data-itab="${tab}"]`).click();
+	const domTab = tab === 'versions' ? 'timeline' : tab;
+	await inspector.locator(`[data-itab="${domTab}"]`).click();
 }

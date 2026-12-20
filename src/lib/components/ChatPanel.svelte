@@ -16,11 +16,14 @@
 	import type { DemoDockModel } from '../workspace/demo';
 	import DemoDock from './DemoDock.svelte';
 	import ChatInput from './ChatInput.svelte';
+	import Icon from './Icon.svelte';
 	import MessageBubble from './MessageBubble.svelte';
 
 	interface Props {
 		conversation: ChatMessageView[];
 		characterState: CharacterState;
+		/** 角色发送者显示名（角色档案名 / 状态属性名）。 */
+		assistantName?: string;
 		busy: boolean;
 		searchSupported: boolean;
 		searching: boolean;
@@ -64,6 +67,7 @@
 	let {
 		conversation,
 		characterState,
+		assistantName = '角色',
 		busy,
 		searchSupported,
 		searching,
@@ -267,44 +271,52 @@
 	<div class="chat-panel">
 		{#if conversation.length === 0 && streamingSegments === null}
 			<div class="empty-chat">
-				<div>
-					<p style="font-size: 15px; margin: 0 0 6px;">开始一段新的故事吧</p>
+				<div class="empty-chat-inner">
+					<span class="empty-chat-orbit" aria-hidden="true">
+						<Icon name="message-circle" size={22} />
+					</span>
+					<p class="empty-chat-title">开始一段新的故事吧</p>
 					<p class="muted">每一次消息与状态变更都会记录为快照，可随时回到任意时刻。</p>
 				</div>
 			</div>
 		{:else}
 			<div class="messages" bind:this={listEl}>
-				{#each conversation as message (message.id)}
-					<MessageBubble
-						{message}
-						onEdit={onEditMessage}
-						disabled={busy}
-						{onRetry}
-						onConfirmState={allowStateTools ? onConfirmState : undefined}
-						branchNav={branchNavFor(message.id)}
-					/>
-				{/each}
-				{#if streamingSegments !== null}
-					<MessageBubble
-						message={{
-							id: 'stream-draft',
-							role: 'assistant',
-							content: streamingSegments
-								.filter((segment) => segment.kind === 'text')
-								.map((segment) => segment.content)
-								.join('\n'),
-							timestamp: Date.now(),
-							...(streamingSegments.length > 0 ? { segments: streamingSegments } : {})
-						}}
-					/>
-				{/if}
-				{#if streamingPhase !== null}
-					<!-- 正文已输出后的后处理状态条：补调重试/状态判断/确认不再是黑盒停顿。 -->
-					<div class="phase-bar" role="status">
-						<span class="phase-dot"></span>
-						{streamingPhase}
-					</div>
-				{/if}
+				<div class="messages-inner">
+					{#each conversation as message (message.id)}
+						<MessageBubble
+							{message}
+							{assistantName}
+							onEdit={onEditMessage}
+							disabled={busy}
+							{onRetry}
+							onConfirmState={allowStateTools ? onConfirmState : undefined}
+							branchNav={branchNavFor(message.id)}
+						/>
+					{/each}
+					{#if streamingSegments !== null}
+						<MessageBubble
+							message={{
+								id: 'stream-draft',
+								role: 'assistant',
+								content: streamingSegments
+									.filter((segment) => segment.kind === 'text')
+									.map((segment) => segment.content)
+									.join('\n'),
+								timestamp: Date.now(),
+								worldTime: characterState.schedule.time,
+								...(streamingSegments.length > 0 ? { segments: streamingSegments } : {})
+							}}
+							{assistantName}
+						/>
+					{/if}
+					{#if streamingPhase !== null}
+						<!-- 正文已输出后的后处理状态条：补调重试/状态判断/确认不再是黑盒停顿。 -->
+						<div class="phase-bar" role="status">
+							<span class="phase-dot"></span>
+							{streamingPhase}
+						</div>
+					{/if}
+				</div>
 			</div>
 		{/if}
 		{#if developerMode}

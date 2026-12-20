@@ -5,6 +5,8 @@
 
 	interface Props {
 		message: ChatMessageView;
+		/** 角色发送者显示名（来自角色档案 / 状态属性）。 */
+		assistantName?: string;
 		/** 提供时该消息可编辑（user/assistant）；保存后由父级落库。 */
 		onEdit?: (id: string, content: string) => Promise<void>;
 		/** 生成中禁用编辑，避免与流式草稿冲突。 */
@@ -24,6 +26,7 @@
 
 	let {
 		message,
+		assistantName = '角色',
 		onEdit,
 		disabled = false,
 		onRetry,
@@ -36,6 +39,13 @@
 		assistant: '角色',
 		system: '系统'
 	};
+
+	/** 发送者名：用户固定「你」，AI 使用真实角色名，系统保持「系统」。 */
+	const senderLabel = $derived(
+		message.role === 'assistant' ? assistantName.trim() || '角色' : roleLabel[message.role]
+	);
+	/** 头像文字：用户「我」，AI 取角色名首字。 */
+	const avatarText = $derived(message.role === 'user' ? '我' : ([...senderLabel][0] ?? '角'));
 
 	/**
 	 * 双层展示（对齐主流 agent 的「活动流 + 最终答案」）：
@@ -173,262 +183,339 @@
 </script>
 
 <div class="message-row {message.role}">
-	<div
-		class="message {message.role}"
-		class:tool-note={message.role === 'system' && message.content.startsWith('【工具调用】')}
-	>
-		<div class="message-meta">
-			<span>{roleLabel[message.role]}</span>
-			{#if message.worldTime !== undefined}
-				<span class="world-time" title="该消息发生时的剧情时间"
-					>{formatWorldTime(message.worldTime)}</span
-				>
-			{/if}
-			<span>{formatTimestamp(message.timestamp)}</span>
-		</div>
-		{#if editing}
-			<!-- 用 textarea + bind:value 双向绑定，draft 始终与输入同步，
-			     保存直接读 JS 变量，不受 DOM/输入事件时序影响。 -->
-			<textarea
-				class="inline-edit"
-				bind:value={draft}
-				bind:this={editEl}
-				aria-label="编辑消息正文"
-				oninput={onEditInput}
-				onkeydown={onEditKeydown}></textarea>
-		{/if}
-		{#if message.segments !== undefined && message.segments.length > 0}
-			<!-- 双层布局：可折叠「工作过程区」（思考/工具/中间叙事）+ 下方最终答案。 -->
-			{#if display.process.length > 0}
-				<details class="thinking work-process" open={message.id === 'stream-draft'}>
-					<summary>{processLabel}</summary>
-					{#each display.process as segment, i (i)}
-						{#if segment.kind === 'thinking'}
-							<pre>{segment.content}</pre>
-						{:else if segment.kind === 'tool'}
-							<div
-								class="tool-segment"
-								class:tool-running={segment.status === 'running'}
-								class:tool-error={segment.status === 'error'}
-							>
-								<span class="tool-output"
-									>【工具调用】{segment.toolName ??
-										''}{#if segment.toolArgs !== undefined && segment.toolArgs !== ''}({segment.toolArgs}){/if}：{segment.status ===
-									'running'
-										? '调用中…'
-										: segment.content}</span
-								>
-							</div>
-						{:else if segment.content !== ''}
-							<div class="segment-text">{segment.content}</div>
-						{/if}
-					{/each}
-				</details>
-			{/if}
-			{#if display.finals.length > 0}
-				{#each display.finals as segment, i (i)}
-					<div class="segment-text">{segment.content}</div>
-				{/each}
-			{:else if message.id === 'stream-draft'}
-				<span class="stream-wait" aria-label="AI 正在工作">
-					<span class="dot"></span>{streamWaiting}
-				</span>
-			{:else if message.role === 'assistant'}
-				<span class="muted">（无正文，仅思考过程）</span>
-			{/if}
-		{:else if !editing}
-			{#if message.role === 'assistant' && message.thinking !== undefined && message.thinking.trim() !== ''}
-				<details class="thinking" open={message.id === 'stream-draft'}>
-					<summary>思考过程</summary>
-					<pre>{message.thinking}</pre>
-				</details>
-			{/if}
-			{#if message.content !== ''}
-				{message.content}
-			{:else if message.id === 'stream-draft'}
-				<span class="stream-wait" aria-label="AI 正在思考">
-					<span class="dot"></span>思考中…
-				</span>
-			{:else if message.role === 'assistant'}
-				<span class="muted">（无正文，仅思考过程）</span>
-			{/if}
-		{/if}
-	</div>
-	{#if showControls}
-		<!-- 操作条位于气泡下方：编辑/重试（用户）/状态确认（AI）/分支切换（用户）悬浮显示。 -->
-		<div class="message-controls" class:show={editing}>
-			{#if branchNav !== null && !editing}
-				<div class="branch-nav" aria-label="切换分支">
-					<button
-						class="icon-btn"
-						title="切换为更早的分支"
-						aria-label="切换为更早的分支"
-						disabled={!branchNav.canPrev}
-						onclick={branchNav.onPrev}
+	{#if message.role !== 'system'}
+		<span class="msg-avatar {message.role}" aria-hidden="true">{avatarText}</span>
+	{/if}
+	<div class="msg-col">
+		{#if message.role !== 'system'}
+			<div class="msg-head">
+				<span class="msg-sender">{senderLabel}</span>
+				{#if message.worldTime !== undefined}
+					<span class="world-time" title="该消息发生时的剧情时间"
+						>{formatWorldTime(message.worldTime)}</span
 					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
+				{/if}
+				<span class="msg-time">{formatTimestamp(message.timestamp)}</span>
+			</div>
+		{/if}
+		<div
+			class="message {message.role}"
+			class:tool-note={message.role === 'system' && message.content.startsWith('【工具调用】')}
+		>
+			{#if message.role === 'system'}
+				<div class="message-meta">
+					<span>{roleLabel[message.role]}</span>
+					{#if message.worldTime !== undefined}
+						<span class="world-time" title="该消息发生时的剧情时间"
+							>{formatWorldTime(message.worldTime)}</span
 						>
-							<path d="m15 18-6-6 6-6" />
-						</svg>
-					</button>
-					<button
-						class="icon-btn"
-						title="切换为更新的分支"
-						aria-label="切换为更新的分支"
-						disabled={!branchNav.canNext}
-						onclick={branchNav.onNext}
-					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="m9 18 6-6-6-6" />
-						</svg>
-					</button>
+					{/if}
+					<span>{formatTimestamp(message.timestamp)}</span>
 				</div>
 			{/if}
-			<span class="controls-spacer"></span>
 			{#if editing}
-				<button
-					class="icon-btn"
-					title="保存"
-					aria-label="保存"
-					onclick={saveEdit}
-					disabled={saving || draft.trim() === ''}
-				>
-					<svg
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M20 6 9 17l-5-5" />
-					</svg>
-				</button>
-				<button class="icon-btn" title="取消" aria-label="取消" onclick={() => (editing = false)}>
-					<svg
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M18 6 6 18" />
-						<path d="m6 6 12 12" />
-					</svg>
-				</button>
-			{:else}
-				<button class="icon-btn" title="编辑消息" aria-label="编辑消息" onclick={startEdit}>
-					<svg
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-					</svg>
-				</button>
-				{#if canRetry && onRetry !== undefined}
-					<button
-						class="icon-btn"
-						title="重新生成：回溯到本条消息并重新生成回复"
-						aria-label="重新生成"
-						onclick={() => onRetry(message.id)}
-					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M21 12a9 9 0 1 1-2.64-6.36" />
-							<path d="M21 3v6h-6" />
-						</svg>
-					</button>
+				<!-- 用 textarea + bind:value 双向绑定，draft 始终与输入同步，
+				     保存直接读 JS 变量，不受 DOM/输入事件时序影响。 -->
+				<textarea
+					class="inline-edit"
+					bind:value={draft}
+					bind:this={editEl}
+					aria-label="编辑消息正文"
+					oninput={onEditInput}
+					onkeydown={onEditKeydown}></textarea>
+			{/if}
+			{#if message.segments !== undefined && message.segments.length > 0}
+				<!-- 双层布局：可折叠「工作过程区」（思考/工具/中间叙事）+ 下方最终答案。 -->
+				{#if display.process.length > 0}
+					<details class="thinking work-process" open={message.id === 'stream-draft'}>
+						<summary>{processLabel}</summary>
+						{#each display.process as segment, i (i)}
+							{#if segment.kind === 'thinking'}
+								<pre>{segment.content}</pre>
+							{:else if segment.kind === 'tool'}
+								<div
+									class="tool-segment"
+									class:tool-running={segment.status === 'running'}
+									class:tool-error={segment.status === 'error'}
+								>
+									<span class="tool-output"
+										>【工具调用】{segment.toolName ??
+											''}{#if segment.toolArgs !== undefined && segment.toolArgs !== ''}({segment.toolArgs}){/if}：{segment.status ===
+										'running'
+											? '调用中…'
+											: segment.content}</span
+									>
+								</div>
+							{:else if segment.content !== ''}
+								<div class="segment-text">{segment.content}</div>
+							{/if}
+						{/each}
+					</details>
 				{/if}
-				{#if canConfirm && onConfirmState !== undefined}
-					<button
-						class="icon-btn"
-						title="决策模型判断本轮是否需要更新状态，需要则补执行工具"
-						aria-label="决策模型状态补执行"
-						onclick={() => onConfirmState(message.id)}
-					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M9 18h6" />
-							<path d="M10 22h4" />
-							<path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
-						</svg>
-					</button>
+				{#if display.finals.length > 0}
+					{#each display.finals as segment, i (i)}
+						<div class="segment-text">{segment.content}</div>
+					{/each}
+				{:else if message.id === 'stream-draft'}
+					<span class="stream-wait" aria-label="AI 正在工作">
+						<span class="dot"></span>{streamWaiting}
+					</span>
+				{:else if message.role === 'assistant'}
+					<span class="muted">（无正文，仅思考过程）</span>
+				{/if}
+			{:else if !editing}
+				{#if message.role === 'assistant' && message.thinking !== undefined && message.thinking.trim() !== ''}
+					<details class="thinking" open={message.id === 'stream-draft'}>
+						<summary>思考过程</summary>
+						<pre>{message.thinking}</pre>
+					</details>
+				{/if}
+				{#if message.content !== ''}
+					{message.content}
+				{:else if message.id === 'stream-draft'}
+					<span class="stream-wait" aria-label="AI 正在思考">
+						<span class="dot"></span>思考中…
+					</span>
+				{:else if message.role === 'assistant'}
+					<span class="muted">（无正文，仅思考过程）</span>
 				{/if}
 			{/if}
 		</div>
-	{/if}
+		{#if showControls}
+			<!-- 操作条位于气泡下方：分支切换 / 编辑 / 重试（用户）/ 状态补执行（AI）。 -->
+			<div class="message-controls" class:show={editing}>
+				{#if branchNav !== null && !editing}
+					<div class="branch-nav" aria-label="切换分支">
+						<button
+							class="icon-btn"
+							title="切换为更早的分支"
+							aria-label="切换为更早的分支"
+							disabled={!branchNav.canPrev}
+							onclick={branchNav.onPrev}
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="m15 18-6-6 6-6" />
+							</svg>
+						</button>
+						<button
+							class="icon-btn"
+							title="切换为更新的分支"
+							aria-label="切换为更新的分支"
+							disabled={!branchNav.canNext}
+							onclick={branchNav.onNext}
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="m9 18 6-6-6-6" />
+							</svg>
+						</button>
+					</div>
+				{/if}
+				<span class="controls-spacer"></span>
+				{#if editing}
+					<button
+						class="icon-btn"
+						title="保存"
+						aria-label="保存"
+						onclick={saveEdit}
+						disabled={saving || draft.trim() === ''}
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M20 6 9 17l-5-5" />
+						</svg>
+					</button>
+					<button class="icon-btn" title="取消" aria-label="取消" onclick={() => (editing = false)}>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M18 6 6 18" />
+							<path d="m6 6 12 12" />
+						</svg>
+					</button>
+				{:else}
+					<button class="icon-btn" title="编辑消息" aria-label="编辑消息" onclick={startEdit}>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+						</svg>
+					</button>
+					{#if canRetry && onRetry !== undefined}
+						<button
+							class="icon-btn"
+							title="重新生成：回溯到本条消息并重新生成回复"
+							aria-label="重新生成"
+							onclick={() => onRetry(message.id)}
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 12a9 9 0 1 1-2.64-6.36" />
+								<path d="M21 3v6h-6" />
+							</svg>
+						</button>
+					{/if}
+					{#if canConfirm && onConfirmState !== undefined}
+						<button
+							class="icon-btn"
+							title="决策模型判断本轮是否需要更新状态，需要则补执行工具"
+							aria-label="决策模型状态补执行"
+							onclick={() => onConfirmState(message.id)}
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M9 18h6" />
+								<path d="M10 22h4" />
+								<path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
+							</svg>
+						</button>
+					{/if}
+				{/if}
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
 	.message-row {
 		position: relative;
 		display: flex;
-		flex-direction: column;
-		max-width: min(640px, 78%);
+		align-items: flex-start;
+		gap: 10px;
+		width: 100%;
+		max-width: min(780px, 90%);
 	}
 	.message-row.user {
+		flex-direction: row-reverse;
 		align-self: flex-end;
-		align-items: flex-end;
 	}
 	.message-row.assistant {
 		align-self: flex-start;
-		align-items: flex-start;
 	}
 	.message-row.system {
 		align-self: center;
+		justify-content: center;
+		max-width: 92%;
+	}
+	.msg-avatar {
+		width: 34px;
+		height: 34px;
+		flex: none;
+		margin-top: 2px;
+		border-radius: 10px;
+		display: grid;
+		place-items: center;
+		font-size: 13px;
+		font-weight: 700;
+		user-select: none;
+		overflow: hidden;
+	}
+	.msg-avatar.user {
+		background: var(--bg-3);
+		border: 1px solid var(--border-1);
+		color: var(--text-2);
+		font-size: 12px;
+	}
+	.msg-avatar.assistant {
+		background: linear-gradient(
+			135deg,
+			var(--accent),
+			color-mix(in srgb, var(--accent) 58%, #000)
+		);
+		color: var(--on-accent);
+		box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 24%, transparent);
+	}
+	.msg-col {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		min-width: 0;
+		max-width: calc(100% - 44px);
+	}
+	.message-row.user .msg-col {
+		align-items: flex-end;
+	}
+	.message-row.system .msg-col {
 		align-items: center;
-		max-width: 90%;
+		max-width: 100%;
+	}
+	.msg-head {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: 4px;
+		font-size: 11.5px;
+		color: var(--text-3);
+	}
+	.msg-sender {
+		font-weight: 650;
+		color: var(--text-2);
+	}
+	.msg-time {
+		font-variant-numeric: tabular-nums;
 	}
 	.message-row .message {
 		max-width: 100%;
@@ -436,25 +523,29 @@
 	.message-controls {
 		display: flex;
 		align-items: center;
-		gap: 2px;
+		gap: 3px;
+		width: 100%;
 		margin-top: 4px;
 		min-height: 24px;
-		opacity: 0;
-		pointer-events: none;
+		opacity: 0.55;
 		transition: opacity 0.12s ease;
 	}
 	.message-row:hover .message-controls,
 	.message-row:focus-within .message-controls,
 	.message-controls.show {
 		opacity: 1;
-		pointer-events: auto;
 	}
 	.controls-spacer {
 		flex: 1;
 	}
 	.branch-nav {
-		display: flex;
+		display: inline-flex;
+		align-items: center;
 		gap: 2px;
+		padding: 1px 3px;
+		border: 1px solid var(--border-1);
+		border-radius: 6px;
+		background: var(--bg-2);
 	}
 	.icon-btn {
 		display: inline-flex;
@@ -465,13 +556,15 @@
 		border-radius: 6px;
 		border: 1px solid transparent;
 		background: transparent;
-		color: var(--text-faint);
+		color: var(--text-3);
 		cursor: pointer;
+		transition:
+			background 0.12s,
+			color 0.12s;
 	}
 	.icon-btn:hover {
-		background: var(--bg);
-		color: var(--text);
-		border-color: var(--border);
+		background: var(--bg-hover);
+		color: var(--text-1);
 	}
 	.icon-btn:disabled {
 		opacity: 0.4;
@@ -480,11 +573,11 @@
 	.inline-edit {
 		width: 100%;
 		font: inherit;
-		line-height: 1.55;
+		line-height: 1.6;
 		color: inherit;
 		white-space: pre-wrap;
 		word-break: break-word;
-		min-height: 1.55em;
+		min-height: 1.6em;
 		outline: none;
 		caret-color: var(--accent);
 		background: transparent;
@@ -503,7 +596,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		color: var(--text-faint);
+		color: var(--text-3);
 		font-size: 13px;
 	}
 	.stream-wait .dot {
@@ -520,7 +613,6 @@
 	.segment-text + .segment-text {
 		margin-top: 10px;
 	}
-	/* 工作过程区内各步骤之间的间距（思考块 / 工具块 / 中间叙事）。 */
 	.work-process pre + pre,
 	.work-process pre + .tool-segment,
 	.work-process pre + .segment-text,
@@ -537,9 +629,9 @@
 		margin-top: 8px;
 		padding: 6px 10px;
 		border-radius: 8px;
-		background: var(--panel-2);
-		border: 1px solid var(--border);
-		font-size: 13px;
+		background: var(--bg-app-surface-2, var(--bg-2));
+		border: 1px solid var(--border-1);
+		font-size: 12.5px;
 		line-height: 1.5;
 	}
 	.tool-segment:first-child {
@@ -553,14 +645,6 @@
 	}
 	.tool-segment.tool-error .tool-output {
 		color: var(--err);
-	}
-	.tool-segment .tool-label {
-		color: var(--accent);
-		font-weight: 600;
-	}
-	.tool-segment .tool-name {
-		color: var(--text);
-		font-weight: 600;
 	}
 	.tool-segment .tool-output {
 		color: var(--text-faint);

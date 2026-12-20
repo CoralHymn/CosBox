@@ -9,6 +9,7 @@
 	import StatePanel from './StatePanel.svelte';
 	import StatePreview from './StatePreview.svelte';
 	import VersionPanel from './VersionPanel.svelte';
+	import WardrobeSchedulePanel from './WardrobeSchedulePanel.svelte';
 
 	interface Props {
 		active: InspectorTab;
@@ -64,7 +65,8 @@
 
 	const tabs: { id: InspectorTab; label: string }[] = [
 		{ id: 'state', label: '状态' },
-		{ id: 'versions', label: '版本' },
+		{ id: 'wardrobe', label: '衣柜日程' },
+		{ id: 'timeline', label: '时间线' },
 		{ id: 'context', label: '上下文' }
 	];
 </script>
@@ -88,7 +90,9 @@
 			<StatePreview {characterState} {pulse} />
 		</div>
 		<StatePanel {characterState} onUpdate={onStateUpdate} />
-	{:else if active === 'versions'}
+	{:else if active === 'wardrobe'}
+		<WardrobeSchedulePanel {characterState} onUpdate={onStateUpdate} />
+	{:else if active === 'timeline'}
 		{@render cue?.()}
 		<VersionPanel
 			{snapshots}

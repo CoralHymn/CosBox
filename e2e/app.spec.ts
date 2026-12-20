@@ -1342,3 +1342,96 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	await page.getByRole('button', { name: '连接测试' }).first().click();
 	await expect(page.getByText('连接成功，API 可用')).toBeVisible();
 });
+
+test('检视器四标签：衣柜日程复用真实衣柜/日程，时间线与上下文保留真实数据', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	const inspector = page.locator('.inspector');
+	for (const label of ['状态', '衣柜日程', '时间线', '上下文']) {
+		await expect(inspector.getByRole('button', { name: label, exact: true })).toBeVisible();
+	}
+
+	// 衣柜日程：真实衣柜快捷换装 + 真实日程；聊天工作台不额外放时间推进入口。
+	await openInspectorTab(page, 'wardrobe');
+	await expect(inspector.getByRole('heading', { name: '衣柜日程' })).toBeVisible();
+	await expect(inspector.getByText('晨会').first()).toBeVisible();
+	await expect(page.getByRole('button', { name: '+15m' })).toHaveCount(0);
+	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
+	await inspector.getByRole('button', { name: '上衣：黑色卫衣' }).click();
+	await expect(inspector.locator('.ws-outfit-value').filter({ hasText: '黑色卫衣' })).toBeVisible();
+	await expect
+		.poll(async () => page.locator('.chip').filter({ hasText: '快照' }).textContent())
+		.toContain(String((snapshotsBefore ? parseInt(snapshotsBefore, 10) : 1) + 1));
+
+	// 时间线：真实版本面板；上下文：真实用量面板。
+	await openInspectorTab(page, 'timeline');
+	await expect(inspector.getByRole('heading', { name: '版本与分支' })).toBeVisible();
+	await openInspectorTab(page, 'context');
+	await expect(inspector.getByText('上下文用量（估算）')).toBeVisible();
+});
+
+test('检视器为聊天页专用：非聊天页面不挂载 Inspector 与切换按钮', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	const inspector = page.locator('.inspector');
+	const toggle = page.getByRole('button', { name: '切换检视器' });
+	await expect(inspector).toBeVisible();
+	await expect(toggle).toBeVisible();
+
+	// 世界 → 衣柜：主页面独占换装能力，右侧不再挂载状态/衣柜日程检视器。
+	await openTab(page, 'wardrobe');
+	await expect(inspector).toHaveCount(0);
+	await expect(toggle).toHaveCount(0);
+	await expect(page.locator('#outfit-top')).toHaveCount(0);
+	await expect(page.locator('#wardrobe-top')).toHaveCount(1);
+
+	// 世界 → 日程：无重复状态编辑与检视器入口。
+	await openTab(page, 'schedule');
+	await expect(inspector).toHaveCount(0);
+	await expect(toggle).toHaveCount(0);
+	await expect(page.locator('#outfit-top')).toHaveCount(0);
+
+	// 角色、记忆、设置同样不挂载检视器。
+	for (const target of ['prompts', 'memory'] as const) {
+		await openTab(page, target);
+		await expect(inspector).toHaveCount(0);
+		await expect(toggle).toHaveCount(0);
+	}
+	await openSettings(page, 'model');
+	await expect(inspector).toHaveCount(0);
+	await expect(toggle).toHaveCount(0);
+
+	// 回到聊天页：检视器切回可用，4 标签完整。
+	await openTab(page, 'chat');
+	await expect(toggle).toBeVisible();
+	await expect(inspector).toHaveCount(1);
+	const cls = (await inspector.getAttribute('class')) ?? '';
+	if (!cls.split(/\s+/).includes('open')) {
+		await toggle.click();
+	}
+	for (const label of ['状态', '衣柜日程', '时间线', '上下文']) {
+		await expect(inspector.getByRole('button', { name: label, exact: true })).toBeVisible();
+	}
+});
+
+test('对话工作台：头像/发送者/时间与快捷命令按钮', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await expect(page.locator('.empty-chat-title')).toHaveText('开始一段新的故事吧');
+	// 快捷命令按钮输入 / 并弹出真实命令补全。
+	const input = page.getByPlaceholder(/输入消息/);
+	await page.getByRole('button', { name: '快捷命令' }).click();
+	await expect(input).toHaveValue('/');
+	await expect(page.locator('.suggest-popup').getByRole('option', { name: /\/goto 地点/ })).toBeVisible();
+	await input.fill('你好');
+	await page.getByRole('button', { name: '发送' }).click();
+	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
+
+	const userRow = page.locator('.message-row.user').first();
+	const assistantRow = page.locator('.message-row.assistant').first();
+	await expect(userRow.locator('.msg-avatar')).toHaveText('我');
+	await expect(userRow.locator('.msg-sender')).toHaveText('你');
+	await expect(assistantRow.locator('.msg-avatar')).toHaveText('绫');
+	await expect(assistantRow.locator('.msg-sender')).toHaveText('绫音');
+	await expect(assistantRow.locator('.msg-time')).toBeVisible();
+});

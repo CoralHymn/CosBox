@@ -4,8 +4,8 @@ import type { IconName } from './components/icons';
 /** 一级导航：5 个入口。 */
 export type PrimaryId = 'chat' | 'characters' | 'world' | 'memory' | 'settings';
 
-/** 右侧检视器 / 移动端底部 Sheet 的分页。 */
-export type InspectorTab = 'state' | 'versions' | 'context';
+/** 右侧检视器 / 移动端底部 Sheet 的分页（桌面与移动端共用同一套 4 标签）。 */
+export type InspectorTab = 'state' | 'wardrobe' | 'timeline' | 'context';
 
 /** 设置浮层的分组。 */
 export type SettingsSectionId =

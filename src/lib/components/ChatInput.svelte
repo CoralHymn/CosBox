@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { LoaderCircle, Search, Square } from '@lucide/svelte';
+	import { LoaderCircle, Search, Send, Slash, Square } from '@lucide/svelte';
 	import type { ClothingItem, LocationDef } from '../core/types';
 	import { getEditionRules } from '../platform/edition';
 	import { buildAutocompleteSuggestions } from '../utils/autocomplete';
@@ -98,6 +98,21 @@
 			search = !search;
 		}
 	}
+
+	/** 快捷命令按钮：聚焦输入框并弹出 / 命令补全。 */
+	function startCommand(): void {
+		if (disabled) {
+			return;
+		}
+		if (text.trim() === '') {
+			text = '/';
+		} else if (!text.startsWith('/')) {
+			text = `/${text}`;
+		}
+		dismissed = false;
+		activeIndex = 0;
+		inputEl?.focus();
+	}
 </script>
 
 <div class="composer composer-box">
@@ -139,11 +154,19 @@
 		}}></textarea>
 	<div class="composer-toolbar">
 		<div class="composer-tools-left">
-			<span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
-		</div>
-		<div class="composer-actions">
+			<button
+				type="button"
+				class="composer-tool-btn"
+				title="快捷命令（输入 /）"
+				aria-label="快捷命令"
+				onclick={startCommand}
+			>
+				<Slash size={15} />
+				<span>命令</span>
+			</button>
 			{#if searchSupported}
 				<button
+					type="button"
 					class="composer-tool-btn"
 					class:active={search}
 					title="发送时附带网络搜索"
@@ -160,18 +183,30 @@
 					<span>网络搜索</span>
 				</button>
 			{/if}
+			<span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
+		</div>
+		<div class="composer-actions">
 			{#if busy}
 				<button
+					type="button"
 					class="btn btn-primary btn-stop"
 					onclick={onStop}
 					aria-label="停止生成"
 					title="停止生成"
 				>
-					<Square size={12} fill="currentColor" strokeWidth={0} /> 停止
+					<Square size={12} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+					<span>停止</span>
 				</button>
 			{:else}
-				<button class="btn btn-primary btn-send" onclick={submit} disabled={disabled || text.trim() === ''}>
-					发送
+				<button
+					type="button"
+					class="btn btn-primary btn-send"
+					onclick={submit}
+					disabled={disabled || text.trim() === ''}
+					aria-label="发送"
+				>
+					<Send size={14} aria-hidden="true" />
+					<span>发送</span>
 				</button>
 			{/if}
 		</div>

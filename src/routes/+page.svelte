@@ -342,6 +342,15 @@
 		settings.config.webSearch.enabled && settings.config.webSearch.apiKey.trim() !== ''
 	);
 
+	/** 对话里展示的角色发送者名：优先角色档案名，其次状态属性 name。 */
+	const assistantName = $derived(
+		settings.profile.name.trim() ||
+			(typeof session.state.attributes.name === 'string'
+				? session.state.attributes.name.trim()
+				: '') ||
+			'角色'
+	);
+
 	/** 重启恢复的用量摘要：bundle 为空但 usage 存在时表示数据来自本地持久化。 */
 	const restoredContextSummary = $derived(
 		lastContext.bundle === null && lastContext.usage !== null
@@ -489,7 +498,7 @@
 			return;
 		}
 		if (next === 'state' || next === 'versions') {
-			inspectorTab = next;
+			inspectorTab = next === 'versions' ? 'timeline' : 'state';
 			inspectorOpen = true;
 			return;
 		}
@@ -537,7 +546,7 @@
 			tab = 'versions';
 			return;
 		}
-		inspectorTab = 'versions';
+		inspectorTab = 'timeline';
 		inspectorOpen = true;
 	}
 
@@ -1797,7 +1806,7 @@
 		}
 		if (isMobile && tab === 'versions') {
 			tab = 'chat';
-		} else if (!isMobile && inspectorTab === 'versions') {
+		} else if (!isMobile && inspectorTab === 'timeline') {
 			inspectorTab = 'state';
 		}
 	}
@@ -2473,6 +2482,7 @@
 		<ChatPanel
 			conversation={session.conversation}
 			characterState={session.state}
+			{assistantName}
 			{busy}
 			{searchSupported}
 			{searching}
@@ -2568,6 +2578,7 @@
 		<ChatPanel
 			conversation={session.conversation}
 			characterState={session.state}
+			{assistantName}
 			{busy}
 			{searchSupported}
 			{searching}
@@ -2952,17 +2963,19 @@
 						{#if busy}
 							<span class="badge-pill accent">思考中…</span>
 						{/if}
-						<button
-							class="btn-ghost topbar-inspector-toggle"
-							class:active={inspectorOpen}
-							title="开关右侧状态检视器"
-							aria-label="切换检视器"
-							aria-pressed={inspectorOpen}
-							onclick={() => (inspectorOpen = !inspectorOpen)}
-						>
-							<Icon name="sidebar" size={16} />
-							<span class="topbar-action-label">检视器</span>
-						</button>
+						{#if tab === 'chat' && !settingsOpen}
+							<button
+								class="btn-ghost topbar-inspector-toggle"
+								class:active={inspectorOpen}
+								title="开关右侧状态检视器"
+								aria-label="切换检视器"
+								aria-pressed={inspectorOpen}
+								onclick={() => (inspectorOpen = !inspectorOpen)}
+							>
+								<Icon name="sidebar" size={16} />
+								<span class="topbar-action-label">检视器</span>
+							</button>
+						{/if}
 					</div>
 				</div>
 				{#if secondaryTabs.length > 0 && !settingsOpen}
@@ -2998,11 +3011,13 @@
 					/>
 				{/if}
 			</main>
-			<aside class="inspector" class:open={inspectorOpen} aria-label="状态检视器">
-				<div class="inspector-inner">
-					{@render inspectorPane()}
-				</div>
-			</aside>
+			{#if tab === 'chat' && !settingsOpen}
+				<aside class="inspector" class:open={inspectorOpen} aria-label="状态检视器">
+					<div class="inspector-inner">
+						{@render inspectorPane()}
+					</div>
+				</aside>
+			{/if}
 		</div>
 	{/if}
 

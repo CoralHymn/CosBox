@@ -46,10 +46,23 @@ test('移动端：会话列表首屏 + 底部标签栏 + 聊天沉浸页 + 功�
 	await expect(chatHead).toContainText('默认工作区');
 	await expect(chatHead).toContainText('周一 08:00');
 
-	// 点标题（实时状态）打开底部 Sheet：选「状态」进入状态编辑器。
+	// 点标题（实时状态）打开底部 Sheet：与桌面一致的状态 / 衣柜日程 / 时间线 / 上下文。
 	await page.getByRole('button', { name: '实时状态' }).click();
 	const sheet = page.getByRole('dialog', { name: '状态检视器' });
 	await expect(sheet).toBeVisible();
+	for (const label of ['状态', '衣柜日程', '时间线', '上下文']) {
+		await expect(sheet.getByRole('button', { name: label, exact: true })).toBeVisible();
+	}
+	await sheet.getByRole('button', { name: '状态', exact: true }).click();
+	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
+	await sheet.getByRole('button', { name: '衣柜日程', exact: true }).click();
+	await expect(sheet.getByRole('heading', { name: '衣柜日程' })).toBeVisible();
+	await expect(sheet.getByText('晨会').first()).toBeVisible();
+	await expect(sheet.getByRole('button', { name: '上衣：黑色卫衣' })).toBeVisible();
+	await sheet.getByRole('button', { name: '时间线', exact: true }).click();
+	await expect(sheet.getByRole('heading', { name: '版本与分支' })).toBeVisible();
+	await sheet.getByRole('button', { name: '上下文', exact: true }).click();
+	await expect(sheet.getByText('上下文用量（估算）')).toBeVisible();
 	await sheet.getByRole('button', { name: '状态', exact: true }).click();
 	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
 	await page.getByRole('button', { name: '关闭状态检视器' }).click();
