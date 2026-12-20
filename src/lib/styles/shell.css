@@ -2659,6 +2659,359 @@ button.world-switcher:hover {
 	color: var(--text-2);
 }
 
+/* ---------- 设置搜索、命令面板、Toast（第四阶段） ---------- */
+
+.kbd-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	padding: 1px 5px;
+	border: 1px solid var(--border-2);
+	border-radius: 4px;
+	background: var(--bg-2);
+	color: var(--text-3);
+	font-family: var(--font-mono);
+	font-size: 10px;
+	line-height: 1.4;
+}
+
+.topbar-cmd-btn {
+	gap: 6px;
+}
+
+.topbar-kbd {
+	flex: none;
+}
+
+.sm-search {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin-bottom: 10px;
+	padding: 7px 10px;
+	border: 1px solid var(--border-2);
+	border-radius: 9px;
+	background: var(--bg-1);
+	color: var(--text-3);
+}
+
+.sm-search:focus-within {
+	border-color: var(--accent);
+	color: var(--text-1);
+}
+
+.sm-search input {
+	flex: 1;
+	min-width: 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: var(--text-1);
+	font-size: 13px;
+	padding: 0;
+}
+
+.sm-search-count {
+	flex: none;
+	min-width: 18px;
+	text-align: center;
+	font-size: 10.5px;
+	color: var(--text-3);
+}
+
+.sm-empty {
+	margin: 8px 2px;
+	padding: 16px 10px;
+	border: 1px dashed var(--border-2);
+	border-radius: 10px;
+	text-align: center;
+	color: var(--text-3);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+}
+
+.sm-empty strong {
+	color: var(--text-2);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.sm-nav-scroll,
+.sm-body {
+	overscroll-behavior: contain;
+}
+
+.cmd-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 200;
+	display: flex;
+	align-items: flex-start;
+	justify-content: center;
+	padding: min(14vh, 120px) 16px 16px;
+	background: rgba(0, 0, 0, 0.55);
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+}
+
+.cmd-modal {
+	width: min(560px, 100%);
+	max-height: min(72dvh, 560px);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--bg-1);
+	border: 1px solid var(--border-2);
+	border-radius: 16px;
+	box-shadow: var(--shadow-lg);
+}
+
+.cmd-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 12px 14px;
+	border-bottom: 1px solid var(--border-1);
+	color: var(--text-3);
+}
+
+.cmd-head:focus-within {
+	color: var(--text-1);
+}
+
+.cmd-input {
+	flex: 1;
+	min-width: 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: var(--text-1);
+	font-size: 14px;
+	padding: 0;
+}
+
+.cmd-input::placeholder {
+	color: var(--text-3);
+}
+
+.cmd-list {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.cmd-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	padding: 9px 11px;
+	border: 1px solid transparent;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--text-1);
+	font-size: 13px;
+	text-align: left;
+}
+
+.cmd-item:hover,
+.cmd-item.active {
+	background: var(--bg-active);
+	border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+	color: var(--accent);
+}
+
+.cmd-item-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	min-width: 0;
+}
+
+.cmd-item-ico {
+	width: 26px;
+	height: 26px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border-radius: 7px;
+	background: var(--bg-2);
+	border: 1px solid var(--border-1);
+	color: var(--text-2);
+}
+
+.cmd-item.active .cmd-item-ico {
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.cmd-item-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 550;
+}
+
+.cmd-item-hint {
+	flex: none;
+	max-width: 48%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-3);
+	font-size: 11.5px;
+}
+
+.cmd-item:hover .cmd-item-hint,
+.cmd-item.active .cmd-item-hint {
+	color: inherit;
+	opacity: 0.78;
+}
+
+.cmd-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: 34px 16px;
+	text-align: center;
+	color: var(--text-3);
+	font-size: 12.5px;
+}
+
+.cmd-empty-title {
+	color: var(--text-2);
+	font-weight: 600;
+	font-size: 13.5px;
+}
+
+.cmd-foot {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	padding: 8px 14px;
+	border-top: 1px solid var(--border-1);
+	background: var(--bg-app-surface-2, var(--bg-2));
+	color: var(--text-3);
+	font-size: 11px;
+}
+
+.cmd-foot kbd {
+	display: inline-block;
+	margin-right: 3px;
+	padding: 0 4px;
+	border: 1px solid var(--border-2);
+	border-radius: 4px;
+	background: var(--bg-1);
+	font-family: var(--font-mono);
+	font-size: 10px;
+	color: var(--text-2);
+}
+
+/* 移动端设置搜索 */
+.mobile-settings-search {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 4px;
+	padding: 9px 12px;
+	border: 1px solid var(--border-1);
+	border-radius: 12px;
+	background: var(--bg-app-surface-2, var(--bg-2));
+	color: var(--text-3);
+}
+
+.mobile-settings-search:focus-within {
+	border-color: var(--accent);
+	color: var(--text-1);
+}
+
+.mobile-settings-search input {
+	flex: 1;
+	min-width: 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: var(--text-1);
+	font-size: 14px;
+	padding: 0;
+}
+
+.mobile-settings-empty {
+	margin-top: 8px;
+	padding: 28px 16px;
+	border: 1px dashed var(--border-2);
+	border-radius: 14px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	text-align: center;
+	color: var(--text-3);
+	font-size: 12.5px;
+}
+
+.mobile-settings-empty strong {
+	color: var(--text-2);
+	font-weight: 600;
+	font-size: 13.5px;
+}
+
+/* Toast 对齐原型：底部居中堆叠 */
+.toasts {
+	position: fixed;
+	left: 50%;
+	right: auto;
+	bottom: 20px;
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 8px;
+	z-index: 220;
+	pointer-events: none;
+}
+
+.toast {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: min(440px, calc(100vw - 24px));
+	padding: 9px 14px;
+	border-radius: 10px;
+	background: var(--bg-2);
+	border: 1px solid var(--border-2);
+	color: var(--text-1);
+	font-size: 12.5px;
+	box-shadow: var(--shadow-lg);
+	pointer-events: auto;
+}
+
+.toast.success {
+	border-color: var(--ok);
+	color: var(--text-1);
+}
+
+.toast.error {
+	border-color: var(--danger);
+	color: var(--text-1);
+}
+
+.toast-close {
+	margin-left: 4px;
+}
+
 /* ---------- 移动端媒体查询 ---------- */
 
 @media (max-width: 768px) {
@@ -3007,5 +3360,50 @@ button.world-switcher:hover {
 
 	.mobile-settings-menu .mobile-settings-title {
 		margin-bottom: 2px;
+	}
+}
+
+
+/* ---------- 第四阶段：搜索/命令面板/Toast 移动端适配 ---------- */
+@media (max-width: 768px) {
+	.toasts {
+		left: 12px;
+		right: 12px;
+		transform: none;
+		align-items: stretch;
+	}
+
+	.toast {
+		max-width: none;
+	}
+
+	.cmd-overlay {
+		padding: 54px 10px 12px;
+	}
+
+	.cmd-modal {
+		max-height: calc(100dvh - 76px);
+	}
+
+	.cmd-input {
+		font-size: 16px;
+	}
+
+	.cmd-item-hint {
+		max-width: 42%;
+	}
+
+	.cmd-foot {
+		display: none;
+	}
+
+	.mobile-settings-search input {
+		font-size: 16px;
+	}
+}
+
+@media (max-width: 960px) and (min-width: 769px) {
+	.topbar-kbd {
+		display: none;
 	}
 }

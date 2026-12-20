@@ -14,6 +14,7 @@
 	} from '../llm/chat-service';
 	import type { DecisionDebugView } from '../llm/state-decision';
 	import type { DemoDockModel } from '../workspace/demo';
+	import { pushOverlay } from '../utils/overlay-stack';
 	import DemoDock from './DemoDock.svelte';
 	import ChatInput from './ChatInput.svelte';
 	import Icon from './Icon.svelte';
@@ -205,18 +206,23 @@
 		}
 	});
 
-	/** 弹窗打开时监听 Esc 关闭。 */
+	/** 弹窗打开时监听 Esc 关闭（仅当位于最上层浮层时）。 */
 	$effect(() => {
 		if (modal === null) {
 			return;
 		}
+		const overlay = pushOverlay();
 		const onKeydown = (event: KeyboardEvent): void => {
-			if (event.key === 'Escape') {
+			if (event.key === 'Escape' && overlay.isTop()) {
+				event.preventDefault();
 				modal = null;
 			}
 		};
 		window.addEventListener('keydown', onKeydown);
-		return () => window.removeEventListener('keydown', onKeydown);
+		return () => {
+			window.removeEventListener('keydown', onKeydown);
+			overlay.dispose();
+		};
 	});
 
 	/** 打开「最近一次发送给 AI 的完整提示词」。 */

@@ -2,6 +2,7 @@
 	import { ImagePlus, X } from '@lucide/svelte';
 	import { AVATAR_ICON_NAMES, type AvatarIconName } from '../workspace/types';
 	import type { WorkspaceAvatar } from '../workspace/types';
+	import { pushOverlay, type OverlayHandle } from '../utils/overlay-stack';
 	import { AVATAR_ICONS, avatarIconForGlyph } from './avatar-icons';
 
 	/** 旧版 emoji 预设头像统一转换成图标形态。 */
@@ -98,8 +99,22 @@
 		reader.readAsDataURL(file);
 	}
 
+	let overlay: OverlayHandle | null = null;
+
+	$effect(() => {
+		const handle = pushOverlay();
+		overlay = handle;
+		return () => {
+			handle.dispose();
+			if (overlay === handle) {
+				overlay = null;
+			}
+		};
+	});
+
 	function handleKeydown(event: KeyboardEvent): void {
-		if (event.key === 'Escape') {
+		if (event.key === 'Escape' && (overlay === null || overlay.isTop())) {
+			event.preventDefault();
 			onClose();
 		}
 	}
@@ -114,7 +129,13 @@
 		aria-label="编辑角色头像"
 		tabindex="-1"
 		onclick={(event) => event.stopPropagation()}
-		onkeydown={(event) => event.stopPropagation()}
+		onkeydown={(event) => {
+			if (event.key === 'Escape' && (overlay === null || overlay.isTop())) {
+				event.preventDefault();
+				onClose();
+			}
+			event.stopPropagation();
+		}}
 	>
 		{#if fullscreen}
 			<div class="ae-head">

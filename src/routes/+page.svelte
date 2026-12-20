@@ -110,6 +110,7 @@
 		SETTINGS_SECTIONS,
 		TAB_META,
 		primaryForTab,
+		type CommandItem,
 		type InspectorTab,
 		type PrimaryId,
 		type SettingsSectionId
@@ -118,6 +119,7 @@
 	import AvatarEditor from '../lib/components/AvatarEditor.svelte';
 	import ChatPanel from '../lib/components/ChatPanel.svelte';
 	import CharacterProfilePanel from '../lib/components/CharacterProfilePanel.svelte';
+	import CommandPalette from '../lib/components/CommandPalette.svelte';
 	import DemoIntro from '../lib/components/DemoIntro.svelte';
 	import DemoTour from '../lib/components/DemoTour.svelte';
 	import DemoVersionCue from '../lib/components/DemoVersionCue.svelte';
@@ -219,6 +221,12 @@
 	let inspectorTab = $state<InspectorTab>('state');
 	let settingsOpen = $state(false);
 	let settingsSection = $state<SettingsSectionId>('model');
+	/** 真实命令面板（Ctrl/⌘+K）；与设置浮层互斥。 */
+	let commandOpen = $state(false);
+	/** 工作区管理弹层是否聚焦「新工作区名称」输入框。 */
+	let workspaceModalFocusCreate = $state(false);
+	/** 移动端设置分组搜索关键词。 */
+	let mobileSettingsQuery = $state('');
 	let busy = $state(false);
 	let searching = $state(false);
 	/** LLM 记忆提取进行中（面板按钮与自动提取共用）。 */
@@ -457,6 +465,7 @@
 	/** 桌面 / 移动共用的导航动作：切换一级、二级、检视器分页与设置分组。 */
 	function selectPrimary(next: PrimaryId): void {
 		if (next === 'settings') {
+			commandOpen = false;
 			settingsOpen = true;
 			return;
 		}
@@ -482,10 +491,11 @@
 		}
 	}
 
-	/** 角色档案页直达状态编辑（桌面：聊天页检视器；移动端：聊天页状态 Sheet）。 */
-	function openCharacterState(): void {
+	/** 打开聊天页检视器指定分页（桌面：右侧检视器；移动端：底部 Sheet）。 */
+	function openInspectorShortcut(next: InspectorTab): void {
 		settingsOpen = false;
-		inspectorTab = 'state';
+		commandOpen = false;
+		inspectorTab = next;
 		if (isMobile) {
 			tab = 'chat';
 			mobileInspectorOpen = true;
@@ -493,6 +503,11 @@
 			tab = 'chat';
 			inspectorOpen = true;
 		}
+	}
+
+	/** 角色档案页直达状态编辑（桌面：聊天页检视器；移动端：聊天页状态 Sheet）。 */
+	function openCharacterState(): void {
+		openInspectorShortcut('state');
 	}
 
 	/** 角色档案页直达时间线。 */
@@ -523,6 +538,7 @@
 			return;
 		}
 		if (next === 'settings') {
+			commandOpen = false;
 			settingsOpen = true;
 			return;
 		}
@@ -531,8 +547,10 @@
 
 	/** 打开设置：桌面弹出浮层，移动端进入分组菜单/钻取详情。 */
 	function openSettings(section: SettingsSectionId = 'model'): void {
+		commandOpen = false;
 		if (isMobile) {
 			settingsOpen = false;
+			mobileSettingsQuery = '';
 			mobileSettingsSection = section;
 			if (entered) {
 				tab = 'settings';
@@ -570,6 +588,239 @@
 		inspectorOpen = true;
 	}
 
+	/** 打开工作区管理弹层（可选聚焦新建输入框）。 */
+	function openWorkspaceModal(focusCreate = false): void {
+		commandOpen = false;
+		workspaceModalFocusCreate = focusCreate;
+		workspaceModalOpen = true;
+	}
+
+	function closeWorkspaceModal(): void {
+		workspaceModalOpen = false;
+		workspaceModalFocusCreate = false;
+	}
+
+	/** 打开命令面板：与设置浮层互斥，打开时关闭设置（含移动端设置菜单/详情）。 */
+	function openCommandPalette(): void {
+		if (commandOpen) {
+			return;
+		}
+		settingsOpen = false;
+		mobileSettingsQuery = '';
+		if (isMobile) {
+			mobileSettingsSection = null;
+			if (entered && tab === 'settings') {
+				tab = 'chat';
+			}
+			if (
+				!entered &&
+				(mobileHomeTab === 'settings' ||
+					mobileHomeTab === 'settings-detail' ||
+					mobileLandingPrimary === 'settings')
+			) {
+				mobileHomeTab = 'chat';
+				mobileLandingPrimary = 'chat';
+			}
+		}
+		commandOpen = true;
+	}
+
+	function closeCommandPalette(): void {
+		commandOpen = false;
+	}
+
+	function toggleCommandPalette(): void {
+		if (commandOpen) {
+			closeCommandPalette();
+		} else {
+			openCommandPalette();
+		}
+	}
+
+	const isMacPlatform =
+		typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+
+	/** 移动端设置分组搜索结果：与桌面共用真实 SETTINGS_GROUPS。 */
+	const filteredMobileSettingsGroups = $derived.by(() => {
+		const q = mobileSettingsQuery.trim().toLowerCase();
+		if (q === '') {
+			return SETTINGS_GROUPS;
+		}
+		return SETTINGS_GROUPS.map((group) => ({
+			label: group.label,
+			items: group.items.filter((item) => {
+				const haystack = `${item.label} ${item.desc} ${group.label} ${item.group}`.toLowerCase();
+				return haystack.includes(q);
+			})
+		})).filter((group) => group.items.length > 0);
+	});
+
+	/** 命令面板动作：全部调用现有真实 handler / Store，不包含原型假动作。 */
+	const commandItems = $derived.by((): CommandItem[] => {
+		const worldTabs: { tab: TabId; label: string; hint: string; icon: CommandItem['icon'] }[] = [
+			{ tab: 'locations', label: '世界 · 地点', hint: '地点库与当前所在地', icon: 'map-pin' },
+			{ tab: 'wardrobe', label: '世界 · 衣柜', hint: '衣柜条目与当前穿着', icon: 'shirt' },
+			{ tab: 'schedule', label: '世界 · 日程', hint: '时间推进与日程表', icon: 'calendar-days' },
+			{ tab: 'world', label: '世界 · 世界书', hint: '关键词触发设定', icon: 'book-open' }
+		];
+		return [
+			{
+				id: 'workspace-new',
+				group: '工作区',
+				label: '新建 / 导入工作区…',
+				hint: '工作区',
+				icon: 'layers',
+				keywords: '新建 工作区 创建 导入 cbox',
+				run: () => openWorkspaceModal(true)
+			},
+			{
+				id: 'workspace-manage',
+				group: '工作区',
+				label: '管理工作区…',
+				hint: '重命名 / 复制 / 删除 / 导出 / 头像',
+				icon: 'layers',
+				keywords: '管理 工作区 重命名 复制 删除 导出 头像',
+				run: () => openWorkspaceModal(false)
+			},
+			...workspaceList.map(
+				(meta): CommandItem => ({
+					id: `workspace-switch-${meta.id}`,
+					group: '工作区',
+					label: `切换工作区：${meta.name}`,
+					hint: meta.id === currentWorkspaceId ? '当前工作区' : '切换',
+					icon: 'layers',
+					keywords: `${meta.name} 工作区 切换 进入`,
+					run: async () => {
+						if (meta.id !== currentWorkspaceId) {
+							await handleEnterWorkspace(meta.id);
+						}
+					}
+				})
+			),
+			{
+				id: 'page-chat',
+				group: '一级页面',
+				label: '前往：对话',
+				hint: '聊天工作台',
+				icon: 'message-circle',
+				keywords: '对话 聊天 chat',
+				run: () => selectSubTab('chat')
+			},
+			{
+				id: 'page-characters',
+				group: '一级页面',
+				label: '前往：角色',
+				hint: '单角色档案',
+				icon: 'user',
+				keywords: '角色 档案',
+				run: () => selectPrimary('characters')
+			},
+			{
+				id: 'page-world',
+				group: '一级页面',
+				label: '前往：世界',
+				hint: '地点 / 衣柜 / 日程 / 世界书',
+				icon: 'map-pin',
+				keywords: '世界 地点 衣柜 日程 世界书',
+				run: () => selectPrimary('world')
+			},
+			{
+				id: 'page-memory',
+				group: '一级页面',
+				label: '前往：记忆',
+				hint: '长期记忆库',
+				icon: 'brain',
+				keywords: '记忆 长期记忆',
+				run: () => selectPrimary('memory')
+			},
+			{
+				id: 'tab-character',
+				group: '角色与世界',
+				label: '角色档案',
+				hint: '当前工作区单角色',
+				icon: 'user',
+				keywords: '角色 档案 状态 摘要',
+				run: () => selectSubTab('character')
+			},
+			{
+				id: 'tab-prompts',
+				group: '角色与世界',
+				label: '提示词',
+				hint: '五段提示词',
+				icon: 'file-text',
+				keywords: '提示词 system prompt 人物 世界观 风格',
+				run: () => selectSubTab('prompts')
+			},
+			{
+				id: 'tab-transfer',
+				group: '角色与世界',
+				label: '角色卡导入导出',
+				hint: 'SillyTavern V3',
+				icon: 'package',
+				keywords: '角色卡 导入 导出 chara card v3',
+				run: () => selectSubTab('transfer')
+			},
+			...worldTabs.map(
+				(item): CommandItem => ({
+					id: `tab-${item.tab}`,
+					group: '角色与世界',
+					label: item.label,
+					hint: item.hint,
+					icon: item.icon,
+					keywords: `${item.label} ${item.hint}`,
+					run: () => selectSubTab(item.tab)
+				})
+			),
+			{
+				id: 'tab-memory',
+				group: '角色与世界',
+				label: '长期记忆',
+				hint: '记忆管理与提取',
+				icon: 'brain',
+				keywords: '记忆 提取 候选',
+				run: () => selectSubTab('memory')
+			},
+			{
+				id: 'inspector-state',
+				group: '状态与时间线',
+				label: '状态编辑',
+				hint: '聊天检视器 · 状态',
+				icon: 'user',
+				keywords: '状态 编辑 穿着 属性 地点 当前',
+				run: () => openInspectorShortcut('state')
+			},
+			{
+				id: 'inspector-timeline',
+				group: '状态与时间线',
+				label: '时间线 / 版本',
+				hint: '快照、分支与回退',
+				icon: 'git-branch',
+				keywords: '时间线 版本 分支 快照 回退',
+				run: () => showVersions()
+			},
+			{
+				id: 'inspector-context',
+				group: '状态与时间线',
+				label: '上下文用量与压缩',
+				hint: '聊天检视器 · 上下文',
+				icon: 'activity',
+				keywords: '上下文 token 压缩 费用',
+				run: () => openInspectorShortcut('context')
+			},
+			...SETTINGS_SECTIONS.map(
+				(item): CommandItem => ({
+					id: `settings-${item.id}`,
+					group: '设置分区',
+					label: `打开设置：${item.label}`,
+					hint: `${item.group} · ${item.desc}`,
+					icon: item.icon,
+					keywords: `设置 ${item.label} ${item.desc} ${item.group}`,
+					run: () => openSettings(item.id)
+				})
+			)
+		];
+	});
+
 	/** 移动端底部主导航切换。 */
 	function selectMobilePrimary(next: PrimaryId): void {
 		if (!entered) {
@@ -584,6 +835,7 @@
 			return;
 		}
 		if (next === 'settings') {
+			commandOpen = false;
 			tab = 'settings';
 			mobileSettingsSection = null;
 			mobileInspectorOpen = false;
@@ -664,6 +916,9 @@
 			depth = 1;
 		}
 		// 浮层最后叠加，因此也最先被返回键关掉。
+		if (commandOpen) {
+			depth += 1;
+		}
 		if (mobileInspectorOpen) {
 			depth += 1;
 		}
@@ -684,10 +939,12 @@
 
 	/** 返回键退一层：从最上面的浮层往下，最后才回「对话」标签 / 退出工作区。 */
 	function popMobileBackLevel(): void {
-		if (avatarEditing !== null) {
+		if (commandOpen) {
+			commandOpen = false;
+		} else if (avatarEditing !== null) {
 			avatarEditing = null;
 		} else if (workspaceModalOpen) {
-			workspaceModalOpen = false;
+			closeWorkspaceModal();
 		} else if (mobileFeatureOpen) {
 			mobileFeatureOpen = false;
 		} else if (mobileWorkspaceDrawerOpen) {
@@ -727,6 +984,22 @@
 		backSync.sync();
 	});
 	onMount(() => backSync.destroy);
+
+	/** 全局命令面板快捷键：Ctrl/⌘+K 打开/关闭。 */
+	onMount(() => {
+		const onKeydown = (event: KeyboardEvent): void => {
+			if (
+				(event.metaKey || event.ctrlKey) &&
+				!event.altKey &&
+				event.key.toLowerCase() === 'k'
+			) {
+				event.preventDefault();
+				toggleCommandPalette();
+			}
+		};
+		window.addEventListener('keydown', onKeydown);
+		return () => window.removeEventListener('keydown', onKeydown);
+	});
 
 	/** 启动远程同步：读取设置、开始轮询并订阅本地变化。 */
 	function startSync(): void {
@@ -2656,30 +2929,53 @@
 			</div>
 		{/if}
 		<div class="mobile-settings-title">设置</div>
-		{#each SETTINGS_GROUPS as group (group.label)}
-			<div class="mobile-settings-group-label">{group.label}</div>
-			<div class="mobile-settings-group">
-				{#each group.items as item (item.id)}
-					<button
-						class="mobile-settings-item"
-						data-section={item.id}
-						onclick={() => {
-							mobileSettingsSection = item.id;
-							if (!entered) {
-								mobileHomeTab = 'settings-detail';
-							}
-						}}
-					>
-						<span class="mobile-settings-icon"><Icon name={item.icon} size={16} /></span>
-						<span class="mobile-settings-text">
-							<span class="mobile-settings-label">{item.label}</span>
-							<span class="mobile-settings-desc">{item.desc}</span>
-						</span>
-						<span class="mobile-settings-caret"><ChevronRight size={16} /></span>
-					</button>
-				{/each}
+		<div class="mobile-settings-search">
+			<Icon name="search" size={15} />
+			<input
+				bind:value={mobileSettingsQuery}
+				placeholder="搜索设置"
+				aria-label="搜索设置"
+				autocomplete="off"
+				spellcheck="false"
+				onkeydown={(event) => {
+					if (event.key === 'Escape' && mobileSettingsQuery !== '') {
+						event.preventDefault();
+						mobileSettingsQuery = '';
+					}
+				}}
+			/>
+		</div>
+		{#if filteredMobileSettingsGroups.length === 0}
+			<div class="mobile-settings-empty" role="status">
+				<strong>没有匹配的设置分组</strong>
+				<span>试试「模型」「主题」「工作区」等关键词。</span>
 			</div>
-		{/each}
+		{:else}
+			{#each filteredMobileSettingsGroups as group (group.label)}
+				<div class="mobile-settings-group-label">{group.label}</div>
+				<div class="mobile-settings-group">
+					{#each group.items as item (item.id)}
+						<button
+							class="mobile-settings-item"
+							data-section={item.id}
+							onclick={() => {
+								mobileSettingsSection = item.id;
+								if (!entered) {
+									mobileHomeTab = 'settings-detail';
+								}
+							}}
+						>
+							<span class="mobile-settings-icon"><Icon name={item.icon} size={16} /></span>
+							<span class="mobile-settings-text">
+								<span class="mobile-settings-label">{item.label}</span>
+								<span class="mobile-settings-desc">{item.desc}</span>
+							</span>
+							<span class="mobile-settings-caret"><ChevronRight size={16} /></span>
+						</button>
+					{/each}
+				</div>
+			{/each}
+		{/if}
 	</div>
 {/snippet}
 
@@ -2812,7 +3108,7 @@
 						workspaces={workspaceList}
 						busy={switchingWorkspace}
 						onEnter={handleEnterWorkspace}
-						onOpenManager={() => (workspaceModalOpen = true)}
+						onOpenManager={() => openWorkspaceModal(false)}
 						onEditAvatar={(meta) => (avatarEditing = meta)}
 					/>
 				{:else}
@@ -2965,7 +3261,7 @@
 				open={sidebarOpen}
 				busy={busy || switchingWorkspace}
 				onEnter={(id) => void handleEnterWorkspace(id)}
-				onManage={() => (workspaceModalOpen = true)}
+				onManage={() => openWorkspaceModal(false)}
 				onExit={handleExitToLanding}
 			/>
 			<main class="stage">
@@ -3003,6 +3299,16 @@
 						{#if busy}
 							<span class="badge-pill accent">思考中…</span>
 						{/if}
+						<button
+							class="btn-ghost topbar-cmd-btn"
+							title="命令面板 (Ctrl/⌘+K)"
+							aria-label="命令面板"
+							onclick={openCommandPalette}
+						>
+							<Icon name="command" size={16} />
+							<span class="topbar-action-label">命令</span>
+							<kbd class="kbd-chip topbar-kbd">{isMacPlatform ? '⌘K' : 'Ctrl K'}</kbd>
+						</button>
 						{#if tab === 'chat' && !settingsOpen}
 							<button
 								class="btn-ghost topbar-inspector-toggle"
@@ -3096,7 +3402,7 @@
 				mobileWorkspaceDrawerOpen = false;
 				void handleEnterWorkspace(id);
 			}}
-			onManage={() => (workspaceModalOpen = true)}
+			onManage={() => openWorkspaceModal(false)}
 			onClose={() => (mobileWorkspaceDrawerOpen = false)}
 		/>
 	{/if}
@@ -3116,7 +3422,8 @@
 			workspaces={workspaceList}
 			currentId={currentWorkspaceId}
 			busy={busy || switchingWorkspace}
-			onClose={() => (workspaceModalOpen = false)}
+			focusCreate={workspaceModalFocusCreate}
+			onClose={closeWorkspaceModal}
 			onEnter={handleEnterWorkspace}
 			onCreate={handleCreateWorkspace}
 			onRename={handleRenameWorkspace}
@@ -3126,6 +3433,10 @@
 			onImportFile={handleImportAsNewWorkspace}
 			onEditAvatar={(meta) => (avatarEditing = meta)}
 		/>
+	{/if}
+
+	{#if commandOpen}
+		<CommandPalette items={commandItems} onClose={closeCommandPalette} />
 	{/if}
 
 	<Toasts toasts={toasts.toasts} onDismiss={(id) => toasts.remove(id)} />

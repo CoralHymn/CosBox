@@ -145,3 +145,23 @@ test('移动端：返回键逐层回退（设置详情 → 设置 → 会话列�
 	await page.goBack();
 	await expect(listItem).toBeVisible();
 });
+
+test('移动端设置：分组搜索与空态', async ({ page }) => {
+	await page.goto(APP_URL);
+	await page.locator('.mobile-home-tab', { hasText: '设置' }).click();
+	await expect(page.locator('.mobile-settings-title')).toHaveText('设置');
+	const search = page.getByPlaceholder('搜索设置');
+	await expect(search).toBeVisible();
+
+	await search.fill('主题');
+	await expect(page.locator('.mobile-settings-item')).toHaveCount(1);
+	await expect(page.locator('.mobile-settings-item')).toContainText('主题与外观');
+	await expect(page.locator('.mobile-settings-item').filter({ hasText: '模型服务' })).toHaveCount(0);
+
+	await search.fill('不存在xyz');
+	await expect(page.locator('.mobile-settings-empty')).toBeVisible();
+	await expect(page.getByText('没有匹配的设置分组')).toBeVisible();
+
+	await search.fill('');
+	await expect(page.locator('.mobile-settings-item').first()).toContainText('模型服务');
+});

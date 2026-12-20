@@ -17,6 +17,8 @@
 		onImportFile: (file: File) => Promise<void>;
 		/** 点击头像编辑工作区头像。 */
 		onEditAvatar?: (meta: WorkspaceMeta) => void;
+		/** 打开管理弹层时聚焦「新工作区名称」输入框。 */
+		focusCreate?: boolean;
 	}
 
 	let {
@@ -30,14 +32,22 @@
 		onDelete,
 		onExport,
 		onImportFile,
-		onEditAvatar
+		onEditAvatar,
+		focusCreate = false
 	}: Props = $props();
 
 	let newName = $state('');
 	let editingId = $state<string | null>(null);
 	let editingName = $state('');
 	let fileInput = $state<HTMLInputElement | undefined>(undefined);
+	let createInput = $state<HTMLInputElement | null>(null);
 	let creating = $state(false);
+
+	$effect(() => {
+		if (focusCreate) {
+			createInput?.focus();
+		}
+	});
 
 	function fmt(ts: number): string {
 		const d = new Date(ts);
@@ -189,6 +199,7 @@
 	</div>
 	<div class="ws-create">
 		<input
+			bind:this={createInput}
 			bind:value={newName}
 			onkeydown={onNewNameKeydown}
 			placeholder="新工作区名称"

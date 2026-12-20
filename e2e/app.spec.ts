@@ -1461,3 +1461,114 @@ test('对话工作台：头像/发送者/时间与快捷命令按钮', async ({ 
 	await expect(assistantRow.locator('.msg-sender')).toHaveText('绫音');
 	await expect(assistantRow.locator('.msg-time')).toBeVisible();
 });
+
+test('命令面板：Ctrl+K 打开、键盘选择执行真实动作，与设置互斥', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	// 顶栏仅一个可见命令按钮，左侧主导航不重复放命令入口。
+	await expect(page.locator('.topbar-cmd-btn')).toHaveCount(1);
+	await expect(page.locator('.app-rail').getByRole('button', { name: '命令面板' })).toHaveCount(0);
+
+	await page.keyboard.press('Control+k');
+	const palette = page.getByRole('dialog', { name: '命令面板' });
+	await expect(palette).toBeVisible();
+	const input = palette.getByPlaceholder(/搜索命令/);
+	await expect(input).toBeFocused();
+
+	// 上下键切换当前高亮项。
+	await input.fill('打开设置');
+	const options = palette.getByRole('option');
+	await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('ArrowDown');
+	await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('ArrowUp');
+	await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+
+	// 空态。
+	await input.fill('绝对不存在的命令xyz');
+	await expect(palette.getByText('没有匹配的命令')).toBeVisible();
+
+	// 搜索主题分区 → Enter 打开设置并关闭命令面板。
+	await input.fill('主题');
+	await page.keyboard.press('Enter');
+	await expect(palette).toHaveCount(0);
+	const settings = page.getByRole('dialog', { name: '设置' });
+	await expect(settings).toBeVisible();
+	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toHaveClass(/active/);
+	await expect(page.locator('#theme-preset')).toBeVisible();
+
+	// 设置打开时 Ctrl+K 打开命令面板并关闭设置；ESC 关闭命令面板。
+	await page.keyboard.press('Control+k');
+	await expect(palette).toBeVisible();
+	await expect(settings).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(palette).toHaveCount(0);
+
+	// 真实页面切换：世界 · 衣柜。
+	await page.keyboard.press('Control+k');
+	await input.fill('世界 · 衣柜');
+	await expect(palette.getByRole('option', { name: /世界 · 衣柜/ })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(palette).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: '衣柜', exact: true })).toBeVisible();
+	await expect(page.locator('.inspector')).toHaveCount(0);
+
+	// 真实工作区新建入口 → 打开管理弹层并聚焦新工作区输入框。
+	await page.keyboard.press('Control+k');
+	await input.fill('新建');
+	await expect(palette.getByRole('option', { name: /新建 \/ 导入工作区/ })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(palette).toHaveCount(0);
+	const manager = page.getByRole('dialog', { name: '管理工作区' });
+	await expect(manager).toBeVisible();
+	await expect(manager.getByPlaceholder('新工作区名称')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(manager).toHaveCount(0);
+});
+
+test('设置浮层：分组搜索、空态、焦点循环与 ESC 层级', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openTab(page, 'settings');
+	const settings = page.getByRole('dialog', { name: '设置' });
+	const search = settings.getByPlaceholder('搜索设置');
+	await expect(settings).toBeVisible();
+	await expect(search).toBeFocused();
+
+	await search.fill('主题');
+	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toBeVisible();
+	await expect(settings.locator('.settings-nav-btn[data-section="model"]')).toHaveCount(0);
+	await search.press('Enter');
+	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toHaveClass(/active/);
+
+	await search.fill('不存在xyz');
+	await expect(settings.getByText('没有匹配的设置分组')).toBeVisible();
+	await search.press('Escape');
+	await expect(search).toHaveValue('');
+	await expect(settings).toBeVisible();
+	await expect(search).toBeFocused();
+	await expect(settings.locator('.settings-nav-btn[data-section="model"]')).toBeVisible();
+
+	// Tab 焦点循环留在设置弹窗内。
+	for (let i = 0; i < 4; i += 1) {
+		await page.keyboard.press('Tab');
+	}
+	expect(
+		await page.evaluate(() => Boolean(document.activeElement?.closest('.settings-modal')))
+	).toBe(true);
+
+	// 设置打开时再从侧栏打开工作区管理：ESC 只关闭最上层的工作区弹层。
+	await page.locator('.workspace-sidebar .nav-workspace-switch').click();
+	const manager = page.getByRole('dialog', { name: '管理工作区' });
+	await expect(manager).toBeVisible();
+	await expect(settings).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(manager).toHaveCount(0);
+	await expect(settings).toBeVisible();
+
+	// 再按 ESC 关闭设置浮层并恢复焦点到触发按钮。
+	await search.focus();
+	await page.keyboard.press('Escape');
+	await expect(settings).toHaveCount(0);
+	await expect(page.locator('.app-rail [data-primary="settings"]')).toBeFocused();
+});

@@ -18,6 +18,17 @@ export type SettingsSectionId =
 	| 'monitor'
 	| 'about';
 
+/** 命令面板中的一条真实动作（由宿主拼装，禁止假动作）。 */
+export interface CommandItem {
+	id: string;
+	label: string;
+	hint?: string;
+	group: string;
+	icon?: IconName;
+	keywords?: string;
+	run: () => void | Promise<void>;
+}
+
 export interface PrimaryNavItem {
 	id: PrimaryId;
 	label: string;
