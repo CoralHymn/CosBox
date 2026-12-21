@@ -91,6 +91,7 @@
         - name: 安装交叉编译工具链
           script: |
             set -eu
+            export PATH="/usr/local/cargo/bin:$PATH"
             apt-get update
             apt-get install -y --no-install-recommends nsis llvm lld clang curl ca-certificates xz-utils
             for t in llvm-rc lld-link clang clang++; do
@@ -188,6 +189,7 @@
         - name: 安装 Android 工具链
           script: |
             set -eu
+            export PATH="/usr/local/cargo/bin:$PATH"
             apt-get update
             apt-get install -y --no-install-recommends curl ca-certificates xz-utils unzip
             if ! command -v node >/dev/null 2>&1; then

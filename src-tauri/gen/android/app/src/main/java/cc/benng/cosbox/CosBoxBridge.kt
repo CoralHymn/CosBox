@@ -33,7 +33,7 @@ class CosBoxBridge : ContentProvider() {
     fun installApk(filename: String, bytesBase64: String): String {
       val context = appContext ?: error("应用上下文尚未初始化")
       val safeName = filename.map { ch ->
-        if (ch.isControl() || ch in "\\/:*?\"<>|") '_' else ch
+        if (ch.isISOControl() || ch in "\\/:*?\"<>|") '_' else ch
       }.joinToString("")
       val dir = File(context.cacheDir, "updates").apply { mkdirs() }
       val apk = File(dir, safeName)
@@ -42,7 +42,7 @@ class CosBoxBridge : ContentProvider() {
       }
 
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-        !context.packageManager.canRequestPackageInstalls(context)
+        !context.packageManager.canRequestPackageInstalls()
       ) {
         val settings = Intent(
           Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
