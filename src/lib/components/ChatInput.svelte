@@ -6,7 +6,6 @@
 		Plus,
 		Search,
 		Send,
-		Slash,
 		SlidersHorizontal,
 		Square
 	} from '@lucide/svelte';
@@ -355,7 +354,18 @@
 				aria-label="快捷命令"
 				onclick={startCommand}
 			>
-				<Slash size={15} />
+				<svg
+					width="12"
+					height="12"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2.2"
+					stroke-linecap="round"
+					aria-hidden="true"
+				>
+					<path d="M15 4 9 20" />
+				</svg>
 				<span>命令</span>
 			</button>
 			{#if searchSupported}
