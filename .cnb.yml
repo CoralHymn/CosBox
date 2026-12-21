@@ -94,17 +94,28 @@
             export PATH="/usr/local/cargo/bin:$PATH"
             apt-get update
             apt-get install -y --no-install-recommends nsis llvm lld clang curl ca-certificates xz-utils
-            for t in llvm-rc lld-link clang clang++; do
-              src="$(find /usr/lib/llvm-* -name "$t" \( -type f -o -type l \) | head -n 1)"
-              if [ -n "$src" ]; then
-                ln -sf "$src" "/usr/local/bin/$t"
-              fi
-            done
+            if ! command -v llvm-rc >/dev/null 2>&1; then
+              src="$(find /usr/lib/llvm-* -name 'llvm-rc*' | head -n 1)"
+              test -n "$src"
+              ln -sf "$src" /usr/local/bin/llvm-rc
+            fi
+            if ! command -v lld-link >/dev/null 2>&1; then
+              src="$(find /usr/lib/llvm-* -name ld.lld | head -n 1)"
+              test -n "$src"
+              ln -sf "$src" /usr/local/bin/lld-link
+            fi
+            command -v llvm-rc >/dev/null
+            command -v lld-link >/dev/null
             if ! command -v node >/dev/null 2>&1; then
               curl -fsSL https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-x64.tar.xz -o /tmp/node.tar.xz
               tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
               rm /tmp/node.tar.xz
             fi
+            if ! command -v rustup >/dev/null 2>&1; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+              export PATH="$HOME/.cargo/bin:$PATH"
+            fi
+            command -v cargo >/dev/null
             rustup target add x86_64-pc-windows-msvc
             if ! command -v cargo-xwin >/dev/null 2>&1; then
               cargo install --locked cargo-xwin
@@ -212,6 +223,11 @@
               yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
               /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
             fi
+            if ! command -v rustup >/dev/null 2>&1; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+              export PATH="$HOME/.cargo/bin:$PATH"
+            fi
+            command -v cargo >/dev/null
             rustup target add aarch64-linux-android
         - name: 等待校验通过
           type: cnb:await
