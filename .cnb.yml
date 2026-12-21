@@ -94,8 +94,10 @@
             apt-get update
             apt-get install -y --no-install-recommends nsis llvm lld clang curl ca-certificates xz-utils
             for t in llvm-rc lld-link clang clang++; do
-              src="$(find /usr/lib/llvm-* -name "$t" -type f | head -n 1)"
-              ln -sf "$src" "/usr/local/bin/$t"
+              src="$(find /usr/lib/llvm-* -name "$t" \( -type f -o -type l \) | head -n 1)"
+              if [ -n "$src" ]; then
+                ln -sf "$src" "/usr/local/bin/$t"
+              fi
             done
             if ! command -v node >/dev/null 2>&1; then
               curl -fsSL https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-x64.tar.xz -o /tmp/node.tar.xz
