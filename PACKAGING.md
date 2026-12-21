@@ -74,7 +74,7 @@ adb reverse tcp:1420 tcp:1420
 
 ### 版本号
 
-SemVer（xyz）。当前 `0.0.2`（测试版）。升级时四处保持一致：
+SemVer（xyz）。当前 `0.0.5`（测试版）。升级时四处保持一致：
 
 - `package.json` → `version`
 - `src-tauri/Cargo.toml` → `[package] version`
@@ -86,42 +86,29 @@ SemVer（xyz）。当前 `0.0.2`（测试版）。升级时四处保持一致：
 
 ### 更新机制
 
-采用官方 `tauri-plugin-updater`（仅桌面端；Android/iOS 走应用商店渠道）。
-更新清单为静态 JSON，端点（见 `tauri.conf.json` 的 `plugins.updater`）：
+采用官方 `tauri-plugin-updater`（仅桌面端；Android/iOS 走应用商店或手动安装渠道）。
+更新清单和安装包都放在 Release 中：
 
-```
-https://cosbox.benng.cc/updates/{{target}}/{{arch}}/latest.json
-```
+- 中国大陆：优先从 CNB Release 下载。
+- 其他地区：优先从 GitHub Release 下载。
+- 首选源失败时自动尝试另一个源。
+- 客户端每次检查及下载前实时探测公共 IP 国家码，不缓存地区结果。
+- `tauri.conf.json` 的默认端点作为 GitHub 兜底：
+  `https://github.com/CoralHymn/CosBox/releases/latest/download/latest.json`。
 
 发布新版流程：
 
-1. 修改版本号（见上），设置签名环境变量后构建：
+1. 修改版本号（见上），提交并推送代码。
+2. 创建并推送 `v<x.y.z>` Tag。CNB 与 GitHub 的 Tag 流水线会自动：
+   - 构建 Windows 安装包和 updater 签名；
+   - 构建 Android APK/AAB；
+   - 为各自 Release 生成 `latest.json`，清单中的安装包地址指向对应 Release；
+   - 创建 Release 并上传安装包、签名、清单和校验和。
+3. 客户端在「设置 → 关于」手动检查（启动时也会静默检查一次），
+   签名校验通过后从所选 Release 下载安装并自动重启。
 
-   ```powershell
-   $env:TAURI_SIGNING_PRIVATE_KEY = "E:\code\github\CosBox\src-tauri\.keys\cosbox.key"
-   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""   # 空密码密钥（见下）；有密码则填实际密码
-   npm run tauri build
-   ```
-
-   也可以直接运行仓库根目录的 `pack.bat`（先跑版本一致性检查，再自动
-   设置上述环境变量并构建）。`createUpdaterArtifacts: true` 会在
-   `src-tauri/target/release/bundle/nsis/` 下额外生成
-   `CosBox_<v>_x64-setup.exe.sig`（更新包签名）。
-
-2. 把安装包上传到 `https://cosbox.benng.cc/releases/`。
-
-3. 生成更新清单并部署：
-
-   ```bash
-   node scripts/make-update-manifest.mjs --version 0.0.2 --notes "更新说明" `
-     --file src-tauri/target/release/bundle/nsis/CosBox_0.0.2_x64-setup.exe
-   ```
-
-   把脚本输出的 JSON 保存到
-   `https://cosbox.benng.cc/updates/windows-x86_64/latest.json`。
-
-4. 客户端在「设置 → 关于」手动检查（启动时也会静默检查一次），
-   签名校验通过后下载安装并自动重启。
+Release 附件需要可被客户端匿名下载。若 GitHub 或 CNB 仓库仍为私有，发布前需将
+仓库/Release 设为公开，或改用带鉴权的下载代理。
 
 ### 签名密钥
 
@@ -153,12 +140,11 @@ https://cosbox.benng.cc/updates/{{target}}/{{arch}}/latest.json
    `npm run check` / `lint` / `test` / `build`，任一失败即停止。
 2. **Windows**：构建 NSIS + MSI，并用仓库密钥生成 updater 签名（`.sig`）。
 3. **Android**：构建 arm64 的签名 APK + AAB（`--target aarch64`）。
-4. **发布**：创建 GitHub Release，上传全部安装包、签名与 `SHA256SUMS.txt`。
+4. **发布**：创建 GitHub Release，上传全部安装包、签名、`latest.json` 与 `SHA256SUMS.txt`。
 
-Release 只是分发/归档渠道；自动更新端点仍是
-`https://cosbox.benng.cc/updates/...`，要让老客户端收到更新，仍需按上一节把
-安装包和 `latest.json` 部署到该站点。仓库是私有的，Release 附件只有仓库成员
-能下载，对外分发继续走 `cosbox.benng.cc`。
+Release 同时是分发与自动更新渠道。流水线会上传安装包、updater 签名和
+`latest.json`；客户端按网络地区选择 CNB 或 GitHub 下载。仓库与 Release 必须允许
+匿名下载，否则客户端无法获取更新。
 
 ### 发版步骤
 

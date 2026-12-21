@@ -81,6 +81,13 @@ jobs:
           mkdir -p dist
           cp src-tauri/target/release/bundle/nsis/* dist/
           cp src-tauri/target/release/bundle/msi/* dist/
+          version="${GITHUB_REF_NAME#v}"
+          node scripts/make-update-manifest.mjs \
+            --version "$version" \
+            --notes "CosBox ${version}" \
+            --file "dist/CosBox_${version}_x64-setup.exe" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
+            > dist/latest.json
           ls -la dist
 
       - uses: actions/upload-artifact@v4

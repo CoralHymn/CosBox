@@ -129,6 +129,13 @@
             mkdir -p dist
             cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/* dist/
             test -f "dist/CosBox_${CNB_BRANCH#v}_x64-setup.exe.sig"
+            version="${CNB_BRANCH#v}"
+            node scripts/make-update-manifest.mjs \
+              --version "$version" \
+              --notes "CosBox ${version}" \
+              --file "dist/CosBox_${version}_x64-setup.exe" \
+              --base-url "https://cnb.cool/dynia/CosBox/-/releases/download/${CNB_BRANCH}" \
+              > dist/latest.json
             ls -la dist
         - name: 上传 commit 附件
           image: cnbcool/attachments:latest
@@ -305,6 +312,12 @@
             type: DOWNLOAD
             commit: $CNB_COMMIT
             attachments: $WIN_SIG
+        - name: 下载更新清单
+          image: cnbcool/attachments:latest
+          settings:
+            type: DOWNLOAD
+            commit: $CNB_COMMIT
+            attachments: latest.json
         - name: 下载 Android 产物
           image: cnbcool/attachments:latest
           settings:
@@ -321,9 +334,9 @@
           script: |
             set -eu
             mkdir -p dist
-            mv CosBox_* dist/
+            mv CosBox_* latest.json dist/
             cd dist
-            sha256sum CosBox_* > SHA256SUMS.txt
+            sha256sum CosBox_* latest.json > SHA256SUMS.txt
             cat SHA256SUMS.txt
             cd ..
             {

@@ -36,7 +36,7 @@
 		APP_VERSION,
 		checkForUpdate,
 		downloadAndInstall,
-		isTauri,
+		isDesktopTauri,
 		type UpdateInfo
 	} from '../platform/updater';
 	import ModelCombobox from './ModelCombobox.svelte';
@@ -1612,11 +1612,11 @@
 	<div class="card">
 		<h3 class="card-title">关于</h3>
 		<p class="muted" style="margin: 0 0 10px;">
-			CosBox v{APP_VERSION}（测试版）。{isTauri()
-				? '更新检查地址：cosbox.benng.cc'
-				: 'Web 演示版不支持自动更新，请使用桌面版。'}
+			CosBox v{APP_VERSION}（测试版）。{isDesktopTauri()
+				? '更新检查地址：GitHub / CNB Release'
+				: 'Web 与移动端不支持自动更新，请使用桌面版。'}
 		</p>
-		{#if isTauri()}
+		{#if isDesktopTauri()}
 			<div class="row-actions">
 				<button class="btn" onclick={checkUpdates} disabled={updateBusy}>
 					{updateBusy && updateInfo === null ? '检查中…' : '检查更新'}

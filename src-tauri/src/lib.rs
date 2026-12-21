@@ -1,6 +1,8 @@
 #[cfg(target_os = "android")]
 mod android_save;
 mod sqlite;
+#[cfg(desktop)]
+mod updater;
 
 use tauri::Manager;
 
@@ -53,7 +55,9 @@ pub fn run() {
       storage_marker_exists,
       storage_marker_version,
       mark_storage_initialized,
-      sqlite::sqlite_batch
+      sqlite::sqlite_batch,
+      #[cfg(desktop)]
+      updater::check_update_from
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

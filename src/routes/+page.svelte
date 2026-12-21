@@ -69,7 +69,7 @@
 		isWardrobeItemHidden,
 		stateSummaryOptionsFor
 	} from '../lib/platform/edition';
-	import { checkForUpdate, isTauri } from '../lib/platform/updater';
+	import { checkForUpdate, isDesktopTauri, isTauri } from '../lib/platform/updater';
 	import { createHistoryBackSync } from '../lib/platform/back-nav';
 	import { hasStorageInitializationMarker, markStorageInitialized } from '../lib/platform/storage';
 	import { validateSnapshotGraph } from '../lib/core/snapshot';
@@ -1135,7 +1135,7 @@
 			worldInfo.subscribe(() => syncService.notifyChanged());
 			settings.subscribe(() => syncService.notifyChanged());
 			// 桌面版启动时静默检查更新：仅在新版本可用时提示，去「设置 → 关于」更新。
-			if (isTauri()) {
+			if (isDesktopTauri()) {
 				void checkForUpdate()
 					.then((info) => {
 						if (info !== null) {

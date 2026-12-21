@@ -42,7 +42,7 @@
 	"plugins": {
 		"updater": {
 			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlGRjBCMjA1Mjc0Q0UzRjIKUldUeTQwd25CYkx3bjJELzcyZkNNeDhsdTJhY3dDT09EanZaaTkvMS93aUZxZzJ2b0t0aXJIZy8K",
-			"endpoints": ["https://cosbox.benng.cc/updates/{{target}}/{{arch}}/latest.json"],
+			"endpoints": ["https://github.com/CoralHymn/CosBox/releases/latest/download/latest.json"],
 			"windows": {
 				"installMode": "passive"
 			}
