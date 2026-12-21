@@ -116,11 +116,6 @@
 	>(null);
 	let copyStatus = $state('');
 	let copyTimer: number | undefined;
-	const outfitTop = $derived(
-		typeof characterState.outfit.top === 'string' && characterState.outfit.top.trim() !== ''
-			? characterState.outfit.top
-			: '未穿'
-	);
 	const currentActivity = $derived(describeCurrentActivity(characterState.schedule));
 
 	/** 快照 id -> 节点（O(1) 查找；每个气泡的 branchNavFor 不再 O(n) 扫描全表）。 */
@@ -295,11 +290,19 @@
 	<div class="chat-panel">
 		{#if mobile}
 			<div class="mp-atmo" aria-label="当前氛围">
-				<span class="mp-atmo-chip">📅 {formatWorldTime(characterState.schedule.time)}</span>
-				<span class="mp-atmo-chip">📍 {characterState.location.name}</span>
-				<span class="mp-atmo-chip">🧥 {outfitTop}</span>
+				<span class="mp-atmo-chip">
+					<Icon name="calendar-days" size={13} />
+					{formatWorldTime(characterState.schedule.time)}
+				</span>
+				<span class="mp-atmo-chip">
+					<Icon name="map-pin" size={13} />
+					{characterState.location.name}
+				</span>
 				{#if currentActivity !== ''}
-					<span class="mp-atmo-chip">📚 {currentActivity}</span>
+					<span class="mp-atmo-chip">
+						<Icon name="book-open" size={13} />
+						{currentActivity}
+					</span>
 				{/if}
 			</div>
 		{/if}
