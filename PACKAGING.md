@@ -74,7 +74,7 @@ adb reverse tcp:1420 tcp:1420
 
 ### 版本号
 
-SemVer（xyz）。当前 `0.0.5`（测试版）。升级时四处保持一致：
+SemVer（xyz）。当前 `0.1.0`（测试版）。升级时四处保持一致：
 
 - `package.json` → `version`
 - `src-tauri/Cargo.toml` → `[package] version`

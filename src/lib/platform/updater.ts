@@ -10,7 +10,7 @@
 import type { Update as TauriUpdate } from '@tauri-apps/plugin-updater';
 
 /** 应用版本号（SemVer）。与 package.json / src-tauri/Cargo.toml / tauri.conf.json 保持一致。 */
-export const APP_VERSION = '0.0.5';
+export const APP_VERSION = '0.1.0';
 
 const GITHUB_REPOSITORY = 'CoralHymn/CosBox';
 const CNB_REPOSITORY = 'dynia/CosBox';

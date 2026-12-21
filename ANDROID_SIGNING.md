@@ -77,5 +77,6 @@ src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-rele
 - 团队成员升级内测版：直接发新 APK 覆盖安装，**同一把 key 才能覆盖成功**。
 - 真机基本是 arm64，用上面的 `--target aarch64` 即可；如果成员用 x86_64
   模拟器，需要 `--target x86_64` 再出一个包。
-- 发布测试包前把版本号在 `src-tauri\gen\android\app\tauri.properties` 里递增
-  （`tauri.android.versionCode` / `versionName`），否则部分机型可能拒绝覆盖。
+- `tauri.properties` 由 Tauri 在 Android 构建时自动生成，不要手动修改。
+  当前未显式配置 `bundle.android.versionCode`，因此 `versionCode` 按
+  `major * 1000000 + minor * 1000 + patch` 计算；例如 `0.1.0` 对应 `1000`。
