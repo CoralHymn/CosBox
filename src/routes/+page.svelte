@@ -75,8 +75,8 @@
 	} from '../lib/platform/edition';
 	import { checkForUpdate, isTauri } from '../lib/platform/updater';
 	import { createHistoryBackSync } from '../lib/platform/back-nav';
-	import { rebuildFromNodes } from '../lib/core/snapshot';
-	import { createInitialState } from '../lib/core/state';
+	import { hasStorageInitializationMarker, markStorageInitialized } from '../lib/platform/storage';
+	import { validateSnapshotGraph } from '../lib/core/snapshot';
 	import type { SearchResult } from '../lib/search/types';
 	import { WebSearchClient } from '../lib/search/search-client';
 	import type { AppProfile } from '../lib/stores/settings.svelte';
@@ -174,6 +174,7 @@
 		worldInfo: worldInfoRepo,
 		memories: memoryRepo,
 		kv,
+		db,
 		manager,
 		onSwitched: () => reloadStoresAfterSwitch()
 	});
@@ -257,6 +258,9 @@
 
 	/** 注册表与设置已加载：可以自动进入当前/首个工作区。 */
 	let booted = $state(false);
+	/** 存储健康门禁：true 时禁止静默首启，只能导入备份恢复。 */
+	let storageRecoveryRequired = $state(false);
+	let storageRecoveryMessage = $state('');
 	/** 首访示例工作区 id（null = 本次运行没有示例）。 */
 	let demoId = $state<string | null>(null);
 	/** 开场介绍是否展示（每次打开都展示，直到用户明确关闭预览）。 */
@@ -279,6 +283,8 @@
 	let switchingWorkspace = $state(false);
 	/** 应用内的工作区管理弹层。 */
 	let workspaceModalOpen = $state(false);
+	/** 存储恢复页的备份文件输入。 */
+	let recoveryInput = $state<HTMLInputElement | null>(null);
 	/** 工作区列表的响应式镜像（注册表 subscribe 同步）。 */
 	let workspaceList = $state<WorkspaceMeta[]>([]);
 	/** 当前工作区 id 的响应式镜像。 */
@@ -318,6 +324,8 @@
 	let abortController: AbortController | null = null;
 	/** 最近消息日志：从最近一次用户发言开始实时记录，再次发言时重置。 */
 	let recentLog = $state('');
+	/** 同步冲突状态：true 时自动同步暂停，等待用户选择保留本地或远端。 */
+	let syncConflict = $state(false);
 	/** 本次发送是否发生过流式输出（决定完成后是否需要补记未流式的正文）。 */
 	let streamedAny = false;
 	/** 最近一次决策模型判断的调试视图（开发者模式查看）。 */
@@ -962,7 +970,8 @@
 			getWorkspaceId: () => scope.get(),
 			collect: () => workspaceService.collectWorkspaceData(scope.get()),
 			apply: async (data) => applyWorkspaceData(data),
-			onChange: () => syncService.notifyChanged()
+			onChange: () => syncService.notifyChanged(),
+			onConflictChange: (conflict) => (syncConflict = conflict)
 		});
 	}
 
@@ -1052,13 +1061,36 @@
 
 	onMount(async () => {
 		try {
+			await db.open();
+			const hadStorageMarker = await hasStorageInitializationMarker();
+			await workspaces.load();
+			refreshWorkspaceList();
+			if (hadStorageMarker && workspaceList.length === 0) {
+				storageRecoveryMessage =
+					'检测到应用曾初始化过存储，但工作区注册表为空。为避免覆盖或掩盖存档丢失，已暂停自动初始化。';
+				storageRecoveryRequired = true;
+				return;
+			}
+			if (workspaceList.length === 0) {
 			await workspaces.migrateLegacy();
 			await workspaces.load();
-			workspaces.subscribe(refreshWorkspaceList);
 			refreshWorkspaceList();
+			}
+			workspaces.subscribe(refreshWorkspaceList);
 			await settings.load();
 			await metrics.load();
 			await syncService.load();
+			const startupWorkspaceId = currentWorkspaceId ?? workspaceList[0]?.id ?? null;
+			if (startupWorkspaceId !== null) {
+				try {
+					const startupData = await workspaceService.collectWorkspaceData(startupWorkspaceId);
+					validateSnapshotGraph(startupData.snapshots, startupData.headId);
+				} catch (err) {
+					storageRecoveryMessage = `本地存档检查失败：${err instanceof Error ? err.message : '未知错误'}。已暂停自动进入，请导入备份恢复。`;
+					storageRecoveryRequired = true;
+					return;
+				}
+			}
 			// 首访演示：只在 Web 端且没有任何用户数据时播种；老用户不受打扰。
 			// Tauri 端不播种，已有示例工作区仅作为普通工作区展示。
 			// `?demo=off` 是给自动化测试/截图用的显式关闭入口，不影响正常访问。
@@ -1116,7 +1148,7 @@
 		} catch (err) {
 			toasts.error(err);
 			// 兜底：即使演示播种/初始化失败，也尝试进入当前或首个可用工作区。
-			if (!entered && !switchingWorkspace) {
+			if (!entered && !switchingWorkspace && !storageRecoveryRequired) {
 				const fallbackId = currentWorkspaceId ?? workspaceList[0]?.id ?? null;
 				if (fallbackId !== null) {
 					await handleEnterWorkspace(fallbackId);
@@ -2247,6 +2279,9 @@
 		switchingWorkspace = true;
 		try {
 			await workspaceService.switchTo(id);
+			await markStorageInitialized();
+			storageRecoveryRequired = false;
+			storageRecoveryMessage = '';
 			entered = true;
 			settingsOpen = false;
 			tab = 'chat';
@@ -2269,6 +2304,9 @@
 	async function handleCreateWorkspace(name: string): Promise<void> {
 		try {
 			const meta = await workspaceService.createWorkspace(name);
+			await markStorageInitialized();
+			storageRecoveryRequired = false;
+			storageRecoveryMessage = '';
 			entered = true;
 			settingsOpen = false;
 			tab = 'chat';
@@ -2309,6 +2347,9 @@
 		switchingWorkspace = true;
 		try {
 			const meta = await workspaceService.duplicateWorkspace(id, `${source.name} 副本`);
+			await markStorageInitialized();
+			storageRecoveryRequired = false;
+			storageRecoveryMessage = '';
 			entered = true;
 			settingsOpen = false;
 			tab = 'chat';
@@ -2385,6 +2426,9 @@
 			const bytes = new Uint8Array(await file.arrayBuffer());
 			const data = parseWorkspace(bytes);
 			const meta = await workspaceService.importAsNewWorkspace(data);
+			await markStorageInitialized();
+			storageRecoveryRequired = false;
+			storageRecoveryMessage = '';
 			entered = true;
 			settingsOpen = false;
 			tab = 'chat';
@@ -2421,6 +2465,11 @@
 	/** 手动立即同步（先拉远端较新数据，再推送本地）。 */
 	async function handleSyncNow(): Promise<SyncResult> {
 		return syncService.syncNow();
+	}
+
+	/** 用户明确选择同步冲突保留方。 */
+	async function handleResolveSyncConflict(choice: 'local' | 'remote'): Promise<SyncResult> {
+		return syncService.resolveConflict(choice);
 	}
 
 	/** 获取模型列表（使用设置面板当前草稿配置）。失败返回空列表并由面板显示 toast。 */
@@ -2541,23 +2590,13 @@
 	 * （保留当前模型配置与 Key）。仅用于「导入到当前工作区」。
 	 */
 	async function applyWorkspaceData(data: WorkspaceData): Promise<void> {
-		if (data.headId !== null) {
-			rebuildFromNodes(
-				new Map(data.snapshots.map((node) => [node.id, node])),
-				data.headId,
-				createInitialState()
-			);
-		}
-		await snapshotRepo.clearAll();
-		await snapshotRepo.bulkAdd(data.snapshots);
-		await worldInfo.clear();
-		await worldInfo.importEntries(data.worldInfo);
-		await memoryRepo.clear();
-		await memoryRepo.bulkPut(data.memories ?? []);
-		await memoryStore.load();
-		await settings.saveProfile(data.profile);
-		await settings.saveDeveloperMode(data.developerMode);
-		await manager.restoreWorkspace(data.config, data.headId);
+		await workspaceService.restoreCurrentWorkspace(data);
+		await Promise.all([
+			worldInfo.init(),
+			memoryStore.load(),
+			settings.reloadWorkspaceScoped(),
+			contextUsage.load()
+		]);
 		// 导入整体替换了剧情数据：压缩边界/调试视图/最近日志一并复位。
 		compactState = null;
 		debugPrompt = null;
@@ -2676,6 +2715,8 @@
 		onSaveSync={handleSaveSync}
 		onTestSync={handleTestSync}
 		onSyncNow={handleSyncNow}
+		onResolveSyncConflict={handleResolveSyncConflict}
+		{syncConflict}
 		theme={settings.theme}
 		onSaveTheme={handleSaveTheme}
 		onAutoSaveConfig={handleAutoSaveConfig}
@@ -3027,11 +3068,34 @@
 	{#if !booted || !entered}
 		<div class="body landing">
 			<main class="content full">
-				<div class="panel">
-					<p class="empty-hint">
-						{!booted ? '正在加载本地数据库…' : '正在进入工作区…'}
-					</p>
-				</div>
+				{#if storageRecoveryRequired}
+					<div class="panel" role="alert">
+						<h3>需要恢复工作区</h3>
+						<p class="empty-hint">{storageRecoveryMessage}</p>
+						<div class="row-actions">
+							<button class="btn btn-primary" onclick={() => recoveryInput?.click()}>
+								选择 .cbox 备份
+							</button>
+							<button class="btn" onclick={() => window.location.reload()}>重新检查</button>
+							<input
+								bind:this={recoveryInput}
+								type="file"
+								accept=".cbox"
+								style="display: none;"
+								onchange={(event) => {
+									const file = (event.currentTarget as HTMLInputElement).files?.[0];
+									if (file) void handleImportAsNewWorkspace(file);
+								}}
+							/>
+						</div>
+					</div>
+				{:else}
+					<div class="panel">
+						<p class="empty-hint">
+							{!booted ? '正在加载本地数据库…' : '正在进入工作区…'}
+						</p>
+					</div>
+				{/if}
 			</main>
 		</div>
 	{:else if isMobile}
@@ -3199,6 +3263,8 @@
 			onAutoSaveConfig={handleAutoSaveConfig}
 			onTestSync={handleTestSync}
 			onSyncNow={handleSyncNow}
+			onResolveSyncConflict={handleResolveSyncConflict}
+			{syncConflict}
 			onFetchModels={handleFetchModels}
 			onTestConnection={handleTestConnection}
 			onExportWorkspace={handleExportWorkspace}

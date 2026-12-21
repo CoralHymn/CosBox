@@ -12,7 +12,8 @@ import {
 	isMessageDelta,
 	isStateDelta,
 	rebuildFromNodes,
-	sortNodes
+	sortNodes,
+	validateSnapshotGraph
 } from './snapshot';
 import { createInitialState } from './state';
 import type { SnapshotNode } from './types';
@@ -95,6 +96,39 @@ describe('chainToRoot', () => {
 	it('检测成环', () => {
 		const nodes = toMap([makeNode('a', 'b', null, 1), makeNode('b', 'a', null, 2)]);
 		expect(() => chainToRoot(nodes, 'a')).toThrow(SnapshotError);
+	});
+});
+
+describe('validateSnapshotGraph', () => {
+	it('接受完整图并在 head 为空时重建最新分支', () => {
+		const root = createRootSnapshot(createInitialState(), 1, 'root');
+		const msg = makeNode('msg', 'root', { kind: 'message', role: 'user', content: 'hi' }, 2);
+		expect(() => validateSnapshotGraph([root, msg], 'msg')).not.toThrow();
+		expect(() => validateSnapshotGraph([root, msg], null)).not.toThrow();
+		expect(() => validateSnapshotGraph([], null)).not.toThrow();
+	});
+
+	it('拒绝重复 id、多根、缺失父节点与非法 head', () => {
+		const root = createRootSnapshot(createInitialState(), 1, 'root');
+		const msg = makeNode('msg', 'root', { kind: 'message', role: 'user', content: 'hi' }, 2);
+		expect(() => validateSnapshotGraph([root, msg, { ...msg }], 'msg')).toThrow(SnapshotError);
+		expect(() =>
+			validateSnapshotGraph([root, createRootSnapshot(createInitialState(), 3, 'root2')], 'root')
+		).toThrow(SnapshotError);
+		expect(() => validateSnapshotGraph([root, { ...msg, parentId: 'missing' }], 'msg')).toThrow(
+			SnapshotError
+		);
+		expect(() => validateSnapshotGraph([root, msg], 'missing')).toThrow(SnapshotError);
+		expect(() => validateSnapshotGraph([], 'missing')).toThrow(SnapshotError);
+	});
+
+	it('拒绝环与不可达节点', () => {
+		const root = createRootSnapshot(createInitialState(), 1, 'root');
+		const a = makeNode('a', 'b', null, 2);
+		const b = makeNode('b', 'a', null, 3);
+		expect(() => validateSnapshotGraph([root, a, b], 'a')).toThrow(SnapshotError);
+		const orphan = makeNode('orphan', null, null, 4);
+		expect(() => validateSnapshotGraph([root, orphan], 'root')).toThrow(SnapshotError);
 	});
 });
 

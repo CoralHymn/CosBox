@@ -8,7 +8,7 @@ macOS / iOS 两个包无法在 Windows 本机构建（Apple 工具链只存在�
 ## 环境要求
 
 | 组件 | 要求 | 本机状态（2026-08-11） |
-| --- | --- | --- |
+| -------------------- | --------------------------------------------------------------------- | ----------------------- |
 | Node.js | ≥ 20 | v24.13.1 ✅ |
 | Rust | stable（≥ 1.77.2） | 1.97.1 ✅ |
 | MSVC C++ Build Tools | VS2022 + Windows SDK | ✅ |
@@ -63,7 +63,8 @@ adb reverse tcp:1420 tcp:1420
   - `platformFetch`（✅ 已实现，D109）：LLM / 搜索请求打包版走
     `tauri-plugin-http`（Rust 侧 reqwest 发出，无 WebView CORS），并把
     `/llm-proxy/<host>/` 前缀还原为对应绝对端点（见 D99 / D112）。
-  - `WorkspaceStore` 端口（未实现）：Web = Dexie；打包版 = `tauri-plugin-sql`（SQLite）。
+  - `WorkspaceStore` 端口（P1）：Web = Dexie；打包版 = `tauri-plugin-sql`（SQLite）。
+    P0 先保留 Dexie，并增加原生存储初始化标记、启动健康门禁与原子恢复；SQLite 迁移需先抽取存储接口。
   - `FilePort` 端口（部分实现）：Web = Blob 下载；Android = MediaStore
     （`android_save.rs`）；Windows 对话框待定。
 - Node 同步服务器（`server/`）不进安装包，独立部署。
@@ -179,7 +180,7 @@ run 页面点「Re-run all jobs」重试即可（同名附件会被覆盖）。W
 Settings → Secrets and variables → Actions → New repository secret：
 
 | Secret                               | 必需 | 说明                                                                  |
-| ------------------------------------ | ---- | --------------------------------------------------------------------- |
+| ------------------------------------ | ---- | ----------------------------------------------------------------------- |
 | `TAURI_SIGNING_PRIVATE_KEY`          | 是   | `src-tauri/.keys/cosbox.key` 的**文件内容**（多行文本）                |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 否   | 密钥密码；当前是空密码密钥，**不要创建**此 secret（不设置即为空字符串） |
 | `ANDROID_KEYSTORE_BASE64`            | 是   | `cosbox-release.keystore` 的 base64                                   |
@@ -208,7 +209,7 @@ Android 的 `versionName` / `versionCode` 由 Tauri 在构建时按 `tauri.conf.
 ## CNB 云原生构建（.cnb.yml）
 
 | 触发 | 流水线 |
-| --- | --- |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- |
 | push / PR 到 `main`、`dev` | `verify`：`check` / `lint` / `test` / `build` |
 | 推送 `v*` tag | `verify`（含四处版本号校验）→ `windows-nsis` + `android` 并行构建 → `release` 建 CNB Release 并上传附件 |
 
@@ -230,7 +231,9 @@ Android 的 `versionName` / `versionCode` 由 Tauri 在构建时按 `tauri.conf.
   关闭——局域网 Ollama / LiteLLM 仅限开发期。
 - 模拟器里 `localhost` 指向模拟器自身；访问电脑上的服务需用局域网 IP 或
   `adb reverse`。
-- Android WebView 的 IndexedDB 有清数据 / 更新丢失风险，打包版应迁移 SQLite。
+- Android WebView 的 IndexedDB 位于应用私有数据目录，清数据或卸载会删除；同签名覆盖升级正常情况下保留。
+  P0 已增加 WebView 之外的初始化标记与启动快照图检查，检测到注册表异常时会停止静默首启并引导导入 `.cbox`。
+  SQLite 迁移列为 P1，不能替代备份；Android 发布前仍需真机验证覆盖升级、低存储与公共目录备份恢复。
 
 ## 发布待办（功能开发完成后）
 

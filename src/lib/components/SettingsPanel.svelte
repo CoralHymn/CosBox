@@ -20,7 +20,7 @@
 	import type { WebSearchProvider } from '../search/types';
 	import type { SettingsSectionId } from '../nav';
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
-	import type { SyncResult } from '../sync/sync-service';
+	import type { SyncConflictChoice, SyncResult } from '../sync/sync-service';
 	import type { SyncSettings } from '../sync/types';
 	import {
 		DEFAULT_THEME_CONFIG,
@@ -46,6 +46,7 @@
 		profile: AppProfile;
 		developerMode: boolean;
 		syncSettings: SyncSettings;
+		syncConflict: boolean;
 		theme: ThemeConfig;
 		onSaveConfig: (config: LlmConfig) => Promise<void>;
 		onSaveProfile: (profile: AppProfile) => Promise<void>;
@@ -56,6 +57,7 @@
 		onAutoSaveConfig: (config: LlmConfig) => Promise<void>;
 		onTestSync: (draft: SyncSettings) => Promise<SyncResult>;
 		onSyncNow: () => Promise<SyncResult>;
+		onResolveSyncConflict: (choice: SyncConflictChoice) => Promise<SyncResult>;
 		onFetchModels: (draft: LlmConfig) => Promise<FetchedModel[]>;
 		onTestConnection: (draft: LlmConfig) => Promise<void>;
 		onExportWorkspace: () => void;
@@ -69,6 +71,7 @@
 		profile,
 		developerMode,
 		syncSettings,
+		syncConflict,
 		theme,
 		onSaveConfig,
 		onSaveProfile,
@@ -78,6 +81,7 @@
 		onAutoSaveConfig,
 		onTestSync,
 		onSyncNow,
+		onResolveSyncConflict,
 		onFetchModels,
 		onTestConnection,
 		onExportWorkspace,
@@ -447,6 +451,17 @@
 		syncBusy = true;
 		try {
 			const result = await onSyncNow();
+			syncStatus = result.message;
+		} finally {
+			syncBusy = false;
+		}
+	}
+
+	/** 用户明确选择冲突保留方。 */
+	async function resolveSyncConflict(choice: SyncConflictChoice): Promise<void> {
+		syncBusy = true;
+		try {
+			const result = await onResolveSyncConflict(choice);
 			syncStatus = result.message;
 		} finally {
 			syncBusy = false;
@@ -1539,6 +1554,20 @@
 			连接你自己的远程服务器，实时同步快照、地点库/衣柜/日程、世界书与角色档案 （不含模型配置，API
 			Key 不会上传）。服务器地址与密钥由服务器端一键安装脚本生成。
 		</p>
+		{#if syncConflict && syncEnabled}
+			<div class="sync-conflict" role="alert">
+				<strong>本地与远端都有更新</strong>
+				<span>自动同步已暂停。选择保留一端后才会继续，未选择前不会覆盖任何数据。</span>
+				<div class="row-actions">
+					<button class="btn" onclick={() => void resolveSyncConflict('local')} disabled={syncBusy}>
+						保留本地
+					</button>
+					<button class="btn" onclick={() => void resolveSyncConflict('remote')} disabled={syncBusy}>
+						保留远端
+					</button>
+				</div>
+			</div>
+		{/if}
 		<div class="row-actions" style="margin-bottom: 10px;">
 			<input id="sync-enabled" class="checkbox" type="checkbox" bind:checked={syncEnabled} />
 			<label for="sync-enabled" class="muted">启用远程同步</label>
@@ -1660,6 +1689,23 @@
 </div>
 
 <style>
+	.sync-conflict {
+		display: grid;
+		gap: 6px;
+		margin: 0 0 12px;
+		padding: 12px;
+		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+	}
+	.sync-conflict strong {
+		font-size: 13px;
+	}
+	.sync-conflict span {
+		color: var(--text-dim);
+		font-size: 12px;
+		line-height: 1.5;
+	}
 	.service-row {
 		display: flex;
 		align-items: center;

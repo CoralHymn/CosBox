@@ -137,6 +137,61 @@ export function rebuildFromNodes(
 	return { state, messages, appliedDeltas };
 }
 
+/**
+ * 校验完整快照图：id 唯一、唯一根、父节点存在、无环、全部可达、head 可重建。
+ * 用于工作区导入、同步恢复与启动健康检查，避免坏图进入当前会话。
+ */
+export function validateSnapshotGraph(nodes: readonly SnapshotNode[], headId: string | null): void {
+	if (nodes.length === 0) {
+		if (headId !== null) {
+			throw new SnapshotError('快照为空但 headId 非空');
+		}
+		return;
+	}
+	const map = new Map(nodes.map((node) => [node.id, node]));
+	if (map.size !== nodes.length) {
+		throw new SnapshotError('快照 id 重复');
+	}
+	const roots = nodes.filter((node) => node.parentId === null);
+	if (roots.length !== 1) {
+		throw new SnapshotError('快照图必须且只能有一个根节点');
+	}
+	const root = roots[0]!;
+	if (root.metadata.type !== 'root' || root.delta !== null) {
+		throw new SnapshotError('根快照结构非法');
+	}
+	for (const node of nodes) {
+		if (node.parentId !== null && !map.has(node.parentId)) {
+			throw new SnapshotError(`快照父节点不存在：${node.parentId}`);
+		}
+	}
+	const children = getChildrenMap(nodes);
+	const reachable = new Set<string>();
+	const stack = [root.id];
+	while (stack.length > 0) {
+		const id = stack.pop()!;
+		if (reachable.has(id)) {
+			throw new SnapshotError(`快照图出现环：${id}`);
+		}
+		reachable.add(id);
+		for (const child of children.get(id) ?? []) {
+			stack.push(child.id);
+		}
+	}
+	if (reachable.size !== nodes.length) {
+		throw new SnapshotError('快照图存在不可达节点或环');
+	}
+	const targetId =
+		headId ??
+		[...nodes]
+			.filter((node) => !children.has(node.id))
+			.sort((a, b) => b.timestamp - a.timestamp)[0]?.id;
+	if (targetId === undefined) {
+		throw new SnapshotError('快照图没有可重建的分支末端');
+	}
+	rebuildFromNodes(map, targetId);
+}
+
 /** 构建 parentId -> 子节点数组 的映射，子节点按时间升序。 */
 export function getChildrenMap(nodes: Iterable<SnapshotNode>): Map<string, SnapshotNode[]> {
 	const map = new Map<string, SnapshotNode[]>();

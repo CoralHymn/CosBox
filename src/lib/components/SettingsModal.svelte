@@ -8,7 +8,7 @@
 	import type { AppProfile } from '../stores/settings.svelte';
 	import type { LlmConfig } from '../llm/types';
 	import type { SyncSettings } from '../sync/types';
-	import type { SyncResult } from '../sync/sync-service';
+	import type { SyncConflictChoice, SyncResult } from '../sync/sync-service';
 	import type { ThemeConfig } from '../theme/theme';
 	import type { FetchedModel } from '../llm/model-service';
 	import { pushOverlay, type OverlayHandle } from '../utils/overlay-stack';
@@ -24,6 +24,7 @@
 		profile: AppProfile;
 		developerMode: boolean;
 		syncSettings: SyncSettings;
+		syncConflict: boolean;
 		theme: ThemeConfig;
 		onSaveConfig: (config: LlmConfig) => Promise<void>;
 		onSaveProfile: (profile: AppProfile) => Promise<void>;
@@ -33,6 +34,7 @@
 		onAutoSaveConfig: (config: LlmConfig) => Promise<void>;
 		onTestSync: (draft: SyncSettings) => Promise<SyncResult>;
 		onSyncNow: () => Promise<SyncResult>;
+		onResolveSyncConflict: (choice: SyncConflictChoice) => Promise<SyncResult>;
 		onFetchModels: (draft: LlmConfig) => Promise<FetchedModel[]>;
 		onTestConnection: (draft: LlmConfig) => Promise<void>;
 		onExportWorkspace: () => void;
@@ -51,6 +53,7 @@
 		profile,
 		developerMode,
 		syncSettings,
+		syncConflict,
 		theme,
 		onSaveConfig,
 		onSaveProfile,
@@ -60,6 +63,7 @@
 		onAutoSaveConfig,
 		onTestSync,
 		onSyncNow,
+		onResolveSyncConflict,
 		onFetchModels,
 		onTestConnection,
 		onExportWorkspace,
@@ -282,6 +286,7 @@
 						{profile}
 						{developerMode}
 						{syncSettings}
+						{syncConflict}
 						{theme}
 						{onSaveConfig}
 						{onSaveProfile}
@@ -291,6 +296,7 @@
 						{onAutoSaveConfig}
 						{onTestSync}
 						{onSyncNow}
+						{onResolveSyncConflict}
 						{onFetchModels}
 						{onTestConnection}
 						{onExportWorkspace}

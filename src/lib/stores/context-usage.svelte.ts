@@ -65,6 +65,8 @@ export function createContextUsageStore(kv: ScopedKv) {
 			const saved = await kv.get<unknown>(KEY);
 			if (isPersistedContextUsage(saved)) {
 				usage = saved;
+			} else {
+				usage = null;
 			}
 		} catch {
 			// 读取失败不阻断启动，面板保持空态。

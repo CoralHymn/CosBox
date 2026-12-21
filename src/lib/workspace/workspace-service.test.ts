@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceError } from '../core/errors';
 import type { SnapshotNode } from '../core/types';
 import { KvRepository } from '../db/kv-repo';
@@ -85,6 +85,7 @@ describe('WorkspaceService', () => {
 			worldInfo,
 			memories,
 			kv,
+			db,
 			manager,
 			onSwitched: async () => {
 				switchedCount += 1;
@@ -93,6 +94,7 @@ describe('WorkspaceService', () => {
 	});
 
 	afterEach(async () => {
+		vi.restoreAllMocks();
 		await db.close();
 	});
 
@@ -229,6 +231,70 @@ describe('WorkspaceService', () => {
 	it('importAsNewWorkspace 显式名称优先于 manifest 名称', async () => {
 		const meta = await service.importAsNewWorkspace(makeWorkspaceData(), ' 我的导入 ');
 		expect(meta.name).toBe('我的导入');
+	});
+
+	it('restoreCurrentWorkspace：原子替换当前工作区并重建管理器', async () => {
+		await service.switchTo('default');
+		await manager.addMessage('user', '旧对话');
+		await worldInfo.upsert({
+			id: 'old-w',
+			keys: ['old'],
+			content: '旧世界',
+			enabled: true,
+			priority: 1
+		});
+		await memories.upsert({
+			...makeWorkspaceData().memories[0]!,
+			id: 'old-m',
+			content: '旧记忆'
+		});
+		await kv.set('ws:default:settings.profile', { name: '旧角色', systemPrompt: null });
+
+		await service.restoreCurrentWorkspace(makeWorkspaceData());
+
+		expect(manager.getConversation().map((message) => message.content)).toEqual(['你好']);
+		expect((await worldInfo.getAll()).map((entry) => entry.id)).toEqual(['w1']);
+		expect((await memories.getAll()).map((entry) => entry.id)).toEqual(['m1']);
+		expect(await kv.get('ws:default:settings.profile')).toEqual({
+			name: '绫音',
+			systemPrompt: null
+		});
+		expect(await kv.get('ws:default:settings.developer')).toBe(true);
+	});
+
+	it('restoreCurrentWorkspace：任一步失败时回滚全部数据并保留原管理器状态', async () => {
+		await service.switchTo('default');
+		await manager.addMessage('user', '不能丢的对话');
+		await worldInfo.upsert({
+			id: 'old-w',
+			keys: ['old'],
+			content: '旧世界',
+			enabled: true,
+			priority: 1
+		});
+		await memories.upsert({
+			...makeWorkspaceData().memories[0]!,
+			id: 'old-m',
+			content: '不能丢的记忆'
+		});
+		await kv.set('ws:default:settings.profile', { name: '原角色', systemPrompt: null });
+		const before = await service.collectWorkspaceData('default');
+		vi.spyOn(worldInfo, 'bulkPut').mockRejectedValueOnce(new Error('模拟写入失败'));
+
+		await expect(service.restoreCurrentWorkspace(makeWorkspaceData())).rejects.toThrow();
+
+		expect(await service.collectWorkspaceData('default')).toEqual(before);
+		expect(manager.getConversation().map((message) => message.content)).toEqual(['不能丢的对话']);
+	});
+
+	it('restoreCurrentWorkspace：非法 head 在写入前拒绝且不破坏现有数据', async () => {
+		await service.switchTo('default');
+		await manager.addMessage('user', '原对话');
+		const before = await service.collectWorkspaceData('default');
+		const invalid = { ...makeWorkspaceData(), headId: 'missing' };
+
+		await expect(service.restoreCurrentWorkspace(invalid)).rejects.toThrow();
+		expect(await service.collectWorkspaceData('default')).toEqual(before);
 	});
 
 	it('collectWorkspaceData 与 exportWorkspace 往返完整数据', async () => {

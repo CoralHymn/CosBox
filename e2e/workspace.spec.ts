@@ -174,3 +174,12 @@ test('导出 .cbox 并导入为新工作区', async ({ page }) => {
 	await expect(page.locator('.message.user').filter({ hasText: '导出前的对话' })).toHaveCount(1);
 	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 });
+
+test('存储标记存在但工作区注册表为空时进入恢复页，不静默首启', async ({ page }) => {
+	await page.addInitScript(() => window.localStorage.setItem('cosbox.storage.initialized', '1'));
+	await page.goto(APP_URL);
+	await expect(page.getByRole('heading', { name: '需要恢复工作区' })).toBeVisible();
+	await expect(page.getByRole('button', { name: '选择 .cbox 备份' })).toBeVisible();
+	await expect(page.locator('.workspace-sidebar')).toHaveCount(0);
+	await expect(page.getByText('默认工作区')).toHaveCount(0);
+});

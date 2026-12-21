@@ -22,7 +22,12 @@ export interface SyncDeps {
 	apply: (data: WorkspaceData) => Promise<void>;
 	/** 本地数据变化通知（触发防抖推送）。 */
 	onChange: () => void;
+	/** 冲突状态变化：true 表示本地与远端都有未同步修改，自动同步已暂停。 */
+	onConflictChange?: (conflict: boolean) => void;
 }
+
+/** 同步冲突处理方式。 */
+export type SyncConflictChoice = 'local' | 'remote';
 
 /** 同步操作结果（供设置页展示）。 */
 export interface SyncResult {
@@ -39,6 +44,7 @@ export interface SyncResult {
 export class SyncService {
 	private lastSyncedAt = 0;
 	private dirty = false;
+	private conflict = false;
 	private suppressPush = false;
 	private running = false;
 	private pollTimer: ReturnType<typeof setInterval> | undefined;
@@ -46,6 +52,26 @@ export class SyncService {
 	private deps: SyncDeps | undefined;
 
 	constructor(private readonly kv: ScopedKv) {}
+
+	/** 是否存在未解决的同步冲突。 */
+	get hasConflict(): boolean {
+		return this.conflict;
+	}
+
+	private setConflict(conflict: boolean): void {
+		if (this.conflict === conflict) {
+			return;
+		}
+		this.conflict = conflict;
+		this.deps?.onConflictChange?.(conflict);
+	}
+
+	private clearPushTimer(): void {
+		if (this.pushTimer !== undefined) {
+			clearTimeout(this.pushTimer);
+			this.pushTimer = undefined;
+		}
+	}
 
 	/** 从 kv 恢复上次同步时间戳。 */
 	async load(): Promise<void> {
@@ -59,10 +85,8 @@ export class SyncService {
 	async reloadForWorkspace(): Promise<void> {
 		this.lastSyncedAt = (await this.kv.get<number>(LAST_SYNC_KEY)) ?? 0;
 		this.dirty = false;
-		if (this.pushTimer !== undefined) {
-			clearTimeout(this.pushTimer);
-			this.pushTimer = undefined;
-		}
+		this.setConflict(false);
+		this.clearPushTimer();
 		if (this.running) {
 			void this.poll();
 		}
@@ -90,22 +114,21 @@ export class SyncService {
 		if (this.pollTimer !== undefined) {
 			clearInterval(this.pollTimer);
 		}
-		if (this.pushTimer !== undefined) {
-			clearTimeout(this.pushTimer);
-		}
 		this.pollTimer = undefined;
-		this.pushTimer = undefined;
+		this.clearPushTimer();
 	}
 
-	/** 本地数据变化：防抖后推送。 */
+	/** 本地数据变化：防抖后推送；冲突未解决时只记录脏状态，不再自动覆盖远端。 */
 	notifyChanged(): void {
 		if (!this.running || this.suppressPush || this.deps === undefined) {
 			return;
 		}
 		this.dirty = true;
-		if (this.pushTimer !== undefined) {
-			clearTimeout(this.pushTimer);
+		if (this.conflict) {
+			this.clearPushTimer();
+			return;
 		}
+		this.clearPushTimer();
 		this.pushTimer = setTimeout(() => {
 			void this.push();
 		}, PUSH_DEBOUNCE_MS);
@@ -145,22 +168,74 @@ export class SyncService {
 		if (!this.deps.getSettings().enabled) {
 			return { ok: false, message: '请先启用远程同步' };
 		}
+		if (this.conflict) {
+			return { ok: false, message: '本地与远端都有更新，请先选择保留哪一端' };
+		}
 		await this.poll();
-		await this.push(true);
-		return { ok: true, message: '同步完成' };
+		if (this.conflict) {
+			return { ok: false, message: '本地与远端都有更新，请先选择保留哪一端' };
+		}
+		const pushed = await this.push(true);
+		return pushed
+			? { ok: true, message: '同步完成' }
+			: { ok: false, message: '推送失败，本地修改已保留' };
+	}
+
+	/** 明确选择冲突保留方；只有用户确认后才会覆盖另一端。 */
+	async resolveConflict(choice: SyncConflictChoice): Promise<SyncResult> {
+		if (!this.conflict) {
+			return { ok: false, message: '当前没有需要处理的同步冲突' };
+		}
+		if (this.deps === undefined || !this.deps.getSettings().enabled) {
+			return { ok: false, message: '请先启用远程同步' };
+		}
+		this.clearPushTimer();
+		if (choice === 'remote') {
+			const server = await this.fetchWorkspace();
+			if (server === null) {
+				return { ok: false, message: '无法获取远端数据，请稍后重试' };
+			}
+			this.suppressPush = true;
+			try {
+				await this.deps.apply(server.data);
+				this.lastSyncedAt = server.updatedAt;
+				this.dirty = false;
+				await this.kv.set(LAST_SYNC_KEY, this.lastSyncedAt);
+				this.setConflict(false);
+				return { ok: true, message: '已保留远端数据' };
+			} catch {
+				return { ok: false, message: '恢复远端数据失败，本地数据未改动' };
+			} finally {
+				this.suppressPush = false;
+			}
+		}
+		this.setConflict(false);
+		const pushed = await this.push(true);
+		if (!pushed) {
+			this.setConflict(true);
+			return { ok: false, message: '推送失败，冲突仍未解决' };
+		}
+		return { ok: true, message: '已保留本地数据' };
 	}
 
 	private async poll(): Promise<void> {
-		if (this.deps === undefined || !this.deps.getSettings().enabled) {
+		if (this.deps === undefined || !this.deps.getSettings().enabled || this.conflict) {
 			return;
 		}
 		const server = await this.fetchWorkspace();
 		if (server !== null && server.updatedAt > this.lastSyncedAt) {
+			if (this.dirty) {
+				this.clearPushTimer();
+				this.setConflict(true);
+				return;
+			}
 			this.suppressPush = true;
 			try {
 				await this.deps.apply(server.data);
 				this.lastSyncedAt = server.updatedAt;
 				await this.kv.set(LAST_SYNC_KEY, this.lastSyncedAt);
+			} catch {
+				return;
 			} finally {
 				this.suppressPush = false;
 			}
@@ -170,22 +245,24 @@ export class SyncService {
 		}
 	}
 
-	private async push(force = false): Promise<void> {
-		if (this.deps === undefined || !this.deps.getSettings().enabled) {
-			return;
+	private async push(force = false): Promise<boolean> {
+		if (
+			this.deps === undefined ||
+			!this.deps.getSettings().enabled ||
+			this.conflict ||
+			(!force && !this.dirty)
+		) {
+			return false;
 		}
-		if (!force && !this.dirty) {
-			return;
-		}
-		const payload: SyncWorkspacePayload = {
-			data: await this.deps.collect(),
-			updatedAt: Date.now()
-		};
 		const base = normalizeBase(this.deps.getSettings().serverUrl);
 		if (base === '') {
-			return;
+			return false;
 		}
 		try {
+			const payload: SyncWorkspacePayload = {
+				data: await this.deps.collect(),
+				updatedAt: Date.now()
+			};
 			const res = await fetch(`${this.workspaceUrl(base)}`, {
 				method: 'PUT',
 				headers: {
@@ -196,17 +273,16 @@ export class SyncService {
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 			});
 			if (!res.ok) {
-				return;
+				return false;
 			}
 			this.lastSyncedAt = payload.updatedAt;
 			this.dirty = false;
-			if (this.pushTimer !== undefined) {
-				clearTimeout(this.pushTimer);
-			}
-			this.pushTimer = undefined;
+			this.clearPushTimer();
 			await this.kv.set(LAST_SYNC_KEY, this.lastSyncedAt);
+			return true;
 		} catch {
 			// 静默失败：保留 dirty，下次轮询/变更时重试。
+			return false;
 		}
 	}
 

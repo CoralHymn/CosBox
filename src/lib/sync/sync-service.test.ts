@@ -195,4 +195,82 @@ describe('SyncService', () => {
 		expect(String(fetchSpy.mock.calls[2]![0])).toBe(WS_URL);
 		expect(fetchSpy.mock.calls[2]![1]?.method).toBe('PUT');
 	});
+
+	it('本地未推送修改遇到较新远端时暂停自动同步，确认保留远端后不覆盖本地', async () => {
+		vi.useFakeTimers();
+		const remote = { ...workspace, profile: { ...workspace.profile, name: '远端角色' } };
+		const fetchSpy = vi
+			.fn()
+			.mockResolvedValueOnce(jsonResponse(200, null)) // start 的立即轮询
+			.mockResolvedValueOnce(jsonResponse(500, null)) // 本地推送失败，修改仍为 dirty
+			.mockResolvedValueOnce(jsonResponse(200, { data: remote, updatedAt: 2000 }))
+			.mockResolvedValueOnce(jsonResponse(200, { data: remote, updatedAt: 2000 }));
+		vi.stubGlobal('fetch', fetchSpy);
+		const apply = vi.fn(async () => {});
+		const onConflictChange = vi.fn();
+		const service = new SyncService(kvMock());
+		await service.load();
+		service.start({
+			getSettings: () => settings,
+			getWorkspaceId: () => 'ws-test',
+			collect: () => workspace,
+			apply,
+			onChange: vi.fn(),
+			onConflictChange
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		service.notifyChanged();
+		await vi.advanceTimersByTimeAsync(1600);
+		await vi.advanceTimersByTimeAsync(3400);
+
+		expect(service.hasConflict).toBe(true);
+		expect(onConflictChange).toHaveBeenCalledWith(true);
+		expect(apply).not.toHaveBeenCalled();
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+		const blocked = await service.syncNow();
+		expect(blocked.ok).toBe(false);
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+		const resolved = await service.resolveConflict('remote');
+		expect(resolved.ok).toBe(true);
+		expect(apply).toHaveBeenCalledWith(remote);
+		expect(service.hasConflict).toBe(false);
+		expect(onConflictChange).toHaveBeenLastCalledWith(false);
+		expect(fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+	});
+
+	it('确认保留本地后才推送并解除冲突', async () => {
+		vi.useFakeTimers();
+		const remote = { ...workspace, profile: { ...workspace.profile, name: '远端角色' } };
+		const fetchSpy = vi
+			.fn()
+			.mockResolvedValueOnce(jsonResponse(200, null))
+			.mockResolvedValueOnce(jsonResponse(500, null))
+			.mockResolvedValueOnce(jsonResponse(200, { data: remote, updatedAt: 2000 }))
+			.mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+		vi.stubGlobal('fetch', fetchSpy);
+		const apply = vi.fn(async () => {});
+		const service = new SyncService(kvMock());
+		await service.load();
+		service.start({
+			getSettings: () => settings,
+			getWorkspaceId: () => 'ws-test',
+			collect: () => workspace,
+			apply,
+			onChange: vi.fn()
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		service.notifyChanged();
+		await vi.advanceTimersByTimeAsync(1600);
+		await vi.advanceTimersByTimeAsync(3400);
+		expect(service.hasConflict).toBe(true);
+
+		const resolved = await service.resolveConflict('local');
+		expect(resolved.ok).toBe(true);
+		expect(apply).not.toHaveBeenCalled();
+		expect(service.hasConflict).toBe(false);
+		const put = fetchSpy.mock.calls.find(([, init]) => init?.method === 'PUT');
+		expect(put?.[1]?.body).toContain('绫音');
+	});
 });

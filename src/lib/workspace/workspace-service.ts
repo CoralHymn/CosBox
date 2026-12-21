@@ -1,6 +1,8 @@
 import { WorkspaceError } from '../core/errors';
+import { validateSnapshotGraph } from '../core/snapshot';
 import type { ConfigOverrides, SnapshotNode } from '../core/types';
 import type { KvRepository } from '../db/kv-repo';
+import type { CosBoxDatabase } from '../db/schema';
 import { createWorkspaceKv, workspaceKvPrefix } from '../db/scoped-kv';
 import type { SnapshotRepository } from '../db/snapshot-repo';
 import type { MemoryRepository } from '../db/memory-repo';
@@ -29,6 +31,7 @@ export interface WorkspaceServiceDeps {
 	worldInfo: WorldInfoRepository;
 	memories: MemoryRepository;
 	kv: KvRepository;
+	db: CosBoxDatabase;
 	manager: CharacterManager;
 	/** 切换完成后由宿主执行的重载钩子（stores 重载、瞬态重置、同步重装）。 */
 	onSwitched?: () => Promise<void>;
@@ -80,6 +83,9 @@ export class WorkspaceService {
 		if (source === undefined) {
 			throw new WorkspaceError('工作区不存在');
 		}
+		const sourceNodes = await this.deps.snapshots.getAll(sourceId);
+		const sourceHead = await createWorkspaceKv(this.deps.kv, sourceId).get<string>('lastHeadId');
+		validateSnapshotGraph(sourceNodes, sourceHead ?? null);
 		const meta = await this.deps.registry.create(
 			uniqueWorkspaceName(this.deps.registry, newName.trim() || `${source.name} 副本`)
 		);
@@ -88,7 +94,6 @@ export class WorkspaceService {
 			await this.deps.registry.patch(meta.id, { avatar: source.avatar });
 		}
 		try {
-			const sourceNodes = await this.deps.snapshots.getAll(sourceId);
 			const idMap = buildIdMap(sourceNodes);
 			const nodes = sourceNodes.map((node) => remapNode(node, idMap, idMap.get(node.id)!));
 			await this.deps.snapshots.bulkAdd(nodes, meta.id);
@@ -145,6 +150,7 @@ export class WorkspaceService {
 
 	/** 解析后的 .cbox 数据导入为新工作区（全部 id remap，名称优先取传入值并自动去重）。 */
 	async importAsNewWorkspace(data: WorkspaceData, name?: string): Promise<WorkspaceMeta> {
+		validateSnapshotGraph(data.snapshots, data.headId);
 		const base = name?.trim() || data.workspaceName?.trim() || '导入的工作区';
 		const meta = await this.deps.registry.create(uniqueWorkspaceName(this.deps.registry, base));
 		try {
@@ -198,6 +204,41 @@ export class WorkspaceService {
 			snapshots,
 			...(meta !== undefined ? { workspaceName: meta.name } : {})
 		};
+	}
+
+	/**
+	 * 原子恢复当前工作区：快照、世界书、记忆与工作区键值在同一 IndexedDB 事务内替换。
+	 * 任一步失败都会回滚，管理器随后从已提交的数据重建内存态。
+	 */
+	async restoreCurrentWorkspace(data: WorkspaceData): Promise<void> {
+		validateSnapshotGraph(data.snapshots, data.headId);
+		await this.deps.manager.runExclusive(async () => {
+			const workspaceId = this.deps.scope.get();
+			await this.deps.db.transaction(
+				'rw',
+				[this.deps.db.snapshots, this.deps.db.worldInfo, this.deps.db.memories, this.deps.db.kv],
+				async () => {
+					await this.deps.snapshots.clearAll(workspaceId);
+					await this.deps.snapshots.bulkAdd(data.snapshots, workspaceId);
+					await this.deps.worldInfo.clear(workspaceId);
+					await this.deps.worldInfo.bulkPut(data.worldInfo, workspaceId);
+					await this.deps.memories.clear(workspaceId);
+					await this.deps.memories.bulkPut(data.memories ?? [], workspaceId);
+
+					const scoped = createWorkspaceKv(this.deps.kv, workspaceId);
+					await scoped.set('settings.profile', data.profile);
+					await scoped.set('settings.developer', data.developerMode);
+					await scoped.set('config.overrides', data.config);
+					await scoped.remove('context.usage');
+					if (data.headId === null) {
+						await scoped.remove('lastHeadId');
+					} else {
+						await scoped.set('lastHeadId', data.headId);
+					}
+				}
+			);
+			await this.deps.manager.resetInternal();
+		});
 	}
 
 	/** 导出指定工作区为 .cbox（ZIP）字节。 */
