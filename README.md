@@ -21,7 +21,7 @@ CosBox 的解法是：**把故事看作一个随时间推移演进的状态机�
   - 达到上下文阈值时自动压缩历史提要，长篇叙事下人设与世界观依然稳定。
 - **开箱即用与绝对隐私**：
   - 内置离线剧本，免配置、免填 Key，初次打开即可体验完整的状态驱动与分支回滚。
-  - 纯本地运行：基于 IndexedDB（Dexie.js）实现本地多工作区隔离，无中心服务器收集对话或密钥。
+  - 纯本地运行：Web 基于 IndexedDB（Dexie.js），Tauri 基于 SQLite，实现本地多工作区隔离，无中心服务器收集对话或密钥。
   - 直连主流模型：支持填入任意 OpenAI 兼容格式端点（DeepSeek、Claude、OpenAI、SiliconFlow、Ollama 等），请求直接从本地端发出。
 - **跨平台支持**：统一代码库，支持纯 Web 静态部署，以及基于 Tauri 2 构建的桌面端（Windows）与移动端（Android）。
 
@@ -67,14 +67,14 @@ npm run tauri dev  # 启动 Tauri 桌面端调试
 ## 技术架构
 
 - **前端架构**：SvelteKit（SPA 模式，纯客户端渲染）+ Svelte 5 Runes (`$state` / `$derived` / `$effect`)，轻量且低开销。
-- **本地存储**：Dexie.js（IndexedDB），按工作区隔离存储状态快照、角色档案与记忆。
+- **本地存储**：Web 使用 Dexie.js（IndexedDB），Tauri 桌面端与 Android 使用 SQLite；按工作区隔离存储状态快照、角色档案与记忆。
 - **应用壳**：Tauri 2，为桌面端与移动端提供原生容器、原生 HTTP 插件与自动更新能力。
 - **可选数据同步**：`server/` 目录下提供了一个轻量级 Node.js 同步服务，支持多端数据分槽同步。
 
 ```text
 src/lib/
   core/          核心状态模型、快照图与回滚逻辑（纯函数）
-  db/            Dexie schema、多工作区划分与持久化
+  db/            存储契约、多工作区划分；Web=Dexie，Tauri=SQLite
   manager/       CharacterManager：状态变更与快照调度入口
   context/       上下文流水线：状态摘要拼装、记忆召回、历史压缩
   memory/        长期记忆提取与关键词匹配

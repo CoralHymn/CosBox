@@ -1,4 +1,4 @@
-import type { KvRepository } from '../db/kv-repo';
+import type { KvStore } from '../db/repository';
 
 /** 每次 AI 回复完成后记录一条的轮次样本（时间序列图表数据源）。 */
 export interface TurnSample {
@@ -57,7 +57,7 @@ function isTurnSample(value: unknown): value is TurnSample {
  * 供「监控」tab 的折线图与计数卡展示；文本兜底触发次数等指标飙升时，
  * 可在设置里关闭双通道强制模型只走结构化 tool_calls。
  */
-export function createMetricsStore(kv: KvRepository) {
+export function createMetricsStore(kv: KvStore) {
 	let counters = $state<Record<string, number>>({});
 	let turns = $state<TurnSample[]>([]);
 	let events = $state<MetricEvent[]>([]);

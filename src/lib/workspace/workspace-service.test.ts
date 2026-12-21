@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceError } from '../core/errors';
 import type { SnapshotNode } from '../core/types';
 import { KvRepository } from '../db/kv-repo';
-import { createScopeKv } from '../db/scoped-kv';
+import { createScopeKv, createWorkspaceKv } from '../db/scoped-kv';
 import { CosBoxDatabase } from '../db/schema';
 import { SnapshotRepository } from '../db/snapshot-repo';
 import { MemoryRepository } from '../db/memory-repo';
@@ -85,7 +85,26 @@ describe('WorkspaceService', () => {
 			worldInfo,
 			memories,
 			kv,
-			db,
+			restoreWorkspaceData: async (data, workspaceId) => {
+				await db.transaction('rw', [db.snapshots, db.worldInfo, db.memories, db.kv], async () => {
+					await snapshots.clearAll(workspaceId);
+					await snapshots.bulkAdd(data.snapshots, workspaceId);
+					await worldInfo.clear(workspaceId);
+					await worldInfo.bulkPut(data.worldInfo, workspaceId);
+					await memories.clear(workspaceId);
+					await memories.bulkPut(data.memories ?? [], workspaceId);
+					const scoped = createWorkspaceKv(kv, workspaceId);
+					await scoped.set('settings.profile', data.profile);
+					await scoped.set('settings.developer', data.developerMode);
+					await scoped.set('config.overrides', data.config);
+					await scoped.remove('context.usage');
+					if (data.headId === null) {
+						await scoped.remove('lastHeadId');
+					} else {
+						await scoped.set('lastHeadId', data.headId);
+					}
+				});
+			},
 			manager,
 			onSwitched: async () => {
 				switchedCount += 1;

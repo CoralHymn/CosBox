@@ -63,8 +63,9 @@ adb reverse tcp:1420 tcp:1420
   - `platformFetch`（✅ 已实现，D109）：LLM / 搜索请求打包版走
     `tauri-plugin-http`（Rust 侧 reqwest 发出，无 WebView CORS），并把
     `/llm-proxy/<host>/` 前缀还原为对应绝对端点（见 D99 / D112）。
-  - `WorkspaceStore` 端口（P1）：Web = Dexie；打包版 = `tauri-plugin-sql`（SQLite）。
-    P0 先保留 Dexie，并增加原生存储初始化标记、启动健康门禁与原子恢复；SQLite 迁移需先抽取存储接口。
+  - `WorkspaceStore` 端口（已实现）：Web = Dexie；打包版 = `tauri-plugin-sql`（SQLite）。
+    四个仓储通过统一接口适配；Tauri 首次启动分批迁移旧 IndexedDB，并在 SQLite 事务内切换 live 表。
+    原生存储标记为 v2，SQLite 与迁移标记同时存在才视为有效活动存储。
   - `FilePort` 端口（部分实现）：Web = Blob 下载；Android = MediaStore
     （`android_save.rs`）；Windows 对话框待定。
 - Node 同步服务器（`server/`）不进安装包，独立部署。
@@ -231,9 +232,8 @@ Android 的 `versionName` / `versionCode` 由 Tauri 在构建时按 `tauri.conf.
   关闭——局域网 Ollama / LiteLLM 仅限开发期。
 - 模拟器里 `localhost` 指向模拟器自身；访问电脑上的服务需用局域网 IP 或
   `adb reverse`。
-- Android WebView 的 IndexedDB 位于应用私有数据目录，清数据或卸载会删除；同签名覆盖升级正常情况下保留。
-  P0 已增加 WebView 之外的初始化标记与启动快照图检查，检测到注册表异常时会停止静默首启并引导导入 `.cbox`。
-  SQLite 迁移列为 P1，不能替代备份；Android 发布前仍需真机验证覆盖升级、低存储与公共目录备份恢复。
+- Tauri 桌面与 Android 的活动存储已切换为 SQLite；旧 IndexedDB 仅在首次迁移时读取，之后保留为回滚副本。
+  SQLite 同样位于应用私有数据目录，清数据或卸载会删除，不能替代备份；Android 发布前仍需真机验证覆盖升级、低存储与公共目录备份恢复。
 
 ## 发布待办（功能开发完成后）
 

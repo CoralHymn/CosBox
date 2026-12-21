@@ -1,11 +1,12 @@
 import { StorageError } from '../core/errors';
 import { clonePlain } from '../core/clone';
 import type { KvRecord, CosBoxDatabase } from './schema';
+import type { KvStore } from './repository';
 
 /**
  * 应用键值仓储：设置、上次 checkout 的 head 等轻量元数据。
  */
-export class KvRepository {
+export class KvRepository implements KvStore {
 	constructor(private readonly database: CosBoxDatabase) {}
 
 	/** 读取值；键不存在返回 undefined。 */

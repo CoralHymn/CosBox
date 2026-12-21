@@ -231,7 +231,8 @@ export default defineConfig({
 			'@tauri-apps/api/window',
 			'@tauri-apps/plugin-updater',
 			'@tauri-apps/plugin-process',
-			'@tauri-apps/plugin-http'
+			'@tauri-apps/plugin-http',
+			'@tauri-apps/plugin-sql'
 		]
 	},
 	server: {

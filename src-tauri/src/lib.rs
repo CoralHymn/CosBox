@@ -1,5 +1,6 @@
 #[cfg(target_os = "android")]
 mod android_save;
+mod sqlite;
 
 use tauri::Manager;
 
@@ -16,13 +17,28 @@ fn storage_marker_exists(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
+fn storage_marker_version(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  let dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|err| format!("无法获取应用数据目录：{err}"))?;
+  let path = dir.join(STORAGE_MARKER_FILE);
+  if !path.exists() {
+    return Ok(None);
+  }
+  std::fs::read_to_string(path)
+    .map(Some)
+    .map_err(|err| format!("无法读取存储标记：{err}"))
+}
+
+#[tauri::command]
 fn mark_storage_initialized(app: tauri::AppHandle) -> Result<(), String> {
   let dir = app
     .path()
     .app_data_dir()
     .map_err(|err| format!("无法获取应用数据目录：{err}"))?;
   std::fs::create_dir_all(&dir).map_err(|err| format!("无法创建应用数据目录：{err}"))?;
-  std::fs::write(dir.join(STORAGE_MARKER_FILE), b"cosbox-storage-v1")
+  std::fs::write(dir.join(STORAGE_MARKER_FILE), b"cosbox-storage-v2")
     .map_err(|err| format!("无法写入存储标记：{err}"))
 }
 
@@ -31,10 +47,13 @@ pub fn run() {
   tauri::Builder::default()
     // HTTP 插件：LLM / 搜索请求从 Rust 侧发出，绕过 WebView CORS（D109）。
     .plugin(tauri_plugin_http::init())
+    .plugin(sqlite::plugin())
     .invoke_handler(tauri::generate_handler![
       save_to_downloads,
       storage_marker_exists,
-      mark_storage_initialized
+      storage_marker_version,
+      mark_storage_initialized,
+      sqlite::sqlite_batch
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

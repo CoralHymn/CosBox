@@ -1,7 +1,7 @@
 import { findDuplicateMemory } from '../memory/dedupe';
 import type { ExtractedMemory, MemoryEntry } from '../memory/types';
 import { newId } from '../utils/id';
-import type { MemoryRepository } from '../db/memory-repo';
+import type { MemoryStore } from '../db/repository';
 
 /** 手动添加记忆时的输入（id/统计字段由 store 生成）。 */
 export interface MemoryDraft {
@@ -19,7 +19,7 @@ export interface MemoryImportResult {
 }
 
 /** 记忆 store：长期记忆的加载、增删改、置顶与 LLM 提取结果导入。 */
-export function createMemoryStore(repo: MemoryRepository) {
+export function createMemoryStore(repo: MemoryStore) {
 	let entries = $state<MemoryEntry[]>([]);
 	let loaded = $state(false);
 

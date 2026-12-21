@@ -1,5 +1,5 @@
 import { WorkspaceError } from '../core/errors';
-import type { KvRepository } from '../db/kv-repo';
+import type { KvStore } from '../db/repository';
 import { createWorkspaceKv } from '../db/scoped-kv';
 import { DEFAULT_WORKSPACE_ID } from '../db/workspace-scope';
 import { newId } from '../utils/id';
@@ -32,7 +32,7 @@ export class WorkspaceRegistry {
 	private current: string | null = null;
 	private readonly listeners = new Set<() => void>();
 
-	constructor(private readonly kv: KvRepository) {}
+	constructor(private readonly kv: KvStore) {}
 
 	/** 全部工作区，最近使用的在前。 */
 	getWorkspaces(): WorkspaceMeta[] {

@@ -19,11 +19,7 @@
 		type PromptSections
 	} from '../lib/context/pipeline';
 	import { summarizeState } from '../lib/context/state-summary';
-	import { KvRepository } from '../lib/db/kv-repo';
-	import { MemoryRepository } from '../lib/db/memory-repo';
-	import { getDb } from '../lib/db/schema';
-	import { SnapshotRepository } from '../lib/db/snapshot-repo';
-	import { WorldInfoRepository } from '../lib/db/world-info-repo';
+	import { StorageProvider } from '../lib/storage/storage-provider';
 	import {
 		buildCharaCardV3,
 		mapCardToCosBox,
@@ -147,23 +143,23 @@
 	/** 自动记忆提取的固定触发阈值：累计 N 条新对话消息后提取一次（用户/角色各算一条）。 */
 	const AUTO_MEMORY_EXTRACT_EVERY_MSGS = 10;
 
-	const db = getDb();
-	const kv = new KvRepository(db);
 	/** 当前工作区定位器：三表仓储按它过滤，切换工作区 = set + 重载。 */
 	const scope = new WorkspaceScope();
+	const storage = new StorageProvider(scope);
+	const kv = storage.kv;
 	const scopedKv = createScopeKv(kv, scope);
-	const snapshotRepo = new SnapshotRepository(db, scope);
+	const snapshotRepo = storage.snapshots;
 	const manager = new CharacterManager({
 		snapshots: snapshotRepo,
 		kv: scopedKv
 	});
 	const contextUsage = createContextUsageStore(scopedKv);
-	const memoryRepo = new MemoryRepository(db, scope);
+	const memoryRepo = storage.memories;
 	const memoryStore = createMemoryStore(memoryRepo);
 	const metrics = createMetricsStore(kv);
 	const session = createCharacterSession(manager);
 	const settings = createSettingsStore(kv, scopedKv);
-	const worldInfoRepo = new WorldInfoRepository(db, scope);
+	const worldInfoRepo = storage.worldInfo;
 	const worldInfo = createWorldInfoStore(worldInfoRepo);
 	const syncService = new SyncService(scopedKv);
 	const workspaces = new WorkspaceRegistry(kv);
@@ -174,7 +170,7 @@
 		worldInfo: worldInfoRepo,
 		memories: memoryRepo,
 		kv,
-		db,
+		restoreWorkspaceData: (data, workspaceId) => storage.restoreWorkspaceData(data, workspaceId),
 		manager,
 		onSwitched: () => reloadStoresAfterSwitch()
 	});
@@ -258,6 +254,8 @@
 
 	/** 注册表与设置已加载：可以自动进入当前/首个工作区。 */
 	let booted = $state(false);
+	/** 存储后端已成功打开并完成必要迁移。 */
+	let storageReady = $state(false);
 	/** 存储健康门禁：true 时禁止静默首启，只能导入备份恢复。 */
 	let storageRecoveryRequired = $state(false);
 	let storageRecoveryMessage = $state('');
@@ -1061,7 +1059,8 @@
 
 	onMount(async () => {
 		try {
-			await db.open();
+			await storage.init();
+			storageReady = true;
 			const hadStorageMarker = await hasStorageInitializationMarker();
 			await workspaces.load();
 			refreshWorkspaceList();
@@ -1147,6 +1146,11 @@
 			}
 		} catch (err) {
 			toasts.error(err);
+			if (!storageReady) {
+				storageRecoveryMessage = `本地存储初始化失败：${err instanceof Error ? err.message : '未知错误'}。已暂停自动进入，请检查备份或重新安装后导入 .cbox。`;
+				storageRecoveryRequired = true;
+				return;
+			}
 			// 兜底：即使演示播种/初始化失败，也尝试进入当前或首个可用工作区。
 			if (!entered && !switchingWorkspace && !storageRecoveryRequired) {
 				const fallbackId = currentWorkspaceId ?? workspaceList[0]?.id ?? null;
@@ -3073,7 +3077,11 @@
 						<h3>需要恢复工作区</h3>
 						<p class="empty-hint">{storageRecoveryMessage}</p>
 						<div class="row-actions">
-							<button class="btn btn-primary" onclick={() => recoveryInput?.click()}>
+							<button
+								class="btn btn-primary"
+								onclick={() => recoveryInput?.click()}
+								disabled={!storageReady}
+							>
 								选择 .cbox 备份
 							</button>
 							<button class="btn" onclick={() => window.location.reload()}>重新检查</button>

@@ -1,9 +1,9 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { WorldInfoEntry } from '../core/types';
-import type { WorldInfoRepository } from '../db/world-info-repo';
+import type { WorldInfoStore } from '../db/repository';
 
 /** 世界信息 store：条目的响应式列表 + 增删改入口。 */
-export function createWorldInfoStore(repo: WorldInfoRepository) {
+export function createWorldInfoStore(repo: WorldInfoStore) {
 	let entries = $state<WorldInfoEntry[]>([]);
 	const listeners = new SvelteSet<() => void>();
 

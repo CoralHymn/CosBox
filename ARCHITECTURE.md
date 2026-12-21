@@ -6,7 +6,7 @@
 2. **单一变更入口**：一切状态修改必须经过 `CharacterManager.update()`，先校验、再落快照、后生效。
 3. **串行化变更**：所有变更（update / addMessage / checkout / advanceTime / addCheckpoint）经内部队列串行落地，
    避免并发写导致的分支错乱与状态覆盖。
-4. **无副作用 checkout**：切换分支只做纯重建（读 IndexedDB + 应用 delta），绝不写快照表。
+4. **无副作用 checkout**：切换分支只做纯重建（读当前存储后端 + 应用 delta），绝不写快照表。
 5. **浏览器内自带版本控制**：以「增量快照链」实现类 Git 语义，不依赖外部 Git 运行时。
 6. **世界配置与剧情状态分离**：地点库 / 衣柜 / 日程条目是「世界配置」，维护性编辑
    单独持久化（kv），不生成快照、不进版本历史；剧情状态（当前地点、当前穿着、时间、
@@ -21,7 +21,7 @@
 flowchart TD
     UI[UI 组件] -->|update / addMessage / checkout| Mgr[CharacterManager]
     Mgr -->|addSnapshot| Repo[SnapshotRepository]
-    Repo -->|IndexedDB| DB[(snapshots 表)]
+    Repo -->|Dexie / SQLite| DB[(snapshots 表)]
     Mgr -->|rebuildState / getBranches| Repo
     Mgr -->|emit| Store[Runes Store 订阅]
     Store -->|响应式视图| UI
@@ -55,7 +55,7 @@ flowchart LR
 - **checkout**：`rebuildState(targetId)` 的纯读别名，不产生任何写入。
 - **展示顺序**：分支列表按最后时间倒序（新的在上）；分支内快照链按「新的在上、旧的在下」排列。
 
-存储：IndexedDB `snapshots` 表，索引 `id, [workspaceId+parentId+timestamp], workspaceId, parentId, timestamp`
+存储：Web 使用 IndexedDB `snapshots` 表；Tauri 使用 SQLite `snapshots` 表。两者均按 `workspaceId / parentId / timestamp` 建索引
 （`workspaceId` 为多工作区分区列，见「多工作区」章节）。
 
 ### 分支删除
@@ -88,7 +88,15 @@ flowchart LR
   `config-transfer`）；设置页支持导出/导入**工作区**（.cbox，ZIP 容器，零依赖
   `utils/zip`），包含对话快照、世界配置、世界书、角色档案与开发者开关，
   **不含模型配置**（API Key 不泄露）；导入前校验完整快照图（唯一根、父节点存在、无环、
-  全部可达、head 可重建），当前工作区恢复在单个 IndexedDB 事务内替换四表数据，失败整体回滚。
+  全部可达、head 可重建），当前工作区恢复在当前存储后端的事务内替换四表数据，失败整体回滚。
+
+## 存储后端与迁移
+
+- Web 保持 Dexie/IndexedDB；Tauri 桌面与 Android 使用 `tauri-plugin-sql` 的 SQLite。
+- 四个仓储统一实现 `KvStore / SnapshotStore / WorldInfoStore / MemoryStore`，业务层不依赖具体数据库。
+- Tauri 首次启动把旧 IndexedDB 分批复制到 SQLite staging 表，数量校验通过后在一个事务内切换 live 表并写入迁移标记；旧 IndexedDB 保留，不删除。
+- SQLite 工作区恢复通过 Rust `sqlite_batch` 在单连接事务内执行，避免连接池导致 `BEGIN/COMMIT` 落在不同连接。
+- 原生存储标记升级为 v2；若已标记 SQLite 但迁移记录缺失，停止自动迁移并进入恢复页，不用旧 IndexedDB 静默复活。
 
 ## 多工作区
 
@@ -181,7 +189,7 @@ sequenceDiagram
 | 模块             | 职责                                                                                         | 依赖方向                         |
 | ---------------- | -------------------------------------------------------------------------------------------- | -------------------------------- |
 | `core/`          | 类型、状态校验/合并、版本图纯函数、错误体系                                                  | 无（纯函数）                     |
-| `db/`            | Dexie schema（多工作区分区）、快照/世界书/记忆/kv 仓储、WorkspaceScope、作用域 kv            | core                             |
+| `db/`            | 存储契约、多工作区划分；Web=Dexie，Tauri=SQLite；WorkspaceScope、作用域 kv                   | core                             |
 | `manager/`       | 状态变更编排（校验→快照→应用→刷新）、runExclusive/reset（工作区切换）                        | core, db                         |
 | `workspace/`     | 工作区注册表与编排服务（切换/创建/复制/删除/导入/收集导出）                                  | core, db, manager, import-export |
 | `context/`       | World Info 触发、状态摘要、历史压缩、Prompt 组装                                             | core, llm/types                  |

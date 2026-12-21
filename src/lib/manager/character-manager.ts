@@ -26,7 +26,7 @@ import type {
 	StatePatch
 } from '../core/types';
 import type { ScopedKv } from '../db/scoped-kv';
-import type { SnapshotRepository } from '../db/snapshot-repo';
+import type { SnapshotStore } from '../db/repository';
 
 /** kv 中保存的「上次 checkout 的 head 快照 id」（工作区作用域键）。 */
 const LAST_HEAD_KEY = 'lastHeadId';
@@ -35,7 +35,7 @@ const CONFIG_OVERRIDES_KEY = 'config.overrides';
 
 /** CharacterManager 依赖注入（便于测试替换时钟与 id 生成）。 */
 export interface CharacterManagerDeps {
-	snapshots: SnapshotRepository;
+	snapshots: SnapshotStore;
 	/** 工作区作用域的 kv：head / 配置覆盖等键自动带当前工作区前缀。 */
 	kv: ScopedKv;
 	/** 可选：确定性时钟。 */

@@ -1,12 +1,8 @@
 import { WorkspaceError } from '../core/errors';
 import { validateSnapshotGraph } from '../core/snapshot';
 import type { ConfigOverrides, SnapshotNode } from '../core/types';
-import type { KvRepository } from '../db/kv-repo';
-import type { CosBoxDatabase } from '../db/schema';
+import type { KvStore, MemoryStore, SnapshotStore, WorldInfoStore } from '../db/repository';
 import { createWorkspaceKv, workspaceKvPrefix } from '../db/scoped-kv';
-import type { SnapshotRepository } from '../db/snapshot-repo';
-import type { MemoryRepository } from '../db/memory-repo';
-import type { WorldInfoRepository } from '../db/world-info-repo';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { serializeWorkspace } from '../import-export/workspace';
@@ -27,11 +23,12 @@ const COPYABLE_SCOPED_KEYS = [
 export interface WorkspaceServiceDeps {
 	registry: WorkspaceRegistry;
 	scope: WorkspaceScope;
-	snapshots: SnapshotRepository;
-	worldInfo: WorldInfoRepository;
-	memories: MemoryRepository;
-	kv: KvRepository;
-	db: CosBoxDatabase;
+	snapshots: SnapshotStore;
+	worldInfo: WorldInfoStore;
+	memories: MemoryStore;
+	kv: KvStore;
+	/** 在当前工作区事务内替换四表数据；由具体存储后端实现。 */
+	restoreWorkspaceData: (data: WorkspaceData, workspaceId: string) => Promise<void>;
 	manager: CharacterManager;
 	/** 切换完成后由宿主执行的重载钩子（stores 重载、瞬态重置、同步重装）。 */
 	onSwitched?: () => Promise<void>;
@@ -214,29 +211,7 @@ export class WorkspaceService {
 		validateSnapshotGraph(data.snapshots, data.headId);
 		await this.deps.manager.runExclusive(async () => {
 			const workspaceId = this.deps.scope.get();
-			await this.deps.db.transaction(
-				'rw',
-				[this.deps.db.snapshots, this.deps.db.worldInfo, this.deps.db.memories, this.deps.db.kv],
-				async () => {
-					await this.deps.snapshots.clearAll(workspaceId);
-					await this.deps.snapshots.bulkAdd(data.snapshots, workspaceId);
-					await this.deps.worldInfo.clear(workspaceId);
-					await this.deps.worldInfo.bulkPut(data.worldInfo, workspaceId);
-					await this.deps.memories.clear(workspaceId);
-					await this.deps.memories.bulkPut(data.memories ?? [], workspaceId);
-
-					const scoped = createWorkspaceKv(this.deps.kv, workspaceId);
-					await scoped.set('settings.profile', data.profile);
-					await scoped.set('settings.developer', data.developerMode);
-					await scoped.set('config.overrides', data.config);
-					await scoped.remove('context.usage');
-					if (data.headId === null) {
-						await scoped.remove('lastHeadId');
-					} else {
-						await scoped.set('lastHeadId', data.headId);
-					}
-				}
-			);
+			await this.deps.restoreWorkspaceData(data, workspaceId);
 			await this.deps.manager.resetInternal();
 		});
 	}

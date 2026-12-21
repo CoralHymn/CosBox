@@ -1,5 +1,5 @@
 import type { ClothingItem, LocationDef, ScheduleEntry, WorldTime } from '../core/types';
-import type { KvRepository } from '../db/kv-repo';
+import type { KvStore } from '../db/repository';
 import type { CharacterSessionStore } from '../stores/character.svelte';
 import type { createMemoryStore } from '../stores/memory.svelte';
 import type { createSettingsStore } from '../stores/settings.svelte';
@@ -256,7 +256,7 @@ export interface DemoSeedDeps {
 	session: CharacterSessionStore;
 	memories: ReturnType<typeof createMemoryStore>;
 	worldInfo: ReturnType<typeof createWorldInfoStore>;
-	kv: KvRepository;
+	kv: KvStore;
 }
 
 /**

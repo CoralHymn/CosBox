@@ -5,7 +5,7 @@ import { DEFAULT_LLM_CONFIG, type LlmConfig } from '../llm/types';
 import { defaultSystemPrompt } from '../context/pipeline';
 import { DEFAULT_SYNC_SETTINGS, type SyncSettings } from '../sync/types';
 import { DEFAULT_THEME_CONFIG, type ThemeConfig } from '../theme/theme';
-import type { KvRepository } from '../db/kv-repo';
+import type { KvStore } from '../db/repository';
 import type { ScopedKv } from '../db/scoped-kv';
 
 /** 应用级角色档案：名字 + 五段提示词配置。 */
@@ -62,7 +62,7 @@ export function normalizeProfile(profile: AppProfile): AppProfile {
  * 角色档案与开发者开关是工作区级设置（作用域 kv），切换工作区后调用
  * `reloadWorkspaceScoped()` 重读。
  */
-export function createSettingsStore(kv: KvRepository, scopedKv: ScopedKv) {
+export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 	let config = $state<LlmConfig>({ ...DEFAULT_LLM_CONFIG });
 	let profile = $state<AppProfile>({ ...DEFAULT_PROFILE });
 	let developerMode = $state(false);

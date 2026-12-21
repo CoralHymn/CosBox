@@ -348,11 +348,10 @@ node scripts/make-update-manifest.mjs --version 0.1.0 --notes "更新说明" \
    「设置 → 关于」的更新入口要按平台 gate（仅 Windows / macOS 显示）。
    Rust 侧与 `capabilities/desktop.json` 的 `platforms` 限定是对的，不用动。
 
-4. **IndexedDB 在 iOS WKWebView 有被回收的风险（上线前必须真机验证）**
-   与 PACKAGING.md 已记录的 Android 同类问题。D103 规划的 `WorkspaceStore` 端口
-   （打包版改 `tauri-plugin-sql` / SQLite）至今未实现，离线优先的应用在 iOS 上
-   数据被系统清掉是致命问题。验证方法：真机装包 → 建工作区写数据 → 杀进程、
-   隔一天再开 → 数据还在才算过。
+4. **iOS 的 SQLite 持久性（上线前必须真机验证）**
+   打包版已切换到 `tauri-plugin-sql` / SQLite，旧 IndexedDB 仅在首次启动迁移。
+   SQLite 同样不能防卸载或系统清数据。验证方法：真机装包 → 建工作区写数据 →
+   杀进程、隔一天再开 → 数据还在；再验证旧版本覆盖升级后的首次迁移。
 
 5. **明文 http（局域网 Ollama / LiteLLM）需实测确认**
    打包版的 LLM/搜索请求走 Rust `reqwest`（`tauri-plugin-http`），不经 WebView，

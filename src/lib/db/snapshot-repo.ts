@@ -4,6 +4,7 @@ import { createInitialState } from '../core/state';
 import type { BranchSummary, SnapshotDelta, SnapshotMetadata, SnapshotNode } from '../core/types';
 import { newId } from '../utils/id';
 import type { CosBoxDatabase } from './schema';
+import type { SnapshotStore } from './repository';
 import { WorkspaceScope } from './workspace-scope';
 
 /** 新增快照的输入参数。 */
@@ -21,7 +22,7 @@ export interface AddSnapshotInput {
  * 多工作区：所有查询按构造时注入的 WorkspaceScope 过滤；
  * 带 `workspaceId` 参数的方法用于读写非当前工作区（导出/复制/删除）。
  */
-export class SnapshotRepository {
+export class SnapshotRepository implements SnapshotStore {
 	constructor(
 		private readonly database: CosBoxDatabase,
 		private readonly scope: WorkspaceScope = new WorkspaceScope()

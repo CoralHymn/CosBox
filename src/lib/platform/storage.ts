@@ -24,6 +24,13 @@ export async function hasStorageInitializationMarker(): Promise<boolean> {
 	}
 }
 
+/** 读取原生存储标记版本；Web 环境返回 null。 */
+export async function getStorageMarkerVersion(): Promise<string | null> {
+	if (!canUseNativeStorageMarker()) return null;
+	const { invoke } = await import('@tauri-apps/api/core');
+	return invoke<string | null>('storage_marker_version');
+}
+
 /** 存储成功初始化后写入标记；用于下次启动识别“首启”与“存档消失”。 */
 export async function markStorageInitialized(): Promise<void> {
 	if (canUseNativeStorageMarker()) {

@@ -2,6 +2,7 @@ import { StorageError } from '../core/errors';
 import { clonePlain } from '../core/clone';
 import type { MemoryEntry } from '../memory/types';
 import type { CosBoxDatabase } from './schema';
+import type { MemoryStore } from './repository';
 import { WorkspaceScope } from './workspace-scope';
 
 /**
@@ -10,7 +11,7 @@ import { WorkspaceScope } from './workspace-scope';
  * 多工作区：所有读写按 WorkspaceScope 过滤并在写入时统一盖章 workspaceId；
  * 带 `workspaceId` 参数的方法用于读写非当前工作区（导出/复制/删除）。
  */
-export class MemoryRepository {
+export class MemoryRepository implements MemoryStore {
 	constructor(
 		private readonly database: CosBoxDatabase,
 		private readonly scope: WorkspaceScope = new WorkspaceScope()
