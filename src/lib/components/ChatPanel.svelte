@@ -6,7 +6,7 @@
 		MessageSegment,
 		SnapshotNode
 	} from '../core/types';
-	import { formatWorldTime } from '../core/state';
+	import { describeCurrentActivity, formatWorldTime } from '../core/state';
 	import {
 		serializeDebugPrompt,
 		type DebugPromptView,
@@ -63,6 +63,14 @@
 		onStop: () => void;
 		/** 首访演示 Dock；null 表示不在演示工作区。 */
 		demo?: DemoDockModel | null;
+		/** 移动端原生聊天页布局。 */
+		mobile?: boolean;
+		/** 移动端「+」菜单：打开状态底部 Sheet。 */
+		onOpenStateSheet?: () => void;
+		/** 移动端「+」菜单：推进世界时间。 */
+		onAdvanceTime?: (minutes: number) => void | Promise<void>;
+		/** 移动端快捷操作轻提示。 */
+		onNotify?: (message: string) => void;
 	}
 
 	let {
@@ -90,7 +98,11 @@
 		onConfirmState,
 		onSwitchBranch,
 		onStop,
-		demo = null
+		demo = null,
+		mobile = false,
+		onOpenStateSheet,
+		onAdvanceTime,
+		onNotify
 	}: Props = $props();
 	let listEl = $state<HTMLDivElement | null>(null);
 	/** 输入框当前草稿（供预览）。 */
@@ -104,6 +116,12 @@
 	>(null);
 	let copyStatus = $state('');
 	let copyTimer: number | undefined;
+	const outfitTop = $derived(
+		typeof characterState.outfit.top === 'string' && characterState.outfit.top.trim() !== ''
+			? characterState.outfit.top
+			: '未穿'
+	);
+	const currentActivity = $derived(describeCurrentActivity(characterState.schedule));
 
 	/** 快照 id -> 节点（O(1) 查找；每个气泡的 branchNavFor 不再 O(n) 扫描全表）。 */
 	const nodeById = $derived.by(() => {
@@ -273,8 +291,18 @@
 	}
 </script>
 
-<div class="chat-layout" data-demo-tour="chat">
+<div class="chat-layout" class:mobile-chat-layout={mobile} data-demo-tour="chat">
 	<div class="chat-panel">
+		{#if mobile}
+			<div class="mp-atmo" aria-label="当前氛围">
+				<span class="mp-atmo-chip">📅 {formatWorldTime(characterState.schedule.time)}</span>
+				<span class="mp-atmo-chip">📍 {characterState.location.name}</span>
+				<span class="mp-atmo-chip">🧥 {outfitTop}</span>
+				{#if currentActivity !== ''}
+					<span class="mp-atmo-chip">📚 {currentActivity}</span>
+				{/if}
+			</div>
+		{/if}
 		{#if conversation.length === 0 && streamingSegments === null}
 			<div class="empty-chat">
 				<div class="empty-chat-inner">
@@ -464,7 +492,7 @@
 		{#if demo !== null}
 			<DemoDock model={demo} />
 		{/if}
-		<div class="composer-wrap">
+		<div class="composer-wrap" class:mobile-composer-wrap={mobile}>
 			<div class="composer-inner">
 				<ChatInput
 					disabled={busy}
@@ -476,6 +504,10 @@
 					onTextChange={(text) => (draftText = text)}
 					{onSend}
 					{onStop}
+					{mobile}
+					{onOpenStateSheet}
+					{onAdvanceTime}
+					{onNotify}
 				/>
 			</div>
 		</div>

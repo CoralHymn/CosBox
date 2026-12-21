@@ -18,6 +18,11 @@
 		onTextChange?: (text: string) => void;
 		onSend: (content: string, options: { search: boolean }) => void;
 		onStop: () => void;
+		/** 移动端原生输入条：左侧「+」菜单、仅「输入消息…」占位、Enter 换行。 */
+		mobile?: boolean;
+		onOpenStateSheet?: () => void;
+		onAdvanceTime?: (minutes: number) => void | Promise<void>;
+		onNotify?: (message: string) => void;
 	}
 
 	let { disabled, busy, searchSupported, searching, places, wardrobe, onTextChange, onSend, onStop }:

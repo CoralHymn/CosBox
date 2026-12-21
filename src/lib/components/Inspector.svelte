@@ -34,11 +34,14 @@
 		onCompactNow: () => void;
 		/** 版本页顶部的演示引导卡（仅 Web 示例工作区提供）。 */
 		cue?: Snippet;
+		/** 移动端底部 Sheet 使用更紧凑的分页名。 */
+		mobile?: boolean;
 	}
 
 	let {
 		active,
 		onSelect,
+		mobile = false,
 		pulse = 0,
 		characterState,
 		snapshots,
@@ -60,12 +63,12 @@
 		cue
 	}: Props = $props();
 
-	const tabs: { id: InspectorTab; label: string }[] = [
+	const tabs = $derived<{ id: InspectorTab; label: string }[]>([
 		{ id: 'state', label: '状态' },
-		{ id: 'wardrobe', label: '衣柜日程' },
+		{ id: 'wardrobe', label: mobile ? '衣柜' : '衣柜日程' },
 		{ id: 'timeline', label: '时间线' },
 		{ id: 'context', label: '上下文' }
-	];
+	]);
 </script>
 
 <div class="inspector-tabs" aria-label="检视器分页">

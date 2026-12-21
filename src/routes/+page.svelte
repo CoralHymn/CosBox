@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { ChevronLeft, ChevronRight, Ellipsis } from '@lucide/svelte';
+	import { ChevronRight } from '@lucide/svelte';
 	import type {
 		ChatMessageView,
 		ClothingItem,
@@ -105,6 +105,7 @@
 		SETTINGS_GROUPS,
 		SETTINGS_SECTIONS,
 		TAB_META,
+		defaultTabForPrimary,
 		primaryForTab,
 		type CommandItem,
 		type InspectorTab,
@@ -117,6 +118,8 @@
 	import CharacterProfilePanel from '../lib/components/CharacterProfilePanel.svelte';
 	import CommandPalette from '../lib/components/CommandPalette.svelte';
 	import DemoIntro from '../lib/components/DemoIntro.svelte';
+	import MobileBottomNav from '../lib/components/MobileBottomNav.svelte';
+	import MobileSessionsPage from '../lib/components/MobileSessionsPage.svelte';
 	import DemoTour from '../lib/components/DemoTour.svelte';
 	import DemoVersionCue from '../lib/components/DemoVersionCue.svelte';
 	import Icon from '../lib/components/Icon.svelte';
@@ -136,8 +139,6 @@
 	import WorldInfoPanel from '../lib/components/WorldInfoPanel.svelte';
 	import WorkspaceModal from '../lib/components/WorkspaceModal.svelte';
 	import WorkspaceSidebar from '../lib/components/WorkspaceSidebar.svelte';
-	import MobileFeatureDrawer from '../lib/components/MobileFeatureDrawer.svelte';
-	import MobileWorkspaceDrawer from '../lib/components/MobileWorkspaceDrawer.svelte';
 	import Titlebar from '../lib/components/Titlebar.svelte';
 
 	/** 自动记忆提取的固定触发阈值：累计 N 条新对话消息后提取一次（用户/角色各算一条）。 */
@@ -194,10 +195,12 @@
 	const demoFeaturesEnabled = !tauriDesktop;
 	/** 是否处于移动端视口（≤768px）：决定是否渲染移动端外壳。 */
 	let isMobile = $state(false);
-	/** 移动端聊天页右上角「功能菜单」抽屉是否打开。 */
-	let mobileFeatureOpen = $state(false);
-	/** 移动端工作区抽屉是否打开（真实 WorkspaceRegistry 列表）。 */
-	let mobileWorkspaceDrawerOpen = $state(false);
+	/** 移动端根 Tab（对话/角色/世界/记忆/设置）。 */
+	let mobileTab = $state<PrimaryId>('chat');
+	/** 移动端是否已从「对话」列表推入全屏聊天页。 */
+	let mobileChatOpen = $state(false);
+	/** 移动端是否推入版本与分支页。 */
+	let mobileVersionsOpen = $state(false);
 	/** 移动端「状态检视器」底部 Sheet 是否打开。 */
 	let mobileInspectorOpen = $state(false);
 	/** 移动端设置钻取的分组（null = 设置分组菜单）。 */
@@ -368,10 +371,6 @@
 			: null
 	);
 
-	const currentWorkspaceMeta = $derived(
-		workspaceList.find((meta) => meta.id === currentWorkspaceId) ?? null
-	);
-
 	/** 当前一级导航：由当前内容页与设置浮层状态统一推导。 */
 	const primary = $derived<PrimaryId>(settingsOpen ? 'settings' : primaryForTab(tab));
 
@@ -380,8 +379,52 @@
 		SECONDARY_NAV[primary]?.map((id) => TAB_META[id]) ?? []
 	);
 
-	/** 移动端设置浮层当前显示的分组详情（null = 设置分组菜单）。 */
-	const activeMobileSettingsSection = $derived<SettingsSectionId | null>(mobileSettingsSection);
+	/** 移动端设置详情页当前分组元信息（null = 设置分组列表）。 */
+	const mobileSettingsMeta = $derived(
+		mobileSettingsSection !== null
+			? (SETTINGS_SECTIONS.find((item) => item.id === mobileSettingsSection) ?? null)
+			: null
+	);
+	/** 移动端当前推入的原生子页（null = 根 Tab 页）。 */
+	const mobilePushedPage = $derived.by((): 'chat' | 'versions' | 'settings' | null => {
+		if (!isMobile) {
+			return null;
+		}
+		if (mobileVersionsOpen) {
+			return 'versions';
+		}
+		if (mobileChatOpen && mobileTab === 'chat') {
+			return 'chat';
+		}
+		if (mobileTab === 'settings' && mobileSettingsSection !== null) {
+			return 'settings';
+		}
+		return null;
+	});
+	const mobileRootTitle = $derived.by(() => {
+		if (mobileTab === 'characters') {
+			return '角色库';
+		}
+		if (mobileTab === 'world') {
+			return currentWorkspaceName || '世界';
+		}
+		if (mobileTab === 'memory') {
+			return '记忆库';
+		}
+		return '对话';
+	});
+	const mobileRootBadge = $derived.by(() => {
+		if (mobileTab === 'characters') {
+			return '1 位';
+		}
+		if (mobileTab === 'world') {
+			return session.state.location.name;
+		}
+		if (mobileTab === 'memory') {
+			return `${memoryStore.sorted.length} 条`;
+		}
+		return '';
+	});
 
 	/** 系统顶栏是否显示右侧检视器开关：聊天工作台且已进入工作区。 */
 	const showInspectorToggle = $derived(entered && tab === 'chat');
@@ -459,6 +502,10 @@
 
 	/** 桌面 / 移动共用的导航动作：切换一级、二级、检视器分页与设置分组。 */
 	function selectPrimary(next: PrimaryId): void {
+		if (isMobile) {
+			selectMobilePrimary(next);
+			return;
+		}
 		if (next === 'settings') {
 			commandOpen = false;
 			settingsOpen = true;
@@ -492,8 +539,12 @@
 		commandOpen = false;
 		inspectorTab = next;
 		if (isMobile) {
-			tab = 'chat';
+			mobileTab = 'chat';
+			mobileChatOpen = true;
+			mobileVersionsOpen = false;
+			mobileSettingsSection = null;
 			mobileInspectorOpen = true;
+			tab = 'chat';
 		} else {
 			tab = 'chat';
 			inspectorOpen = true;
@@ -507,22 +558,45 @@
 
 	function selectSubTab(next: TabId): void {
 		settingsOpen = false;
+		if (isMobile && next !== 'versions') {
+			mobileVersionsOpen = false;
+			mobileTab = primaryForTab(next);
+			mobileChatOpen = false;
+		}
 		tab = next;
 	}
 
-	/** 切到指定内容页：桌面设置浮层/检视器与移动端全屏页共用入口。 */
+	/** 切到指定内容页：桌面设置浮层/检视器与移动端原生分页共用入口。 */
 	function openTab(next: TabId): void {
 		settingsOpen = false;
-		mobileSettingsSection = null;
 		mobileInspectorOpen = false;
 		if (isMobile) {
 			if (next === 'settings') {
 				openMobileSettingsMenu();
 				return;
 			}
+			if (next === 'versions') {
+				showVersions();
+				return;
+			}
+			if (next === 'monitor') {
+				openSettings('monitor');
+				return;
+			}
+			mobileSettingsSection = null;
+			mobileVersionsOpen = false;
+			if (next === 'chat') {
+				mobileTab = 'chat';
+				mobileChatOpen = true;
+				tab = 'chat';
+				return;
+			}
+			mobileTab = primaryForTab(next);
+			mobileChatOpen = false;
 			tab = next;
 			return;
 		}
+		mobileSettingsSection = null;
 		if (next === 'versions') {
 			inspectorTab = 'timeline';
 			inspectorOpen = true;
@@ -537,35 +611,47 @@
 		tab = next;
 	}
 
-	/** 打开移动端设置浮层：先展示分组菜单。 */
+	/** 打开移动端设置根页：展示原生分组列表。 */
 	function openMobileSettingsMenu(): void {
 		commandOpen = false;
 		closeTransientOverlays();
-		settingsOpen = true;
+		settingsOpen = false;
+		mobileTab = 'settings';
+		mobileChatOpen = false;
+		mobileVersionsOpen = false;
 		mobileSettingsSection = null;
 		mobileSettingsQuery = '';
 	}
 
-	/** 关闭瞬态抽屉/Sheet：设置浮层打开时只保留主界面在其下方。 */
+	/** 关闭移动端瞬态浮层（底部 Sheet）。 */
 	function closeTransientOverlays(): void {
 		mobileInspectorOpen = false;
-		mobileFeatureOpen = false;
-		mobileWorkspaceDrawerOpen = false;
 	}
 
-	/** 关闭设置浮层（桌面与移动端共用）。 */
+	/** 关闭设置浮层（桌面）；移动端按其所在层级返回。 */
 	function closeSettings(): void {
+		if (isMobile) {
+			if (mobileTab === 'settings' && mobileSettingsSection !== null) {
+				mobileSettingsSection = null;
+				return;
+			}
+			selectMobilePrimary('chat');
+			return;
+		}
 		settingsOpen = false;
 		mobileSettingsSection = null;
 		mobileSettingsQuery = '';
 	}
 
-	/** 打开设置：桌面弹出浮层，移动端在同一浮层内进入分组菜单/钻取详情。 */
+	/** 打开设置：桌面弹出浮层，移动端进入原生分页详情。 */
 	function openSettings(section: SettingsSectionId = 'model'): void {
 		commandOpen = false;
 		if (isMobile) {
 			closeTransientOverlays();
-			settingsOpen = true;
+			settingsOpen = false;
+			mobileTab = 'settings';
+			mobileChatOpen = false;
+			mobileVersionsOpen = false;
 			mobileSettingsQuery = '';
 			mobileSettingsSection = section;
 			return;
@@ -585,16 +671,47 @@
 		settingsSection = section;
 	}
 
-	/** 时间线与版本视图：桌面进右侧检视器；移动端（含 Web 演示导览）进全屏分页。 */
+	/** 时间线与版本视图：桌面进右侧检视器；移动端（含 Web 演示导览）进原生推送页。 */
 	function showVersions(): void {
 		settingsOpen = false;
 		mobileInspectorOpen = false;
 		if (isMobile) {
+			mobileVersionsOpen = true;
 			tab = 'versions';
 			return;
 		}
 		inspectorTab = 'timeline';
 		inspectorOpen = true;
+	}
+
+	/** 关闭移动端版本推送页，回到来源页。 */
+	function closeMobileVersions(): void {
+		mobileVersionsOpen = false;
+		if (tab === 'versions') {
+			tab = mobileTab === 'chat' ? 'chat' : defaultTabForPrimary(mobileTab);
+		}
+	}
+
+	/** 返回移动端「对话」根列表。 */
+	function closeMobileChat(): void {
+		mobileChatOpen = false;
+		mobileInspectorOpen = false;
+	}
+
+	/** 从移动端「对话」列表进入指定工作区聊天页。 */
+	async function openMobileWorkspace(id: string): Promise<void> {
+		if (switchingWorkspace) {
+			return;
+		}
+		if (id !== currentWorkspaceId) {
+			await handleEnterWorkspace(id);
+		}
+		mobileTab = 'chat';
+		mobileChatOpen = true;
+		mobileVersionsOpen = false;
+		mobileSettingsSection = null;
+		mobileInspectorOpen = false;
+		tab = 'chat';
 	}
 
 	/** 打开工作区管理弹层（可选聚焦新建输入框）。 */
@@ -617,6 +734,7 @@
 		settingsOpen = false;
 		mobileSettingsQuery = '';
 		mobileSettingsSection = null;
+		mobileVersionsOpen = false;
 		commandOpen = true;
 	}
 
@@ -816,17 +934,21 @@
 		];
 	});
 
-	/** 移动端底部主导航切换。 */
+	/** 移动端底部主导航切换：始终回到该 Tab 的原生根页。 */
 	function selectMobilePrimary(next: PrimaryId): void {
-		if (next === 'settings') {
-			openMobileSettingsMenu();
-			return;
-		}
 		settingsOpen = false;
-		mobileSettingsSection = null;
+		commandOpen = false;
 		mobileInspectorOpen = false;
+		mobileChatOpen = false;
+		mobileVersionsOpen = false;
+		mobileTab = next;
+		mobileSettingsSection = null;
 		if (next === 'chat') {
 			tab = 'chat';
+			return;
+		}
+		if (next === 'settings') {
+			mobileSettingsQuery = '';
 			return;
 		}
 		if (next === 'characters') {
@@ -845,14 +967,6 @@
 			tab = 'memory';
 		}
 	}
-
-	/** 移动端底部导航当前高亮项。 */
-	const mobileActivePrimary = $derived.by((): PrimaryId => {
-		if (settingsOpen) {
-			return 'settings';
-		}
-		return primaryForTab(tab);
-	});
 
 	/** 监听视口宽度，移动端才渲染移动端外壳（桌面端 DOM 不受影响）。 */
 	$effect(() => {
@@ -878,37 +992,29 @@
 		if (!isMobile) {
 			return 0;
 		}
-		// 聊天是根界面（0 层，再返回退出应用）；功能页/版本页各叠一层。
-		let depth = tab === 'chat' ? 0 : 1;
-		if (settingsOpen) {
-			depth += 1;
-			if (mobileSettingsSection !== null) {
-				depth += 1;
-			}
-		}
-		// 浮层最后叠加，因此也最先被返回键关掉。
+		let depth = 0;
 		if (commandOpen) {
-			depth += 1;
-		}
-		if (mobileInspectorOpen) {
-			depth += 1;
-		}
-		if (mobileWorkspaceDrawerOpen) {
-			depth += 1;
-		}
-		if (mobileFeatureOpen) {
-			depth += 1;
-		}
-		if (workspaceModalOpen) {
 			depth += 1;
 		}
 		if (avatarEditing !== null) {
 			depth += 1;
 		}
+		if (workspaceModalOpen) {
+			depth += 1;
+		}
+		if (mobileInspectorOpen) {
+			depth += 1;
+		}
+		if (mobilePushedPage !== null) {
+			depth += 1;
+		}
+		if (mobileTab !== 'chat') {
+			depth += 1;
+		}
 		return depth;
 	});
 
-	/** 返回键退一层：从最上面的浮层往下，最后回到聊天根界面。 */
+	/** 返回键退一层：浮层 → 推入子页 → 非对话根 Tab → 退出应用。 */
 	function popMobileBackLevel(): void {
 		if (commandOpen) {
 			commandOpen = false;
@@ -916,21 +1022,16 @@
 			avatarEditing = null;
 		} else if (workspaceModalOpen) {
 			closeWorkspaceModal();
-		} else if (mobileFeatureOpen) {
-			mobileFeatureOpen = false;
-		} else if (mobileWorkspaceDrawerOpen) {
-			mobileWorkspaceDrawerOpen = false;
 		} else if (mobileInspectorOpen) {
 			mobileInspectorOpen = false;
-		} else if (settingsOpen) {
-			if (mobileSettingsSection !== null) {
-				mobileSettingsSection = null;
-			} else {
-				closeSettings();
-			}
-		} else if (tab !== 'chat') {
-			tab = 'chat';
+		} else if (mobilePushedPage === 'versions') {
+			closeMobileVersions();
+		} else if (mobilePushedPage === 'settings') {
 			mobileSettingsSection = null;
+		} else if (mobilePushedPage === 'chat') {
+			closeMobileChat();
+		} else if (mobileTab !== 'chat') {
+			selectMobilePrimary('chat');
 		}
 	}
 
@@ -2091,6 +2192,13 @@
 	function handleDemoIntroStart(): void {
 		showDemoIntro = false;
 		tourIndex = 0;
+		if (isMobile) {
+			mobileTab = 'chat';
+			mobileChatOpen = true;
+			mobileVersionsOpen = false;
+			mobileSettingsSection = null;
+			tab = 'chat';
+		}
 	}
 
 	function handleDemoIntroSkip(): void {
@@ -2104,8 +2212,8 @@
 			showVersions();
 			return;
 		}
-		if (isMobile && tab === 'versions') {
-			tab = 'chat';
+		if (isMobile && mobileVersionsOpen) {
+			closeMobileVersions();
 		} else if (!isMobile && inspectorTab === 'timeline') {
 			inspectorTab = 'state';
 		}
@@ -2291,8 +2399,7 @@
 			tab = 'chat';
 			workspaceModalOpen = false;
 			mobileInspectorOpen = false;
-			mobileFeatureOpen = false;
-			mobileWorkspaceDrawerOpen = false;
+			mobileVersionsOpen = false;
 			mobileSettingsSection = null;
 			if (!isMobile) {
 				inspectorTab = 'state';
@@ -2301,6 +2408,22 @@
 			toasts.error(err);
 		} finally {
 			switchingWorkspace = false;
+		}
+	}
+
+	/** 管理工作区弹层里点击进入：移动端进入后推入聊天页。 */
+	async function handleWorkspaceModalEnter(id: string): Promise<void> {
+		if (id !== currentWorkspaceId) {
+			await handleEnterWorkspace(id);
+		}
+		if (isMobile) {
+			mobileTab = 'chat';
+			mobileChatOpen = true;
+			mobileVersionsOpen = false;
+			mobileSettingsSection = null;
+			mobileInspectorOpen = false;
+			workspaceModalOpen = false;
+			tab = 'chat';
 		}
 	}
 
@@ -2316,9 +2439,12 @@
 			tab = 'chat';
 			workspaceModalOpen = false;
 			mobileInspectorOpen = false;
-			mobileFeatureOpen = false;
-			mobileWorkspaceDrawerOpen = false;
+			mobileVersionsOpen = false;
 			mobileSettingsSection = null;
+			if (isMobile) {
+				mobileTab = 'chat';
+				mobileChatOpen = true;
+			}
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
@@ -2359,9 +2485,12 @@
 			tab = 'chat';
 			workspaceModalOpen = false;
 			mobileInspectorOpen = false;
-			mobileFeatureOpen = false;
-			mobileWorkspaceDrawerOpen = false;
+			mobileVersionsOpen = false;
 			mobileSettingsSection = null;
+			if (isMobile) {
+				mobileTab = 'chat';
+				mobileChatOpen = true;
+			}
 			toasts.success(`已复制为「${meta.name}」并切换过去`);
 		} catch (err) {
 			toasts.error(err);
@@ -2438,9 +2567,12 @@
 			tab = 'chat';
 			workspaceModalOpen = false;
 			mobileInspectorOpen = false;
-			mobileFeatureOpen = false;
-			mobileWorkspaceDrawerOpen = false;
+			mobileVersionsOpen = false;
 			mobileSettingsSection = null;
+			if (isMobile) {
+				mobileTab = 'chat';
+				mobileChatOpen = true;
+			}
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
@@ -2732,10 +2864,11 @@
 	/>
 {/snippet}
 
-{#snippet inspectorPane()}
+{#snippet inspectorPane(mobile = false)}
 	<Inspector
 		active={inspectorTab}
 		onSelect={selectInspectorTab}
+		{mobile}
 		pulse={demoPulse}
 		characterState={session.state}
 		snapshots={session.snapshots}
@@ -2786,6 +2919,16 @@
 			onSwitchBranch={handleSwitchBranch}
 			onStop={handleStop}
 			demo={demoDockModel}
+			mobile={isMobile}
+			onOpenStateSheet={() => {
+				inspectorTab = 'state';
+				mobileInspectorOpen = true;
+			}}
+			onAdvanceTime={async (minutes) => {
+				await handleAdvance(minutes);
+				toasts.success(`世界时间推进 ${minutes} 分钟`);
+			}}
+			onNotify={(message) => toasts.push('info', message)}
 		/>
 	{:else if tab === 'character'}
 		<CharacterProfilePanel
@@ -2896,85 +3039,18 @@
 			onSwitchBranch={handleSwitchBranch}
 			onStop={handleStop}
 			demo={demoDockModel}
+			mobile={isMobile}
+			onOpenStateSheet={() => {
+				inspectorTab = 'state';
+				mobileInspectorOpen = true;
+			}}
+			onAdvanceTime={async (minutes) => {
+				await handleAdvance(minutes);
+				toasts.success(`世界时间推进 ${minutes} 分钟`);
+			}}
+			onNotify={(message) => toasts.push('info', message)}
 		/>
 	{/if}
-{/snippet}
-
-{#snippet mobileSettingsMenu()}
-	<div class="mobile-settings-menu">
-		<div class="mobile-settings-search">
-			<Icon name="search" size={15} />
-			<input
-				bind:value={mobileSettingsQuery}
-				placeholder="搜索设置"
-				aria-label="搜索设置"
-				autocomplete="off"
-				spellcheck="false"
-				onkeydown={(event) => {
-					if (event.key === 'Escape' && mobileSettingsQuery !== '') {
-						event.preventDefault();
-						mobileSettingsQuery = '';
-					}
-				}}
-			/>
-		</div>
-		{#if filteredMobileSettingsGroups.length === 0}
-			<div class="mobile-settings-empty" role="status">
-				<strong>没有匹配的设置分组</strong>
-				<span>试试「模型」「主题」「工作区」等关键词。</span>
-			</div>
-		{:else}
-			{#each filteredMobileSettingsGroups as group (group.label)}
-				<div class="mobile-settings-group-label">{group.label}</div>
-				<div class="mobile-settings-group">
-					{#each group.items as item (item.id)}
-						<button
-							class="mobile-settings-item"
-							data-section={item.id}
-							onclick={() => {
-								mobileSettingsSection = item.id;
-							}}
-						>
-							<span class="mobile-settings-icon"><Icon name={item.icon} size={16} /></span>
-							<span class="mobile-settings-text">
-								<span class="mobile-settings-label">{item.label}</span>
-								<span class="mobile-settings-desc">{item.desc}</span>
-							</span>
-							<span class="mobile-settings-caret"><ChevronRight size={16} /></span>
-						</button>
-					{/each}
-				</div>
-			{/each}
-		{/if}
-	</div>
-{/snippet}
-
-{#snippet mobileSettingsDetail()}
-	{@const section = activeMobileSettingsSection ?? 'model'}
-	<div class="mobile-screen-body mobile-settings-detail-body">
-		{#if section === 'monitor'}
-			{@render monitorPanel()}
-		{:else}
-			{@render settingsPanel(section)}
-		{/if}
-	</div>
-{/snippet}
-
-{#snippet mobileBottomNav()}
-	<nav class="mobile-home-tabs" aria-label="主导航">
-		{#each PRIMARY_NAV as item (item.id)}
-			<button
-				class="mobile-home-tab"
-				class:active={mobileActivePrimary === item.id}
-				data-primary={item.id}
-				aria-current={mobileActivePrimary === item.id ? 'page' : undefined}
-				onclick={() => selectMobilePrimary(item.id)}
-			>
-				<span class="mobile-home-tab-ico"><Icon name={item.icon} size={19} /></span>
-				<span>{item.label}</span>
-			</button>
-		{/each}
-	</nav>
 {/snippet}
 
 {#snippet secondaryNav(mobile = false)}
@@ -3107,71 +3183,185 @@
 			</main>
 		</div>
 	{:else if isMobile}
-		<header class="mobile-chat-head">
-			{#if tab !== 'chat'}
-				<button
-					class="mobile-back"
-					aria-label="返回对话"
-					onclick={() => {
-						tab = 'chat';
-						mobileSettingsSection = null;
-					}}><ChevronLeft size={20} /></button
-				>
-			{/if}
-			{#if tab === 'chat'}
-				<button
-					class="mobile-chat-title"
-					data-demo-tour="mobile-state"
-					aria-label="实时状态"
-					title="查看状态、版本与上下文"
-					onclick={() => (mobileInspectorOpen = true)}
-				>
-					<span class="mobile-chat-name">{currentWorkspaceName}</span>
-					<span class="mobile-chat-sub"
-						>{formatWorldTime(session.state.schedule.time)} ·
-						{session.state.location.name}</span
+		<div class="mp-stack">
+			{#if mobilePushedPage === 'chat'}
+				<div class="mp-push-page" data-mobile-page="chat">
+					<header class="mp-header mp-chat-header">
+						<button
+							type="button"
+							class="mp-back-btn"
+							aria-label="返回对话"
+							onclick={closeMobileChat}
+						>
+							‹ 对话
+						</button>
+						<div class="mp-chat-head-center">
+							<div class="mp-header-title mp-chat-head-title">{currentWorkspaceName}</div>
+							<div class="mp-header-sub">
+								{assistantName} · {formatWorldTime(session.state.schedule.time)}{#if busy}
+									· 生成中…{/if}
+							</div>
+						</div>
+						<button
+							type="button"
+							class="mp-pill-btn"
+							data-demo-tour="mobile-state"
+							aria-label="实时状态"
+							title="查看状态、版本与上下文"
+							onclick={() => {
+								inspectorTab = 'state';
+								mobileInspectorOpen = true;
+							}}
+						>
+							状态
+						</button>
+					</header>
+					<main class="mp-chat-main">
+						{@render mainPanels()}
+					</main>
+				</div>
+			{:else if mobilePushedPage === 'settings' && mobileSettingsSection !== null}
+				<div class="mp-push-page" data-mobile-page="settings-detail">
+					<header class="mp-header">
+						<button
+							type="button"
+							class="mp-back-btn"
+							aria-label="返回设置"
+							onclick={() => (mobileSettingsSection = null)}
+						>
+							‹ 设置
+						</button>
+						<div class="mp-header-title mp-header-title-center">
+							{mobileSettingsMeta?.label ?? '设置'}
+						</div>
+						<span class="mp-header-spacer" aria-hidden="true"></span>
+					</header>
+					<div
+						class="mp-scroll mp-settings-detail"
+						role="region"
+						aria-label={mobileSettingsMeta?.label ?? '设置'}
 					>
-				</button>
+						{#if mobileSettingsSection === 'monitor'}
+							{@render monitorPanel()}
+						{:else}
+							{@render settingsPanel(mobileSettingsSection)}
+						{/if}
+					</div>
+				</div>
+			{:else if mobilePushedPage === 'versions'}
+				<div class="mp-push-page" data-mobile-page="versions">
+					<header class="mp-header">
+						<button
+							type="button"
+							class="mp-back-btn"
+							aria-label="返回上一页"
+							onclick={closeMobileVersions}
+						>
+							‹ 返回
+						</button>
+						<div class="mp-header-title mp-header-title-center">版本与分支</div>
+						<span class="mp-header-spacer" aria-hidden="true"></span>
+					</header>
+					<main class="mp-scroll mp-panel-scroll">
+						<div class="version-tab">
+							{@render versionCue()}
+							<VersionPanel
+								snapshots={session.snapshots}
+								headId={session.headId}
+								branches={session.branches}
+								onCheckout={handleCheckout}
+								onAddCheckpoint={handleCheckpoint}
+								onDeleteBranch={handleDeleteBranch}
+								onDeleteBranches={handleDeleteBranches}
+							/>
+						</div>
+					</main>
+				</div>
+			{:else if mobileTab === 'chat'}
+				<MobileSessionsPage
+					workspaces={workspaceList}
+					currentId={currentWorkspaceId}
+					busy={busy || switchingWorkspace}
+					onOpen={(id) => void openMobileWorkspace(id)}
+					onManage={() => openWorkspaceModal(false)}
+					onNew={() => openWorkspaceModal(true)}
+				/>
+			{:else if mobileTab === 'settings'}
+				<div class="mp-root-page" data-mobile-page="settings">
+					<header class="mp-header">
+						<div class="mp-header-title">设置</div>
+					</header>
+					<div class="mp-scroll">
+						<div class="mp-search">
+							<Icon name="search" size={16} />
+							<input
+								bind:value={mobileSettingsQuery}
+								placeholder="搜索设置"
+								aria-label="搜索设置"
+								autocomplete="off"
+								spellcheck="false"
+								onkeydown={(event) => {
+									if (event.key === 'Escape' && mobileSettingsQuery !== '') {
+										event.preventDefault();
+										mobileSettingsQuery = '';
+									}
+								}}
+							/>
+						</div>
+						{#if filteredMobileSettingsGroups.length === 0}
+							<div class="mobile-settings-empty" role="status">
+								<strong>没有匹配的设置分组</strong>
+								<span>试试「模型」「主题」「工作区」等关键词。</span>
+							</div>
+						{:else}
+							{#each filteredMobileSettingsGroups as group (group.label)}
+								<div class="mp-set-group-lbl">{group.label}</div>
+								<div class="mp-set-group">
+									{#each group.items as item (item.id)}
+										<button
+											type="button"
+											class="mp-set-row"
+											data-section={item.id}
+											onclick={() => {
+												mobileSettingsSection = item.id;
+											}}
+										>
+											<span class="mp-set-left">
+												<span class="mp-set-ico"><Icon name={item.icon} size={16} /></span>
+												<span class="mp-set-label">{item.label}</span>
+											</span>
+											<span class="mp-set-right">
+												<span class="mp-set-desc">{item.desc}</span>
+												<ChevronRight size={16} />
+											</span>
+										</button>
+									{/each}
+								</div>
+							{/each}
+						{/if}
+					</div>
+				</div>
 			{:else}
-				<div class="mobile-chat-title static">
-					<span class="mobile-chat-name">{currentWorkspaceName}</span>
-					<span class="mobile-chat-sub"
-						>{TAB_META[tab].label ?? ''} · {formatWorldTime(
-							session.state.schedule.time
-						)}</span
-					>
+				<div class="mp-root-page" data-mobile-page={mobileTab}>
+					<header class="mp-header">
+						<div class="mp-header-title">{mobileRootTitle}</div>
+						{#if mobileRootBadge !== ''}
+							<span class="badge-pill">{mobileRootBadge}</span>
+						{/if}
+					</header>
+					{#if secondaryTabs.length > 0}
+						{@render secondaryNav(true)}
+					{/if}
+					<main class="mp-scroll mp-panel-scroll">
+						{@render mainPanels()}
+					</main>
 				</div>
 			{/if}
-			{#if busy}
-				<span class="chip busy"><span class="dot"></span>思考中…</span>
-			{/if}
-			{#if tab === 'chat'}
-				<button
-					class="mobile-feature-toggle"
-					data-demo-tour="mobile-menu"
-					aria-label="功能菜单"
-					title="功能菜单"
-					onclick={() => (mobileFeatureOpen = true)}><Ellipsis size={20} /></button
-				>
-			{/if}
-		</header>
 
-		{#if tab === 'chat'}
-			<main class="content mobile-content">
-				{@render mainPanels()}
-			</main>
-		{:else}
-			{#if secondaryTabs.length > 0}
-				{@render secondaryNav(true)}
+			{#if mobilePushedPage === null}
+				<MobileBottomNav active={mobileTab} onSelect={selectMobilePrimary} />
 			{/if}
-			<main class="content mobile-content mobile-feature-content">
-				{@render mainPanels()}
-			</main>
-		{/if}
-
-		{#if tab !== 'chat' && tab !== 'versions'}
-			{@render mobileBottomNav()}
-		{/if}
+		</div>
 
 		{#if mobileInspectorOpen}
 			<div
@@ -3179,16 +3369,15 @@
 				role="presentation"
 				onclick={() => (mobileInspectorOpen = false)}
 			></div>
-			<div class="mobile-inspector-sheet" role="dialog" aria-label="状态检视器">
-				<div class="mobile-sheet-head">
-					<button
-						class="sheet-grab"
-						aria-label="关闭状态检视器"
-						title="关闭"
-						onclick={() => (mobileInspectorOpen = false)}
-					></button>
-				</div>
-				{@render inspectorPane()}
+			<div class="mp-sheet open" role="dialog" aria-label="状态检视器">
+				<button
+					type="button"
+					class="mp-sheet-grab"
+					aria-label="关闭状态检视器"
+					title="关闭"
+					onclick={() => (mobileInspectorOpen = false)}
+				></button>
+				{@render inspectorPane(true)}
 			</div>
 		{/if}
 	{:else}
@@ -3281,105 +3470,6 @@
 		/>
 	{/if}
 
-	{#if settingsOpen && isMobile}
-		{@const mobileSectionMeta =
-			activeMobileSettingsSection !== null
-				? (SETTINGS_SECTIONS.find((item) => item.id === activeMobileSettingsSection) ?? null)
-				: null}
-		<div
-			class="settings-overlay mobile-settings-overlay open"
-			role="presentation"
-			onclick={(event) => {
-				if (event.target === event.currentTarget) {
-					closeSettings();
-				}
-			}}
-		>
-			<div class="mobile-settings-modal" role="dialog" aria-modal="true" aria-label="设置">
-				<div class="mobile-settings-head">
-					{#if activeMobileSettingsSection !== null}
-						<button
-							class="mobile-back"
-							aria-label="返回设置菜单"
-							onclick={() => (mobileSettingsSection = null)}
-						>
-							<ChevronLeft size={20} />
-						</button>
-					{:else}
-						<span class="mobile-settings-head-ico"><Icon name="settings" size={16} /></span>
-					{/if}
-					<span class="mobile-settings-title"
-						>{mobileSectionMeta?.label ?? '设置'}</span
-					>
-					<div class="mobile-settings-head-actions">
-						<button
-							type="button"
-							class="sm-ws-chip"
-							title="管理工作区"
-							aria-label="管理工作区"
-							onclick={() => openWorkspaceModal(false)}
-						>
-							<Icon name="layers" size={13} />
-							<span class="sm-ws-chip-name">{currentWorkspaceName || '工作区'}</span>
-						</button>
-						<button
-							class="sm-close-btn"
-							aria-label="关闭设置"
-							title="关闭设置"
-							onclick={closeSettings}
-						>
-							<Icon name="x" size={16} />
-						</button>
-					</div>
-				</div>
-				{#if activeMobileSettingsSection === null}
-					{@render mobileSettingsMenu()}
-				{:else}
-					{@render mobileSettingsDetail()}
-				{/if}
-			</div>
-		</div>
-	{/if}
-
-	{#if entered && isMobile && mobileFeatureOpen}
-		<MobileFeatureDrawer
-			active={tab}
-			workspace={currentWorkspaceMeta ?? { name: currentWorkspaceName }}
-			onSelect={(next) => {
-				mobileFeatureOpen = false;
-				mobileInspectorOpen = false;
-				if (next === 'settings') {
-					openMobileSettingsMenu();
-				} else if (next === 'monitor') {
-					openSettings('monitor');
-				} else {
-					settingsOpen = false;
-					mobileSettingsSection = null;
-					tab = next;
-				}
-			}}
-			onOpenWorkspaces={() => {
-				mobileFeatureOpen = false;
-				mobileWorkspaceDrawerOpen = true;
-			}}
-			onClose={() => (mobileFeatureOpen = false)}
-		/>
-	{/if}
-
-	{#if entered && isMobile && mobileWorkspaceDrawerOpen}
-		<MobileWorkspaceDrawer
-			workspaces={workspaceList}
-			currentId={currentWorkspaceId}
-			busy={busy || switchingWorkspace}
-			onEnter={(id) => {
-				mobileWorkspaceDrawerOpen = false;
-				void handleEnterWorkspace(id);
-			}}
-			onManage={() => openWorkspaceModal(false)}
-			onClose={() => (mobileWorkspaceDrawerOpen = false)}
-		/>
-	{/if}
-
 	{#if avatarEditing !== null}
 		<AvatarEditor
 			name={avatarEditing.name}
@@ -3397,7 +3487,7 @@
 			busy={busy || switchingWorkspace}
 			focusCreate={workspaceModalFocusCreate}
 			onClose={closeWorkspaceModal}
-			onEnter={handleEnterWorkspace}
+			onEnter={(id) => void handleWorkspaceModalEnter(id)}
 			onCreate={handleCreateWorkspace}
 			onRename={handleRenameWorkspace}
 			onDuplicate={handleDuplicateWorkspace}

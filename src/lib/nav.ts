@@ -171,35 +171,3 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = SETTINGS_GROUPS
 	(group) => group.items
 );
 
-/** 移动端功能菜单：只读检视与上下文由聊天页底部 Sheet 承载，状态编辑在角色二级页面。 */
-export const MOBILE_FEATURE_GROUPS: readonly {
-	label: string;
-	items: readonly { id: TabId; label: string; icon: IconName }[];
-}[] = [
-	{
-		label: '角色与世界',
-		items: [
-			{ id: 'character', label: '角色档案', icon: 'user' },
-			{ id: 'state', label: '状态编辑', icon: 'user' },
-			{ id: 'locations', label: '地点', icon: 'map-pin' },
-			{ id: 'wardrobe', label: '衣柜', icon: 'shirt' },
-			{ id: 'schedule', label: '日程', icon: 'calendar-days' },
-			{ id: 'world', label: '世界书', icon: 'book-open' },
-			{ id: 'prompts', label: '提示词', icon: 'file-text' }
-		]
-	},
-	{
-		label: '内容与记忆',
-		items: [
-			{ id: 'memory', label: '记忆', icon: 'brain' },
-			{ id: 'transfer', label: '导入导出', icon: 'package' }
-		]
-	},
-	{
-		label: '系统',
-		items: [
-			{ id: 'monitor', label: '监控', icon: 'activity' },
-			{ id: 'settings', label: '设置', icon: 'settings' }
-		]
-	}
-];
