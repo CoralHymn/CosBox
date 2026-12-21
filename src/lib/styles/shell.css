@@ -692,35 +692,30 @@ button.world-switcher:hover {
 	padding: 12px;
 }
 
-.inspector-body .panel,
-.mobile-inspector-sheet .panel {
+.inspector-body .panel {
 	height: auto;
 	overflow: visible;
 	padding: 0;
 	background: transparent;
 }
 
-.inspector-body .panel-title,
-.mobile-inspector-sheet .panel-title {
+.inspector-body .panel-title {
 	font-size: 15px;
 	margin-bottom: 4px;
 }
 
-.inspector-body .panel-sub,
-.mobile-inspector-sheet .panel-sub {
+.inspector-body .panel-sub {
 	font-size: 12px;
 	margin-bottom: 10px;
 }
 
-.inspector-body .card,
-.mobile-inspector-sheet .card {
+.inspector-body .card {
 	padding: 10px 12px;
 	border-radius: 10px;
 	margin-bottom: 10px;
 }
 
-.inspector-body .grid-2,
-.mobile-inspector-sheet .grid-2 {
+.inspector-body .grid-2 {
 	grid-template-columns: 1fr;
 }
 
@@ -734,56 +729,45 @@ button.world-switcher:hover {
 }
 
 /* 检视器与移动端 Sheet 内的分支列表收紧：徽标与按钮不折成竖排 */
-.inspector-body .branch-header,
-.mobile-inspector-sheet .branch-header {
+.inspector-body .branch-header {
 	flex-wrap: wrap;
 	row-gap: 6px;
 }
 
-.inspector-body .branch-header .version-desc,
-.mobile-inspector-sheet .branch-header .version-desc {
+.inspector-body .branch-header .version-desc {
 	flex: 1 1 110px;
 }
 
 .inspector-body .branch-header .btn,
-.inspector-body .version-row .btn,
-.mobile-inspector-sheet .branch-header .btn,
-.mobile-inspector-sheet .version-row .btn {
+.inspector-body .version-row .btn {
 	flex: none;
 	white-space: nowrap;
 }
 
 .inspector-body .branch-header .badge,
-.inspector-body .branch-header .muted,
-.mobile-inspector-sheet .branch-header .badge,
-.mobile-inspector-sheet .branch-header .muted {
+.inspector-body .branch-header .muted {
 	flex: none;
 	white-space: nowrap;
 }
 
-.inspector-body .branch-card,
-.mobile-inspector-sheet .branch-card {
+.inspector-body .branch-card {
 	padding: 9px 10px;
 }
 
-.inspector-body .version-row,
-.mobile-inspector-sheet .version-row {
+.inspector-body .version-row {
 	flex-wrap: wrap;
 	row-gap: 4px;
 }
 
-.inspector-body .version-row .version-desc,
-.mobile-inspector-sheet .version-row .version-desc {
+.inspector-body .version-row .version-desc {
 	flex: 1 1 100px;
 }
 
-.inspector-body .row-actions,
-.mobile-inspector-sheet .row-actions {
+.inspector-body .row-actions {
 	flex-wrap: wrap;
 }
 
-.inspector-body .row-actions .input,
-.mobile-inspector-sheet .row-actions .input {
+.inspector-body .row-actions .input {
 	flex: 1 1 140px;
 	min-width: 0;
 }
@@ -1280,7 +1264,11 @@ button.world-switcher:hover {
 	border-radius: 16px;
 	border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
 	background:
-		radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 62%),
+		radial-gradient(
+			circle at 32% 28%,
+			color-mix(in srgb, var(--accent) 38%, transparent),
+			transparent 62%
+		),
 		var(--bg-app-surface-2, var(--bg-2));
 	color: var(--accent);
 	box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 14%, transparent);
@@ -1815,448 +1803,6 @@ button.world-switcher:hover {
 	background: transparent;
 }
 
-/* ---------- 移动端基础外壳 ---------- */
-
-.mobile-home {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	min-height: 0;
-	width: 100%;
-	overflow: hidden;
-}
-
-.mobile-home > .ws-home,
-.mobile-home > .mobile-settings-menu,
-.mobile-home > .mobile-screen {
-	flex: 1;
-	min-height: 0;
-}
-
-.mobile-content {
-	flex: 1;
-	min-height: 0;
-	min-width: 0;
-	display: flex;
-	overflow: hidden;
-}
-
-.mobile-content > * {
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-}
-
-.mobile-content .panel {
-	height: 100%;
-	overflow-y: auto;
-	padding: 14px 14px 24px;
-}
-
-.mobile-settings-page {
-	flex-direction: column;
-	overflow-y: auto;
-	background: transparent;
-}
-
-.mobile-settings-page > .mobile-settings-menu,
-.mobile-settings-page > .mobile-screen {
-	flex: 1;
-	min-height: 0;
-}
-
-.mobile-feature-content {
-	flex-direction: column;
-}
-
-.mobile-feature-content > .panel,
-.mobile-feature-content > .version-tab {
-	flex: 1;
-	min-height: 0;
-	height: auto;
-	overflow-y: auto;
-}
-
-.mobile-subnav {
-	padding: 8px 10px;
-}
-
-.mobile-guard {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	padding: 28px 22px;
-	text-align: center;
-}
-
-.mobile-guard-icon {
-	width: 58px;
-	height: 58px;
-	border-radius: 16px;
-	display: grid;
-	place-items: center;
-	background: var(--accent-soft);
-	color: var(--accent);
-}
-
-.mobile-guard h2 {
-	margin: 0;
-	font-size: 18px;
-	color: var(--text-1);
-}
-
-.mobile-guard p {
-	margin: 0;
-	font-size: 13px;
-	color: var(--text-3);
-	max-width: 280px;
-	line-height: 1.55;
-}
-
-.mobile-home-tabs {
-	flex: none;
-	display: flex;
-	height: calc(58px + env(safe-area-inset-bottom, 0px));
-	padding-bottom: env(safe-area-inset-bottom, 0px);
-	background: var(--bg-app-header, var(--bg-1));
-	border-top: 1px solid var(--border-1);
-	z-index: 8;
-}
-
-.mobile-home-tab {
-	flex: 1;
-	height: 100%;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 2px;
-	padding: 0;
-	border: none;
-	background: transparent;
-	color: var(--text-3);
-	font-size: 10.5px;
-	cursor: pointer;
-}
-
-.mobile-home-tab.active {
-	color: var(--accent);
-	font-weight: 600;
-}
-
-.mobile-home-tab-ico {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.mobile-settings-menu {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	padding: 8px 12px 16px;
-	background: transparent;
-}
-
-.mobile-settings-title {
-	padding: 12px 4px 14px;
-	padding-top: calc(12px + env(safe-area-inset-top, 0px));
-	font-size: 20px;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.mobile-content .mobile-settings-title,
-.mobile-home .mobile-home-tab ~ .mobile-settings-menu .mobile-settings-title,
-.mobile-settings-page .mobile-settings-title {
-	padding-top: 12px;
-}
-
-.mobile-settings-item {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	width: 100%;
-	padding: 11px 10px;
-	border: none;
-	border-radius: 12px;
-	background: transparent;
-	color: var(--text-1);
-	text-align: left;
-	cursor: pointer;
-}
-
-.mobile-settings-item:hover,
-.mobile-settings-item:active {
-	background: var(--accent-soft);
-}
-
-.mobile-settings-icon {
-	width: 34px;
-	height: 34px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	border-radius: 10px;
-	border: 1px solid var(--border-1);
-	background: var(--bg-2);
-	color: var(--text-2);
-}
-
-.mobile-settings-text {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.mobile-settings-label {
-	font-size: 14.5px;
-	font-weight: 600;
-}
-
-.mobile-settings-desc {
-	font-size: 11.5px;
-	color: var(--text-3);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.mobile-settings-caret {
-	flex: none;
-	display: inline-flex;
-	color: var(--text-3);
-}
-
-.mobile-screen {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	min-height: 0;
-}
-
-.mobile-screen-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 10px;
-	padding-top: calc(8px + env(safe-area-inset-top, 0px));
-	border-bottom: 1px solid var(--border-1);
-	background: var(--bg-app-header, var(--bg-1));
-}
-
-.mobile-screen-title {
-	font-size: 15px;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.mobile-screen-body {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-}
-
-.mobile-screen-body .panel {
-	height: auto;
-	min-height: 100%;
-	overflow: visible;
-	padding: 14px 14px 26px;
-}
-
-.mobile-screen-body .panel > .panel-title,
-.mobile-screen-body .panel > .panel-sub {
-	display: none;
-}
-
-.mobile-chat-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 10px;
-	padding-top: calc(8px + env(safe-area-inset-top, 0px));
-	background: var(--bg-app-header, var(--bg-1));
-	border-bottom: 1px solid var(--border-1);
-	z-index: 6;
-}
-
-.mobile-chat-title {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 1px;
-	padding: 0;
-	border: none;
-	background: none;
-	color: var(--text-1);
-	text-align: left;
-	cursor: pointer;
-}
-
-.mobile-chat-title.static {
-	cursor: default;
-}
-
-.mobile-chat-name {
-	font-size: 15px;
-	font-weight: 700;
-	color: var(--text-1);
-	max-width: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.mobile-chat-sub {
-	font-size: 11px;
-	color: var(--text-3);
-	max-width: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.mobile-inspector-sheet {
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 78dvh;
-	max-height: 88dvh;
-	z-index: 85;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-	background: var(--bg-1);
-	border-top: 1px solid var(--border-2);
-	border-radius: 20px 20px 0 0;
-	box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.4);
-	padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-.mobile-sheet-head {
-	flex: none;
-	display: flex;
-	justify-content: center;
-	padding: 8px 0 2px;
-}
-
-.sheet-grab {
-	position: relative;
-	width: 52px;
-	height: 22px;
-	border: none;
-	background: transparent;
-	cursor: pointer;
-}
-
-.sheet-grab::before {
-	content: '';
-	position: absolute;
-	left: 6px;
-	right: 6px;
-	top: 9px;
-	height: 4px;
-	border-radius: 99px;
-	background: var(--border-2);
-}
-
-.mobile-inspector-sheet .inspector-tabs {
-	padding: 0 10px;
-}
-
-.mobile-inspector-sheet .inspector-body {
-	padding: 12px 14px 20px;
-}
-
-.mp-sheet-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 80;
-	background: rgba(0, 0, 0, 0.5);
-}
-
-.drawer-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 90;
-	background: rgba(0, 0, 0, 0.45);
-}
-
-.drawer-backdrop.open {
-	display: block;
-}
-
-.mobile-ws-drawer {
-	position: fixed;
-	top: 0;
-	left: 0;
-	bottom: 0;
-	width: min(300px, 86vw);
-	z-index: 95;
-	display: flex;
-	flex-direction: column;
-	background: var(--bg-1);
-	border-right: 1px solid var(--border-2);
-	box-shadow: var(--shadow-lg);
-	padding-top: env(safe-area-inset-top, 0px);
-	padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-.mobile-ws-drawer-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 13px 12px;
-	border-bottom: 1px solid var(--border-1);
-}
-
-.mobile-ws-drawer-title {
-	font-size: 14px;
-	font-weight: 700;
-	color: var(--text-1);
-}
-
-.mobile-ws-drawer-search {
-	padding: 10px 12px 4px;
-}
-
-.mobile-ws-drawer-list {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	padding: 6px 8px;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.mobile-ws-drawer-foot {
-	padding: 10px 12px;
-	border-top: 1px solid var(--border-1);
-	display: flex;
-}
-
-.mobile-ws-drawer-foot .btn {
-	flex: 1;
-}
-
-.feature-group-hint {
-	padding: 0 8px 4px;
-	font-size: 11px;
-	color: var(--text-3);
-}
-
 /* ---------- 内容页面：标题、卡片、列表、角色档案、设置分组 ---------- */
 
 .content-panel {
@@ -2676,50 +2222,6 @@ button.world-switcher:hover {
 	font-weight: 600;
 }
 
-/* 移动端设置分组（原型 mp-set-group 形态） */
-.mobile-settings-group-label {
-	padding: 12px 6px 6px;
-	font-size: 11.5px;
-	font-weight: 600;
-	color: var(--text-3);
-	letter-spacing: 0.2px;
-}
-
-.mobile-settings-group-label:first-of-type {
-	padding-top: 4px;
-}
-
-.mobile-settings-group {
-	margin-bottom: 12px;
-	overflow: hidden;
-	border: 1px solid var(--border-1);
-	border-radius: 14px;
-	background: var(--bg-app-surface-2, var(--bg-2));
-}
-
-.mobile-settings-group .mobile-settings-item {
-	padding: 12px 14px;
-	border-radius: 0;
-	background: transparent;
-}
-
-.mobile-settings-group .mobile-settings-item + .mobile-settings-item {
-	border-top: 1px solid var(--border-1);
-}
-
-.mobile-settings-group .mobile-settings-item:hover,
-.mobile-settings-group .mobile-settings-item:active {
-	background: var(--bg-hover);
-}
-
-.mobile-settings-group .mobile-settings-icon {
-	width: 30px;
-	height: 30px;
-	border: none;
-	background: transparent;
-	color: var(--text-2);
-}
-
 /* ---------- 设置搜索、命令面板、Toast（第四阶段） ---------- */
 
 .kbd-chip {
@@ -2980,55 +2482,6 @@ button.world-switcher:hover {
 	font-family: var(--font-mono);
 	font-size: 10px;
 	color: var(--text-2);
-}
-
-/* 移动端设置搜索 */
-.mobile-settings-search {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin: 0 0 4px;
-	padding: 9px 12px;
-	border: 1px solid var(--border-1);
-	border-radius: 12px;
-	background: var(--bg-app-surface-2, var(--bg-2));
-	color: var(--text-3);
-}
-
-.mobile-settings-search:focus-within {
-	border-color: var(--accent);
-	color: var(--text-1);
-}
-
-.mobile-settings-search input {
-	flex: 1;
-	min-width: 0;
-	border: none;
-	outline: none;
-	background: transparent;
-	color: var(--text-1);
-	font-size: 14px;
-	padding: 0;
-}
-
-.mobile-settings-empty {
-	margin-top: 8px;
-	padding: 28px 16px;
-	border: 1px dashed var(--border-2);
-	border-radius: 14px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	text-align: center;
-	color: var(--text-3);
-	font-size: 12.5px;
-}
-
-.mobile-settings-empty strong {
-	color: var(--text-2);
-	font-weight: 600;
-	font-size: 13.5px;
 }
 
 /* Toast 对齐原型：底部居中堆叠 */
@@ -3334,9 +2787,6 @@ button.world-switcher:hover {
 /* ---------- 第三阶段：内容页与分组移动端适配 ---------- */
 @media (max-width: 768px) {
 	/* 旧 app.css 给 .content 设了 order:1；移动端内容区必须留在头部/二级导航之后、底部导航之前。 */
-	.content.mobile-content {
-		order: 0;
-	}
 
 	.page-head {
 		gap: 10px;
@@ -3446,12 +2896,7 @@ button.world-switcher:hover {
 	.wardrobe-row .btn-danger {
 		margin-left: auto;
 	}
-
-	.mobile-settings-menu .mobile-settings-title {
-		margin-bottom: 2px;
-	}
 }
-
 
 /* ---------- 第四阶段：搜索/命令面板/Toast 移动端适配 ---------- */
 @media (max-width: 768px) {
@@ -3485,10 +2930,6 @@ button.world-switcher:hover {
 	.cmd-foot {
 		display: none;
 	}
-
-	.mobile-settings-search input {
-		font-size: 16px;
-	}
 }
 
 @media (max-width: 960px) and (min-width: 769px) {
@@ -3504,116 +2945,3 @@ button.world-switcher:hover {
 }
 
 /* ---------- 第六阶段：设置悬浮窗（移动端）与系统顶栏控件 ---------- */
-
-.settings-overlay.mobile-settings-overlay {
-	top: 0;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	z-index: 100;
-	padding: calc(10px + env(safe-area-inset-top, 0px)) 10px
-		calc(10px + env(safe-area-inset-bottom, 0px));
-	align-items: stretch;
-	justify-content: stretch;
-}
-
-.mobile-settings-modal {
-	width: 100%;
-	height: 100%;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-	background: var(--bg-1);
-	border: 1px solid var(--border-2);
-	border-radius: 18px;
-	box-shadow: var(--shadow-lg);
-}
-
-.mobile-settings-head {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 10px 10px 10px 12px;
-	border-bottom: 1px solid var(--border-1);
-	background: var(--bg-1);
-}
-
-.mobile-settings-head-ico {
-	width: 30px;
-	height: 30px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	border-radius: 9px;
-	background: var(--bg-2);
-	color: var(--text-2);
-}
-
-.mobile-settings-head .mobile-settings-title {
-	flex: 1;
-	min-width: 0;
-	padding: 0;
-	font-size: 16px;
-	line-height: 1.2;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.mobile-settings-head-actions {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-}
-
-.mobile-settings-head .sm-ws-chip {
-	max-width: 150px;
-	padding: 5px 9px;
-	font-size: 11.5px;
-}
-
-.mobile-settings-head .sm-ws-chip-name {
-	max-width: 96px;
-}
-
-.mobile-settings-modal .mobile-settings-menu {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	padding: 8px 12px 16px;
-}
-
-.mobile-settings-detail-body {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-}
-
-.mobile-settings-detail-body .panel {
-	height: auto;
-	min-height: 100%;
-	overflow: visible;
-	padding: 12px 14px 26px;
-}
-
-.mobile-settings-detail-body .panel > .panel-title,
-.mobile-settings-detail-body .panel > .panel-sub {
-	display: none;
-}
-
-@media (max-width: 960px) and (min-width: 769px) {
-	.sm-ws-chip {
-		max-width: 170px;
-	}
-}
-
-@media (max-width: 768px) {
-	.mobile-settings-head .sm-close-btn {
-		width: 30px;
-		height: 30px;
-	}
-}

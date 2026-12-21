@@ -59,7 +59,11 @@
 	import { resolveServiceConfig } from '../lib/llm/model-services';
 	import { fetchModelList, testConnection, type FetchedModel } from '../lib/llm/model-service';
 	import type { DecisionDebugView } from '../lib/llm/state-decision';
-	import { buildStateTools, isToolErrorOutput, type ExecutedToolCall } from '../lib/llm/state-tools';
+	import {
+		buildStateTools,
+		isToolErrorOutput,
+		type ExecutedToolCall
+	} from '../lib/llm/state-tools';
 	import type { LlmConfig, ToolCall, TokenUsage } from '../lib/llm/types';
 	import { SyncService, type SyncResult } from '../lib/sync/sync-service';
 	import type { SyncSettings } from '../lib/sync/types';
@@ -100,7 +104,6 @@
 	} from '../lib/workspace/demo';
 	import type { WorkspaceMeta, WorkspaceAvatar } from '../lib/workspace/types';
 	import {
-		PRIMARY_NAV,
 		SECONDARY_NAV,
 		SETTINGS_GROUPS,
 		SETTINGS_SECTIONS,
@@ -209,9 +212,7 @@
 	let avatarEditing = $state<WorkspaceMeta | null>(null);
 	/** 桌面三栏外壳状态：侧栏、右侧检视器、设置浮层。 */
 	let sidebarOpen = $state(true);
-	let inspectorOpen = $state(
-		typeof window === 'undefined' ? true : window.innerWidth >= 1160
-	);
+	let inspectorOpen = $state(typeof window === 'undefined' ? true : window.innerWidth >= 1160);
 	let inspectorTab = $state<InspectorTab>('state');
 	let settingsOpen = $state(false);
 	let settingsSection = $state<SettingsSectionId>('model');
@@ -375,9 +376,7 @@
 	const primary = $derived<PrimaryId>(settingsOpen ? 'settings' : primaryForTab(tab));
 
 	/** 当前一级入口对应的二级导航（角色 / 世界）。 */
-	const secondaryTabs = $derived(
-		SECONDARY_NAV[primary]?.map((id) => TAB_META[id]) ?? []
-	);
+	const secondaryTabs = $derived(SECONDARY_NAV[primary]?.map((id) => TAB_META[id]) ?? []);
 
 	/** 移动端设置详情页当前分组元信息（null = 设置分组列表）。 */
 	const mobileSettingsMeta = $derived(
@@ -441,8 +440,7 @@
 	const demoOutfitParentId = $derived.by(() => {
 		const outfitNode = [...session.snapshots]
 			.filter(
-				(node) =>
-					node.metadata.type === 'state' && node.metadata.desc.includes('AI 更换穿着')
+				(node) => node.metadata.type === 'state' && node.metadata.desc.includes('AI 更换穿着')
 			)
 			.sort((a, b) => b.timestamp - a.timestamp)[0];
 		if (outfitNode === undefined) {
@@ -795,21 +793,19 @@
 				keywords: '管理 工作区 重命名 复制 删除 导出 头像',
 				run: () => openWorkspaceModal(false)
 			},
-			...workspaceList.map(
-				(meta): CommandItem => ({
-					id: `workspace-switch-${meta.id}`,
-					group: '工作区',
-					label: `切换工作区：${meta.name}`,
-					hint: meta.id === currentWorkspaceId ? '当前工作区' : '切换',
-					icon: 'layers',
-					keywords: `${meta.name} 工作区 切换 进入`,
-					run: async () => {
-						if (meta.id !== currentWorkspaceId) {
-							await handleEnterWorkspace(meta.id);
-						}
+			...workspaceList.map((meta): CommandItem => ({
+				id: `workspace-switch-${meta.id}`,
+				group: '工作区',
+				label: `切换工作区：${meta.name}`,
+				hint: meta.id === currentWorkspaceId ? '当前工作区' : '切换',
+				icon: 'layers',
+				keywords: `${meta.name} 工作区 切换 进入`,
+				run: async () => {
+					if (meta.id !== currentWorkspaceId) {
+						await handleEnterWorkspace(meta.id);
 					}
-				})
-			),
+				}
+			})),
 			{
 				id: 'page-chat',
 				group: '一级页面',
@@ -873,17 +869,15 @@
 				keywords: '角色卡 导入 导出 chara card v3',
 				run: () => selectSubTab('transfer')
 			},
-			...worldTabs.map(
-				(item): CommandItem => ({
-					id: `tab-${item.tab}`,
-					group: '角色与世界',
-					label: item.label,
-					hint: item.hint,
-					icon: item.icon,
-					keywords: `${item.label} ${item.hint}`,
-					run: () => selectSubTab(item.tab)
-				})
-			),
+			...worldTabs.map((item): CommandItem => ({
+				id: `tab-${item.tab}`,
+				group: '角色与世界',
+				label: item.label,
+				hint: item.hint,
+				icon: item.icon,
+				keywords: `${item.label} ${item.hint}`,
+				run: () => selectSubTab(item.tab)
+			})),
 			{
 				id: 'tab-memory',
 				group: '角色与世界',
@@ -920,17 +914,15 @@
 				keywords: '上下文 token 压缩 费用',
 				run: () => openInspectorShortcut('context')
 			},
-			...SETTINGS_SECTIONS.map(
-				(item): CommandItem => ({
-					id: `settings-${item.id}`,
-					group: '设置分区',
-					label: `打开设置：${item.label}`,
-					hint: `${item.group} · ${item.desc}`,
-					icon: item.icon,
-					keywords: `设置 ${item.label} ${item.desc} ${item.group}`,
-					run: () => openSettings(item.id)
-				})
-			)
+			...SETTINGS_SECTIONS.map((item): CommandItem => ({
+				id: `settings-${item.id}`,
+				group: '设置分区',
+				label: `打开设置：${item.label}`,
+				hint: `${item.group} · ${item.desc}`,
+				icon: item.icon,
+				keywords: `设置 ${item.label} ${item.desc} ${item.group}`,
+				run: () => openSettings(item.id)
+			}))
 		];
 	});
 
@@ -1049,11 +1041,7 @@
 	/** 全局命令面板快捷键：Ctrl/⌘+K 打开/关闭。 */
 	onMount(() => {
 		const onKeydown = (event: KeyboardEvent): void => {
-			if (
-				(event.metaKey || event.ctrlKey) &&
-				!event.altKey &&
-				event.key.toLowerCase() === 'k'
-			) {
+			if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
 				event.preventDefault();
 				toggleCommandPalette();
 			}
@@ -1172,9 +1160,9 @@
 				return;
 			}
 			if (workspaceList.length === 0) {
-			await workspaces.migrateLegacy();
-			await workspaces.load();
-			refreshWorkspaceList();
+				await workspaces.migrateLegacy();
+				await workspaces.load();
+				refreshWorkspaceList();
 			}
 			workspaces.subscribe(refreshWorkspaceList);
 			await settings.load();
@@ -2254,7 +2242,10 @@
 		demoRolledBack = false;
 		tourIndex = null;
 		openSettings('model');
-		toasts.push('info', '在「模型服务管理」里填自己的 Key；本页不收集数据，Key 只保存在你的浏览器里。');
+		toasts.push(
+			'info',
+			'在「模型服务管理」里填自己的 Key；本页不收集数据，Key 只保存在你的浏览器里。'
+		);
 	}
 
 	/** 结尾：明确关闭预览，下次打开直接进工作区。 */
@@ -3096,7 +3087,7 @@
 			{providerLabel}
 			snapshotCount={session.snapshots.length}
 			{busy}
-			sidebarOpen={sidebarOpen}
+			{sidebarOpen}
 			onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
 			{inspectorOpen}
 			{showInspectorToggle}

@@ -281,8 +281,7 @@
 				}}
 				onblur={() => {
 					dismissed = true;
-				}}
-			></textarea>
+				}}></textarea>
 			{#if busy}
 				<button
 					type="button"
@@ -308,114 +307,114 @@
 		</div>
 	</div>
 {:else}
-<div class="composer composer-box">
-	{#if popupVisible}
-		<div class="suggest-popup" role="listbox" aria-label="快捷命令补全">
-			{#each suggestions as suggestion, i (suggestion.insert + suggestion.label)}
-				<button
-					type="button"
-					class="suggest-item"
-					class:active={i === activeIndex}
-					role="option"
-					aria-selected={i === activeIndex}
-					onmousedown={(event) => {
-						event.preventDefault();
-						acceptSuggestion(i);
-					}}
-				>
-					<span class="suggest-label">{suggestion.label}</span>
-					{#if suggestion.detail !== undefined}
-						<span class="muted suggest-detail">{suggestion.detail}</span>
-					{/if}
-				</button>
-			{/each}
-		</div>
-	{/if}
-	<textarea
-		class="textarea composer-textarea"
-		rows="2"
-		bind:this={inputEl}
-		placeholder="输入消息；或输入 / 使用快捷命令，Enter 发送，Shift+Enter 换行"
-		bind:value={text}
-		onkeydown={onKeydown}
-		oninput={(event) => {
-			dismissed = false;
-			onTextChange?.((event.currentTarget as HTMLTextAreaElement).value);
-		}}
-		onblur={() => {
-			dismissed = true;
-		}}></textarea>
-	<div class="composer-toolbar">
-		<div class="composer-tools-left">
-			<button
-				type="button"
-				class="composer-tool-btn"
-				title="快捷命令（输入 /）"
-				aria-label="快捷命令"
-				onclick={startCommand}
-			>
-				<svg
-					width="12"
-					height="12"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.2"
-					stroke-linecap="round"
-					aria-hidden="true"
-				>
-					<path d="M15 4 9 20" />
-				</svg>
-				<span>命令</span>
-			</button>
-			{#if searchSupported}
+	<div class="composer composer-box">
+		{#if popupVisible}
+			<div class="suggest-popup" role="listbox" aria-label="快捷命令补全">
+				{#each suggestions as suggestion, i (suggestion.insert + suggestion.label)}
+					<button
+						type="button"
+						class="suggest-item"
+						class:active={i === activeIndex}
+						role="option"
+						aria-selected={i === activeIndex}
+						onmousedown={(event) => {
+							event.preventDefault();
+							acceptSuggestion(i);
+						}}
+					>
+						<span class="suggest-label">{suggestion.label}</span>
+						{#if suggestion.detail !== undefined}
+							<span class="muted suggest-detail">{suggestion.detail}</span>
+						{/if}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<textarea
+			class="textarea composer-textarea"
+			rows="2"
+			bind:this={inputEl}
+			placeholder="输入消息；或输入 / 使用快捷命令，Enter 发送，Shift+Enter 换行"
+			bind:value={text}
+			onkeydown={onKeydown}
+			oninput={(event) => {
+				dismissed = false;
+				onTextChange?.((event.currentTarget as HTMLTextAreaElement).value);
+			}}
+			onblur={() => {
+				dismissed = true;
+			}}></textarea>
+		<div class="composer-toolbar">
+			<div class="composer-tools-left">
 				<button
 					type="button"
 					class="composer-tool-btn"
-					class:active={search}
-					title="发送时附带网络搜索"
-					onclick={toggleSearch}
-					disabled={searching}
-					aria-pressed={search}
-					aria-label="网络搜索"
+					title="快捷命令（输入 /）"
+					aria-label="快捷命令"
+					onclick={startCommand}
 				>
-					{#if searching}
-						<span class="spin"><LoaderCircle size={15} /></span>
-					{:else}
-						<Search size={15} />
-					{/if}
-					<span>网络搜索</span>
+					<svg
+						width="12"
+						height="12"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path d="M15 4 9 20" />
+					</svg>
+					<span>命令</span>
 				</button>
-			{/if}
-			<span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
-		</div>
-		<div class="composer-actions">
-			{#if busy}
-				<button
-					type="button"
-					class="btn btn-primary btn-stop"
-					onclick={onStop}
-					aria-label="停止生成"
-					title="停止生成"
-				>
-					<Square size={12} fill="currentColor" strokeWidth={0} aria-hidden="true" />
-					<span>停止</span>
-				</button>
-			{:else}
-				<button
-					type="button"
-					class="btn btn-primary btn-send"
-					onclick={submit}
-					disabled={disabled || text.trim() === ''}
-					aria-label="发送"
-				>
-					<Send size={14} aria-hidden="true" />
-					<span>发送</span>
-				</button>
-			{/if}
+				{#if searchSupported}
+					<button
+						type="button"
+						class="composer-tool-btn"
+						class:active={search}
+						title="发送时附带网络搜索"
+						onclick={toggleSearch}
+						disabled={searching}
+						aria-pressed={search}
+						aria-label="网络搜索"
+					>
+						{#if searching}
+							<span class="spin"><LoaderCircle size={15} /></span>
+						{:else}
+							<Search size={15} />
+						{/if}
+						<span>网络搜索</span>
+					</button>
+				{/if}
+				<span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
+			</div>
+			<div class="composer-actions">
+				{#if busy}
+					<button
+						type="button"
+						class="btn btn-primary btn-stop"
+						onclick={onStop}
+						aria-label="停止生成"
+						title="停止生成"
+					>
+						<Square size={12} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+						<span>停止</span>
+					</button>
+				{:else}
+					<button
+						type="button"
+						class="btn btn-primary btn-send"
+						onclick={submit}
+						disabled={disabled || text.trim() === ''}
+						aria-label="发送"
+					>
+						<Send size={14} aria-hidden="true" />
+						<span>发送</span>
+					</button>
+				{/if}
+			</div>
 		</div>
 	</div>
-</div>
 {/if}
 
 <style>

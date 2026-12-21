@@ -9,14 +9,7 @@ export type InspectorTab = 'state' | 'wardrobe' | 'timeline' | 'context';
 
 /** 设置浮层的分组。 */
 export type SettingsSectionId =
-	| 'model'
-	| 'behavior'
-	| 'memory'
-	| 'theme'
-	| 'profile'
-	| 'data'
-	| 'monitor'
-	| 'about';
+	'model' | 'behavior' | 'memory' | 'theme' | 'profile' | 'data' | 'monitor' | 'about';
 
 /** 命令面板中的一条真实动作（由宿主拼装，禁止假动作）。 */
 export interface CommandItem {
@@ -94,9 +87,21 @@ export const TAB_META: Record<TabId, TabMeta> = {
 		place: 'inspector'
 	},
 	world: { id: 'world', label: '世界书', icon: 'book-open', primary: 'world', place: 'main' },
-	prompts: { id: 'prompts', label: '提示词', icon: 'file-text', primary: 'characters', place: 'main' },
+	prompts: {
+		id: 'prompts',
+		label: '提示词',
+		icon: 'file-text',
+		primary: 'characters',
+		place: 'main'
+	},
 	memory: { id: 'memory', label: '记忆', icon: 'brain', primary: 'memory', place: 'main' },
-	monitor: { id: 'monitor', label: '监控', icon: 'activity', primary: 'settings', place: 'settings' },
+	monitor: {
+		id: 'monitor',
+		label: '监控',
+		icon: 'activity',
+		primary: 'settings',
+		place: 'settings'
+	},
 	transfer: {
 		id: 'transfer',
 		label: '导入导出',
@@ -104,7 +109,13 @@ export const TAB_META: Record<TabId, TabMeta> = {
 		primary: 'characters',
 		place: 'main'
 	},
-	settings: { id: 'settings', label: '设置', icon: 'settings', primary: 'settings', place: 'settings' }
+	settings: {
+		id: 'settings',
+		label: '设置',
+		icon: 'settings',
+		primary: 'settings',
+		place: 'settings'
+	}
 };
 
 /** 二级导航：一级入口下的内容页。 */
@@ -145,24 +156,66 @@ export const SETTINGS_GROUPS: readonly {
 	{
 		label: '模型与能力',
 		items: [
-			{ id: 'model', label: '模型服务', desc: '服务商 / 模型 / 决策模型', icon: 'layers', group: '模型与能力' },
-			{ id: 'behavior', label: '搜索与 AI 行为', desc: '联网搜索 / 工具 / 流式输出', icon: 'globe', group: '模型与能力' },
-			{ id: 'memory', label: '记忆与压缩', desc: '长期记忆 / 上下文压缩', icon: 'brain', group: '模型与能力' },
-			{ id: 'monitor', label: '监控', desc: '用量图表 / 运行指标', icon: 'activity', group: '模型与能力' }
+			{
+				id: 'model',
+				label: '模型服务',
+				desc: '服务商 / 模型 / 决策模型',
+				icon: 'layers',
+				group: '模型与能力'
+			},
+			{
+				id: 'behavior',
+				label: '搜索与 AI 行为',
+				desc: '联网搜索 / 工具 / 流式输出',
+				icon: 'globe',
+				group: '模型与能力'
+			},
+			{
+				id: 'memory',
+				label: '记忆与压缩',
+				desc: '长期记忆 / 上下文压缩',
+				icon: 'brain',
+				group: '模型与能力'
+			},
+			{
+				id: 'monitor',
+				label: '监控',
+				desc: '用量图表 / 运行指标',
+				icon: 'activity',
+				group: '模型与能力'
+			}
 		]
 	},
 	{
 		label: 'CosBox',
 		items: [
-			{ id: 'theme', label: '主题与外观', desc: '配色预设 / 背景图 / 透明度', icon: 'palette', group: 'CosBox' },
-			{ id: 'profile', label: '角色与开发', desc: '角色名 / 开发者模式', icon: 'user', group: 'CosBox' },
+			{
+				id: 'theme',
+				label: '主题与外观',
+				desc: '配色预设 / 背景图 / 透明度',
+				icon: 'palette',
+				group: 'CosBox'
+			},
+			{
+				id: 'profile',
+				label: '角色与开发',
+				desc: '角色名 / 开发者模式',
+				icon: 'user',
+				group: 'CosBox'
+			},
 			{ id: 'about', label: '关于', desc: '版本更新 / 开源声明', icon: 'settings', group: 'CosBox' }
 		]
 	},
 	{
 		label: '工作区',
 		items: [
-			{ id: 'data', label: '工作区与同步', desc: '导入导出 / 远程同步', icon: 'package', group: '工作区' }
+			{
+				id: 'data',
+				label: '工作区与同步',
+				desc: '导入导出 / 远程同步',
+				icon: 'package',
+				group: '工作区'
+			}
 		]
 	}
 ];
@@ -170,4 +223,3 @@ export const SETTINGS_GROUPS: readonly {
 export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = SETTINGS_GROUPS.flatMap(
 	(group) => group.items
 );
-
