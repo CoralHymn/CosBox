@@ -216,12 +216,12 @@ Android 的 `versionName` / `versionCode` 由 Tauri 在构建时按 `tauri.conf.
 
 - Windows 在 Linux 上交叉编译（`cargo-xwin`），只产出 NSIS 的
   `setup.exe`。MSI 需 Windows 构建，仍走 GitHub Actions 流程。
-- 密钥未接入。接入时取消 `.cnb.yml` 里 windows / android 流水线注释掉
-  的 `imports`，密钥仓库文件里填入下列变量（与 GitHub Secrets 同名）：
-  `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`、
-  `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
-  `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。变量缺失时 Windows 不
-  生成 updater `.sig`、Android 产出未签名包。
+- 签名密钥从 CNB 密钥仓库 `dynia/secrets` 的 `cosbox.yml` 注入，变量名与
+  GitHub Secrets 同名：`TAURI_SIGNING_PRIVATE_KEY`、
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`、`ANDROID_KEYSTORE_BASE64`、
+  `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
+  密钥缺失、Windows updater `.sig` 未生成或 Android 包验签失败时，流水线直接失败，
+  不会继续发布 Release。
 
 ## 已知坑
 

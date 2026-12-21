@@ -1,8 +1,8 @@
 # CosBox CNB 流水线，对应 .github/workflows/release.yml。
 # push/PR 到 main、dev：verify；推 v* tag：verify → windows-nsis + android → release。
 # Windows 在 Linux 交叉编译 NSIS（无 MSI）；Android 用 JDK 21 / SDK 36 / NDK 27。
-# 密钥未接入：变量缺失时 Windows 不生成 .sig、Android 未签名。接入时取消
-# windows/android 流水线里注释的 imports，密钥文件变量名：
+# 签名密钥从 CNB 密钥仓库 dynia/secrets 的 cosbox.yml 注入；缺失时构建直接失败。
+# 变量名：
 #   TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 #   ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
 
@@ -79,7 +79,7 @@
       lock:
         key: cosbox-windows-$CNB_BRANCH
         wait: true
-      # imports: https://cnb.cool/<密钥仓库slug>/-/blob/main/secrets.yml
+      imports: https://cnb.cool/dynia/secrets/-/blob/main/cosbox.yml
       env:
         XWIN_CACHE_DIR: /root/.cache/xwin
       docker:
@@ -118,17 +118,17 @@
           timeout: 90m
           script: |
             set -eu
-            if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-              npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
-            else
-              echo "未配置 TAURI_SIGNING_PRIVATE_KEY，本次构建不生成 updater 签名（.sig）产物"
-              npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+            if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+              echo "缺少 TAURI_SIGNING_PRIVATE_KEY，停止构建以避免发布无更新签名的安装包" >&2
+              exit 1
             fi
+            npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
         - name: 收集产物
           script: |
             set -eu
             mkdir -p dist
             cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/* dist/
+            test -f "dist/CosBox_${CNB_BRANCH#v}_x64-setup.exe.sig"
             ls -la dist
         - name: 上传 commit 附件
           image: cnbcool/attachments:latest
@@ -161,7 +161,7 @@
       lock:
         key: cosbox-android-$CNB_BRANCH
         wait: true
-      # imports: https://cnb.cool/<密钥仓库slug>/-/blob/main/secrets.yml
+      imports: https://cnb.cool/dynia/secrets/-/blob/main/cosbox.yml
       env:
         JAVA_HOME: /opt/jdk21
         ANDROID_HOME: /opt/android-sdk
@@ -210,12 +210,12 @@
           script: npm ci
         - name: 校验 tag 与版本号
           script: node scripts/check-release-version.mjs --tag "$CNB_BRANCH"
-        - name: 写入 Android 签名配置（可选）
+        - name: 写入 Android 签名配置
           script: |
             set -eu
             if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-              echo "未配置 ANDROID_KEYSTORE_BASE64，本次构建产出未签名包"
-              exit 0
+              echo "缺少 ANDROID_KEYSTORE_BASE64，停止构建以避免发布未签名安装包" >&2
+              exit 1
             fi
             missing=0
             for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -243,6 +243,8 @@
             mkdir -p dist
             find src-tauri/gen/android/app/build/outputs -name '*.apk' -exec cp {} "dist/CosBox_${version}_arm64.apk" \;
             find src-tauri/gen/android/app/build/outputs -name '*.aab' -exec cp {} "dist/CosBox_${version}_arm64.aab" \;
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "dist/CosBox_${version}_arm64.apk"
+            jarsigner -verify "dist/CosBox_${version}_arm64.aab"
             ls -la dist
         - name: 上传 commit 附件
           image: cnbcool/attachments:latest
@@ -274,6 +276,13 @@
           type: cnb:await
           options:
             key: cosbox-android-done
+        - name: 检查 Windows 更新签名
+          script: |
+            set -eu
+            if [ -z "${WIN_SIG:-}" ]; then
+              echo "缺少 Windows updater 签名，停止发布" >&2
+              exit 1
+            fi
         - name: 计算产物文件名
           script: |
             version="${CNB_BRANCH#v}"
@@ -291,8 +300,6 @@
             commit: $CNB_COMMIT
             attachments: $WIN_EXE
         - name: 下载 Windows 签名
-          if: |
-            [ -n "$WIN_SIG" ]
           image: cnbcool/attachments:latest
           settings:
             type: DOWNLOAD
