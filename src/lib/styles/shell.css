@@ -155,8 +155,7 @@
 
 .rail-brand .brand-mark {
 	width: 18px;
-	height: 20px;
-	background: #fff;
+	height: 18px;
 }
 
 .rail-btn {
@@ -1649,7 +1648,7 @@ button.world-switcher:hover {
 
 .home-brand .brand-mark {
 	width: 30px;
-	height: 32px;
+	height: 30px;
 }
 
 .home-sub {
@@ -3331,12 +3330,6 @@ button.world-switcher:hover {
 	background: var(--accent-soft);
 	color: var(--accent);
 }
-
-.header .brand-mark,
-.home-brand .brand-mark {
-	background: var(--accent);
-}
-
 
 /* ---------- 第三阶段：内容页与分组移动端适配 ---------- */
 @media (max-width: 768px) {

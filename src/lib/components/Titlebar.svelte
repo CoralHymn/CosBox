@@ -65,7 +65,7 @@
      工作区切换唯一位于左侧工作区侧栏；这里只展示当前工作区，不提供下拉或切换。 -->
 <div class="titlebar" data-tauri-drag-region>
 	<div class="titlebar-brand" data-tauri-drag-region>
-		<span class="brand-mark" aria-hidden="true"></span>
+		<img class="brand-mark" src="/cosbox-mark.svg" alt="" width="32" height="32" />
 		<span>CosBox</span>
 	</div>
 	{#if onToggleSidebar}

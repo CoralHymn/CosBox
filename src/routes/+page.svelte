@@ -2985,7 +2985,7 @@
 	{#if entered && !tauriDesktop && !isMobile}
 		<header class="header">
 			<div class="brand">
-				<span class="brand-mark" aria-hidden="true"></span>
+				<img class="brand-mark" src="/cosbox-mark.svg" alt="" width="32" height="32" />
 				<span>CosBox</span>
 			</div>
 			<button

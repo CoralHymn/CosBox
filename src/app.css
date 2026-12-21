@@ -111,11 +111,10 @@ button:disabled {
 
 .brand-mark {
 	display: inline-block;
-	width: 24px;
-	height: 26px;
-	background: var(--accent);
-	-webkit-mask: url('/cosbox-mark.svg') center / contain no-repeat;
-	mask: url('/cosbox-mark.svg') center / contain no-repeat;
+	width: 32px;
+	height: 32px;
+	flex: none;
+	object-fit: contain;
 }
 
 .header-spacer {
