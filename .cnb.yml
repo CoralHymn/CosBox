@@ -136,6 +136,7 @@
               echo "缺少 TAURI_SIGNING_PRIVATE_KEY，停止构建以避免发布无更新签名的安装包" >&2
               exit 1
             fi
+            export TAURI_SIGNING_PRIVATE_KEY="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '\r\n')"
             npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
         - name: 收集产物
           script: |
