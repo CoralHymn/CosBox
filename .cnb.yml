@@ -267,6 +267,7 @@
         - name: 收集产物
           script: |
             set -eu
+            export PATH="/opt/jdk21/bin:$PATH"
             version="${CNB_BRANCH#v}"
             mkdir -p dist
             find src-tauri/gen/android/app/build/outputs -name '*.apk' -exec cp {} "dist/CosBox_${version}_arm64.apk" \;
