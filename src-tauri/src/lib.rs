@@ -52,6 +52,7 @@ pub fn run() {
     .plugin(sqlite::plugin())
     .invoke_handler(tauri::generate_handler![
       save_to_downloads,
+      install_android_update,
       storage_marker_exists,
       storage_marker_version,
       mark_storage_initialized,
@@ -93,5 +94,19 @@ fn save_to_downloads(filename: String, mime: String, bytes: String) -> Result<St
   {
     let _ = (filename, mime, bytes);
     Err("save_to_downloads 仅在 Android 上可用".to_string())
+  }
+}
+
+/// 把下载好的 APK 写入应用缓存并调起 Android 系统安装器。
+#[tauri::command]
+fn install_android_update(filename: String, bytes: String) -> Result<String, String> {
+  #[cfg(target_os = "android")]
+  {
+    android_save::install_update(&filename, &bytes)
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let _ = (filename, bytes);
+    Err("install_android_update 仅在 Android 上可用".to_string())
   }
 }

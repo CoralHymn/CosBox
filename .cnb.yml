@@ -252,6 +252,12 @@
             find src-tauri/gen/android/app/build/outputs -name '*.aab' -exec cp {} "dist/CosBox_${version}_arm64.aab" \;
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "dist/CosBox_${version}_arm64.apk"
             jarsigner -verify "dist/CosBox_${version}_arm64.aab"
+            node scripts/make-mobile-update-manifest.mjs \
+              --version "$version" \
+              --notes "CosBox ${version}" \
+              --file "dist/CosBox_${version}_arm64.apk" \
+              --base-url "https://cnb.cool/dynia/CosBox/-/releases/download/${CNB_BRANCH}" \
+              > dist/latest-mobile.json
             ls -la dist
         - name: 上传 commit 附件
           image: cnbcool/attachments:latest
@@ -318,6 +324,12 @@
             type: DOWNLOAD
             commit: $CNB_COMMIT
             attachments: latest.json
+        - name: 下载移动端更新清单
+          image: cnbcool/attachments:latest
+          settings:
+            type: DOWNLOAD
+            commit: $CNB_COMMIT
+            attachments: latest-mobile.json
         - name: 下载 Android 产物
           image: cnbcool/attachments:latest
           settings:
@@ -334,9 +346,9 @@
           script: |
             set -eu
             mkdir -p dist
-            mv CosBox_* latest.json dist/
+            mv CosBox_* latest.json latest-mobile.json dist/
             cd dist
-            sha256sum CosBox_* latest.json > SHA256SUMS.txt
+            sha256sum CosBox_* latest.json latest-mobile.json > SHA256SUMS.txt
             cat SHA256SUMS.txt
             cd ..
             {

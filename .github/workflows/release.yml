@@ -180,6 +180,13 @@ jobs:
           mkdir -p dist
           find src-tauri/gen/android/app/build/outputs -name '*.apk' -exec cp {} "dist/CosBox_${version}_arm64.apk" \;
           find src-tauri/gen/android/app/build/outputs -name '*.aab' -exec cp {} "dist/CosBox_${version}_arm64.aab" \;
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "dist/CosBox_${version}_arm64.apk"
+          node scripts/make-mobile-update-manifest.mjs \
+            --version "$version" \
+            --notes "CosBox ${version}" \
+            --file "dist/CosBox_${version}_arm64.apk" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
+            > dist/latest-mobile.json
           ls -la dist
 
       - uses: actions/upload-artifact@v4

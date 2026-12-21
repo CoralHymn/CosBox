@@ -86,13 +86,15 @@ SemVer（xyz）。当前 `0.0.5`（测试版）。升级时四处保持一致：
 
 ### 更新机制
 
-采用官方 `tauri-plugin-updater`（仅桌面端；Android/iOS 走应用商店或手动安装渠道）。
+桌面端采用官方 `tauri-plugin-updater`；Android 通过 Release 下载 APK 后手动安装，iOS 走应用商店渠道。
 更新清单和安装包都放在 Release 中：
 
 - 中国大陆：优先从 CNB Release 下载。
 - 其他地区：优先从 GitHub Release 下载。
 - 首选源失败时自动尝试另一个源。
 - 客户端每次检查及下载前实时探测公共 IP 国家码，不缓存地区结果。
+- 桌面端使用 `latest.json` 由 Tauri updater 签名校验并安装。
+- Android 使用 `latest-mobile.json` 下载 APK，校验 SHA-256 后写入应用缓存并调起系统安装器。
 - `tauri.conf.json` 的默认端点作为 GitHub 兜底：
   `https://github.com/CoralHymn/CosBox/releases/latest/download/latest.json`。
 
@@ -102,7 +104,7 @@ SemVer（xyz）。当前 `0.0.5`（测试版）。升级时四处保持一致：
 2. 创建并推送 `v<x.y.z>` Tag。CNB 与 GitHub 的 Tag 流水线会自动：
    - 构建 Windows 安装包和 updater 签名；
    - 构建 Android APK/AAB；
-   - 为各自 Release 生成 `latest.json`，清单中的安装包地址指向对应 Release；
+   - 为各自 Release 生成 `latest.json` 与 `latest-mobile.json`，清单中的安装包地址指向对应 Release；
    - 创建 Release 并上传安装包、签名、清单和校验和。
 3. 客户端在「设置 → 关于」手动检查（启动时也会静默检查一次），
    签名校验通过后从所选 Release 下载安装并自动重启。
@@ -140,7 +142,7 @@ Release 附件需要可被客户端匿名下载。若 GitHub 或 CNB 仓库仍�
    `npm run check` / `lint` / `test` / `build`，任一失败即停止。
 2. **Windows**：构建 NSIS + MSI，并用仓库密钥生成 updater 签名（`.sig`）。
 3. **Android**：构建 arm64 的签名 APK + AAB（`--target aarch64`）。
-4. **发布**：创建 GitHub Release，上传全部安装包、签名、`latest.json` 与 `SHA256SUMS.txt`。
+4. **发布**：创建 GitHub Release，上传全部安装包、签名、`latest.json`、`latest-mobile.json` 与 `SHA256SUMS.txt`。
 
 Release 同时是分发与自动更新渠道。流水线会上传安装包、updater 签名和
 `latest.json`；客户端按网络地区选择 CNB 或 GitHub 下载。仓库与 Release 必须允许

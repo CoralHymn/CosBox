@@ -109,6 +109,39 @@ pub fn save_to_downloads(filename: &str, mime: &str, bytes_base64: &str) -> Resu
   result
 }
 
+/// 把 APK 写入应用缓存并调起系统安装器。
+pub fn install_update(filename: &str, bytes_base64: &str) -> Result<String, String> {
+  let vm = JAVA_VM
+    .get()
+    .ok_or_else(|| "JavaVM 尚未初始化（app_lib 未加载）".to_string())?;
+  let mut env = vm.attach_current_thread().map_err(|err| err.to_string())?;
+  let class = bridge_class(&mut env)?;
+  let j_filename = env.new_string(filename).map_err(|err| err.to_string())?;
+  let j_bytes = env.new_string(bytes_base64).map_err(|err| err.to_string())?;
+  let result = env
+    .call_static_method(
+      &class,
+      "installApk",
+      "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+      &[JValue::Object(&j_filename), JValue::Object(&j_bytes)],
+    )
+    .and_then(|value| value.l())
+    .map_err(|err| err.to_string());
+  let result = match result {
+    Ok(value) => value,
+    Err(err) => {
+      let detail = take_exception(&mut env);
+      return Err(format!("{err}（{detail}）"));
+    }
+  };
+  if result.is_null() {
+    return Err("Android 安装器未返回结果".to_string());
+  }
+  let value = JString::from(result);
+  let status = env.get_string(&value).map_err(|err| err.to_string())?;
+  Ok(status.to_string_lossy().to_string())
+}
+
 /// 替换文件名中的非法字符（\ / : * ? " < > | 与控制字符），
 /// 避免 MediaStore insert 抛异常或 API < 29 路径拼接逃逸目录。
 fn sanitize_filename(filename: &str) -> String {

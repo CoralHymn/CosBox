@@ -36,9 +36,11 @@
 		APP_VERSION,
 		checkForUpdate,
 		downloadAndInstall,
+		isAndroidTauri,
 		isDesktopTauri,
 		type UpdateInfo
 	} from '../platform/updater';
+	import { checkMobileUpdate, downloadMobileUpdate } from '../platform/mobile-updater';
 	import ModelCombobox from './ModelCombobox.svelte';
 
 	interface Props {
@@ -758,14 +760,14 @@
 		return '#000000';
 	}
 
-	/** 检查更新（桌面版）；Web 版提示不支持。 */
+	/** 检查更新：桌面端自动更新，Android 下载安装包。 */
 	async function checkUpdates(): Promise<void> {
 		updateBusy = true;
 		updateStatus = '';
 		updateInfo = null;
 		installProgress = '';
 		try {
-			const info = await checkForUpdate();
+			const info = isAndroidTauri() ? await checkMobileUpdate() : await checkForUpdate();
 			if (info === null) {
 				updateStatus = '已是最新版本';
 			} else {
@@ -779,21 +781,31 @@
 		}
 	}
 
-	/** 下载并安装新版本；完成后自动重启应用。 */
+	/** 桌面端下载并安装；Android 下载 APK 到系统下载目录。 */
 	async function installUpdateNow(): Promise<void> {
 		updateBusy = true;
-		installProgress = '正在下载并安装…';
+		installProgress = isAndroidTauri() ? '正在下载更新包…' : '正在下载并安装…';
 		updateStatus = '';
+		const updateProgress = (progress: { downloaded: number; total: number | null }): void => {
+			if (progress.total !== null && progress.total > 0) {
+				const percent = Math.min(100, Math.round((progress.downloaded / progress.total) * 100));
+				installProgress = `${isAndroidTauri() ? '正在下载更新包' : '正在下载并安装'}… ${percent}%`;
+			} else {
+				installProgress = isAndroidTauri() ? '正在下载更新包…' : '正在下载并安装…';
+			}
+		};
 		try {
-			await downloadAndInstall((progress) => {
-				if (progress.total !== null && progress.total > 0) {
-					const percent = Math.min(100, Math.round((progress.downloaded / progress.total) * 100));
-					installProgress = `正在下载并安装… ${percent}%`;
-				} else {
-					installProgress = '正在下载并安装…';
-				}
-			});
-			// 正常流程会在安装完成后自动重启，这里到不了。
+			if (isAndroidTauri()) {
+				const result = await downloadMobileUpdate(updateProgress);
+				installProgress = '';
+				updateStatus =
+					result.status === 'permission_required'
+						? '请允许安装未知应用后再次点击更新'
+						: '已打开安装程序';
+			} else {
+				await downloadAndInstall(updateProgress);
+				// 正常流程会在安装完成后自动重启，这里到不了。
+			}
 		} catch (err) {
 			installProgress = '';
 			updateStatus = `更新失败：${err instanceof Error ? err.message : '未知错误'}`;
@@ -1614,16 +1626,22 @@
 		<p class="muted" style="margin: 0 0 10px;">
 			CosBox v{APP_VERSION}（测试版）。{isDesktopTauri()
 				? '更新检查地址：GitHub / CNB Release'
-				: 'Web 与移动端不支持自动更新，请使用桌面版。'}
+				: isAndroidTauri()
+					? 'Android 更新包从 GitHub / CNB Release 下载'
+					: 'Web 版不支持自动更新，请使用桌面版或 Android 端。'}
 		</p>
-		{#if isDesktopTauri()}
+		{#if isDesktopTauri() || isAndroidTauri()}
 			<div class="row-actions">
 				<button class="btn" onclick={checkUpdates} disabled={updateBusy}>
 					{updateBusy && updateInfo === null ? '检查中…' : '检查更新'}
 				</button>
 				{#if updateInfo !== null}
 					<button class="btn btn-primary" onclick={installUpdateNow} disabled={updateBusy}>
-						{installProgress !== '' ? installProgress : `立即更新到 v${updateInfo.version}`}
+						{installProgress !== ''
+							? installProgress
+							: isAndroidTauri()
+								? '更新'
+								: `立即更新到 v${updateInfo.version}`}
 					</button>
 				{/if}
 				{#if updateStatus}

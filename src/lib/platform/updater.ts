@@ -50,6 +50,11 @@ export function isDesktopTauri(): boolean {
 	);
 }
 
+/** 是否运行在 Tauri Android WebView 内。 */
+export function isAndroidTauri(): boolean {
+	return isTauri() && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+}
+
 /** 国家码是否属于中国大陆。 */
 export function isMainlandCountry(country: string | undefined): boolean {
 	return country?.trim().toUpperCase() === 'CN';
@@ -113,7 +118,8 @@ export async function detectUpdateRegion(): Promise<UpdateRegion> {
 	return isMainlandCountry(country) ? 'cn' : 'global';
 }
 
-async function resolveCnbManifestUrl(): Promise<string> {
+/** 解析 CNB 最新 Release 中指定附件的下载地址。 */
+export async function resolveCnbReleaseAssetUrl(filename: string): Promise<string> {
 	const { platformFetch } = await import('./http');
 	const response = await platformFetch(CNB_LATEST_RELEASE_URL, {
 		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -128,7 +134,11 @@ async function resolveCnbManifestUrl(): Promise<string> {
 	if (tag === null) {
 		throw new Error('无法解析 CNB 最新 Release 标签');
 	}
-	return buildCnbManifestUrl(tag);
+	return `${CNB_RELEASE_DOWNLOAD_BASE}/${encodeURIComponent(tag)}/${encodeURIComponent(filename)}`;
+}
+
+async function resolveCnbManifestUrl(): Promise<string> {
+	return resolveCnbReleaseAssetUrl('latest.json');
 }
 
 async function checkUpdateFromBestSource(): Promise<TauriUpdate | null> {
