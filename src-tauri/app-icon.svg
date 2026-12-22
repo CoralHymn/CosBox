@@ -72,7 +72,7 @@
   <rect width="512" height="512" rx="112" fill="#FFFFFF" />
 
   <!-- Artwork stays inside the central safe area on every platform. -->
-  <g transform="translate(256 256) scale(0.78) translate(-256 -260)">
+  <g transform="translate(256 256) scale(0.88) translate(-256 -260)">
     <!-- Main rounded isometric cube with negative-space speech bubble cutout -->
     <g clip-path="url(#cb-hex-clip)" mask="url(#cb-bubble-mask)">
       <!-- Top face -->
