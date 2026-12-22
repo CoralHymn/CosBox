@@ -12,6 +12,7 @@
 	import type { ClothingItem, LocationDef } from '../core/types';
 	import { getEditionRules } from '../platform/edition';
 	import { buildAutocompleteSuggestions } from '../utils/autocomplete';
+	import ModelPicker, { type ModelPickerOption } from './ModelPicker.svelte';
 
 	interface Props {
 		disabled: boolean;
@@ -32,6 +33,10 @@
 		onOpenStateSheet?: () => void;
 		onAdvanceTime?: (minutes: number) => void | Promise<void>;
 		onNotify?: (message: string) => void;
+		/** 输入框模型切换。 */
+		modelOptions?: ModelPickerOption[];
+		modelValue?: string;
+		onSelectModel?: (value: string) => void;
 	}
 
 	let {
@@ -47,7 +52,10 @@
 		mobile = false,
 		onOpenStateSheet,
 		onAdvanceTime,
-		onNotify
+		onNotify,
+		modelOptions = [],
+		modelValue = '',
+		onSelectModel
 	}: Props = $props();
 	let text = $state('');
 	let search = $state(false);
@@ -254,6 +262,17 @@
 				{/each}
 			</div>
 		{/if}
+		{#if modelOptions.length > 0}
+			<div class="mp-model-row">
+				<ModelPicker
+					options={modelOptions}
+					value={modelValue}
+					onSelect={(value) => onSelectModel?.(value)}
+					disabled={disabled || busy}
+					mobile
+				/>
+			</div>
+		{/if}
 		<div class="mp-comp-row">
 			<button
 				type="button"
@@ -346,6 +365,14 @@
 			}}></textarea>
 		<div class="composer-toolbar">
 			<div class="composer-tools-left">
+				{#if modelOptions.length > 0}
+					<ModelPicker
+						options={modelOptions}
+						value={modelValue}
+						onSelect={(value) => onSelectModel?.(value)}
+						disabled={disabled || busy}
+					/>
+				{/if}
 				<button
 					type="button"
 					class="composer-tool-btn"
@@ -416,6 +443,13 @@
 {/if}
 
 <style>
+	.mp-model-row {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		margin: -2px 0 4px;
+	}
+
 	.spin {
 		display: inline-flex;
 		animation: spin 1s linear infinite;

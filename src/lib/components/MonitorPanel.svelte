@@ -103,7 +103,7 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="监控"
-		subtitle="记录工具调用、补调重试与文本兜底等运行指标。「文本兜底」相关计数若持续飙升，说明模型在主流程偷懒不发结构化 tool_calls，可到「设置 → 搜索与 AI 行为」关闭「文本形式工具调用双通道」强制只走 JSON。"
+		subtitle="记录工具调用、补调重试与文本兜底等运行指标。「文本兜底」相关计数若持续飙升，说明模型在主流程偷懒不发结构化 tool_calls，可到「设置 → AI 行为」关闭「文本形式工具调用双通道」强制只走 JSON。"
 		badge={`${turns.length} 轮样本`}
 	>
 		{#snippet actions()}

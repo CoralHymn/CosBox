@@ -7,11 +7,24 @@ import {
 	isDeepSeekModel,
 	LLM_PROVIDER_PRESETS,
 	normalizeLlmConfig,
-	upgradeLegacyProxyBaseUrl
+	upgradeLegacyProxyBaseUrl,
+	type LlmProviderPreset
 } from './providers';
 import { DEFAULT_LLM_CONFIG } from './types';
 
 describe('LLM_PROVIDER_PRESETS', () => {
+	it('支持可选的展示元数据', () => {
+		const preset: LlmProviderPreset = {
+			...findProviderPreset('openai')!,
+			description: 'OpenAI 模型服务',
+			icon: 'globe',
+			docsUrl: 'https://platform.openai.com/docs'
+		};
+		expect(preset.description).toBe('OpenAI 模型服务');
+		expect(preset.icon).toBe('globe');
+		expect(preset.docsUrl).toBe('https://platform.openai.com/docs');
+	});
+
 	it('每个预设字段完整且 id 唯一', () => {
 		const ids = new Set<string>();
 		for (const preset of LLM_PROVIDER_PRESETS) {

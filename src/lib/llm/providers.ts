@@ -22,6 +22,12 @@ export interface LlmProviderPreset {
 	models: string[];
 	/** 是否需要 API Key。 */
 	requiresApiKey: boolean;
+	/** 可选展示说明。 */
+	description?: string;
+	/** 可选图标名；可使用 IconName，也允许上层传入自定义图标标识。 */
+	icon?: string;
+	/** 可选服务商文档地址。 */
+	docsUrl?: string;
 	/** 备注（选填）。 */
 	notes?: string;
 }

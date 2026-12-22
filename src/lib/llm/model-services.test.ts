@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bindingValue,
+	deriveModelPickerOptions,
 	ensureModelServiceBindings,
 	findModelEntry,
 	findModelService,
+	groupModelServicesByProvider,
 	normalizeModelEntry,
 	normalizeModelService,
 	parseBindingValue,
+	resolveModelPickerOption,
 	resolveServiceConfig
 } from './model-services';
 import { DEFAULT_LLM_CONFIG } from './types';
@@ -297,6 +300,243 @@ describe('ensureModelServiceBindings', () => {
 			agentModelEntryId: 'missing'
 		});
 		expect(migrated.agentModelEntryId).toBe('m1');
+	});
+});
+
+describe('groupModelServicesByProvider', () => {
+	it('demo 与 custom 独立分组，其余账号按 providerId 合并', () => {
+		const deepseekMain = service({ id: 'ds-main', label: 'DeepSeek 主账号' });
+		const deepseekBackup = service({ id: 'ds-backup', label: 'DeepSeek 备用账号' });
+		const demo = service({
+			id: 'demo',
+			label: '演示账号',
+			provider: 'demo',
+			providerId: 'custom',
+			models: [{ id: 'demo-model', model: 'demo' }]
+		});
+		const custom = service({
+			id: 'local',
+			label: '本地网关',
+			providerId: 'custom',
+			models: [{ id: 'local-model', model: 'llama3' }]
+		});
+		const unknown = service({
+			id: 'unknown',
+			label: '私有网关',
+			providerId: 'private-gateway',
+			models: [{ id: 'private-model', model: 'private-model' }]
+		});
+		const groups = groupModelServicesByProvider({
+			...BASE,
+			modelServices: [deepseekMain, demo, custom, deepseekBackup, unknown],
+			agentModelId: 'ds-backup',
+			agentModelEntryId: 'm2'
+		});
+
+		expect(groups.map((group) => group.key)).toEqual([
+			'deepseek',
+			'demo',
+			'custom',
+			'private-gateway'
+		]);
+		expect(groups[0]).toMatchObject({
+			providerId: 'deepseek',
+			providerLabel: 'DeepSeek',
+			services: [deepseekMain, deepseekBackup],
+			modelCount: 4,
+			activeServiceId: 'ds-backup'
+		});
+		expect(groups[1]).toMatchObject({
+			providerId: 'custom',
+			providerLabel: '演示模式',
+			services: [demo],
+			modelCount: 1,
+			activeServiceId: ''
+		});
+		expect(groups[2]).toMatchObject({
+			providerId: 'custom',
+			providerLabel: '自定义',
+			services: [custom],
+			modelCount: 1,
+			activeServiceId: ''
+		});
+		expect(groups[3]).toMatchObject({
+			providerId: 'private-gateway',
+			providerLabel: '自定义',
+			modelCount: 1
+		});
+	});
+
+	it('没有已保存服务时用顶层主配置生成默认分组', () => {
+		const groups = groupModelServicesByProvider({ ...BASE, modelServices: [] });
+		expect(groups).toHaveLength(1);
+		expect(groups[0]).toMatchObject({
+			key: 'deepseek',
+			providerLabel: 'DeepSeek',
+			modelCount: 1,
+			activeServiceId: 'default'
+		});
+		expect(groups[0]!.services[0]).toMatchObject({
+			id: 'default',
+			label: '默认模型',
+			models: [{ id: 'm-default', model: BASE.model }]
+		});
+	});
+});
+
+describe('deriveModelPickerOptions', () => {
+	it('展开服务与模型条目，并补齐展示字段和全局数值回退', () => {
+		const options = deriveModelPickerOptions({
+			...BASE,
+			modelServices: [
+				service({
+					id: 'ds-main',
+					label: 'DeepSeek 主账号',
+					models: [
+						{
+							id: 'flash',
+							model: 'deepseek-v4-flash',
+							contextWindow: 128_000,
+							maxTokens: 2048
+						},
+						{ id: 'pro', model: 'deepseek-v4-pro' }
+					]
+				}),
+				service({
+					id: 'demo',
+					label: '演示账号',
+					provider: 'demo',
+					providerId: 'custom',
+					models: [{ id: 'demo-model', model: 'demo' }]
+				}),
+				service({
+					id: 'local',
+					label: '本地网关',
+					providerId: 'custom',
+					models: [{ id: 'local-model', model: 'llama3' }]
+				})
+			]
+		});
+
+		expect(options).toEqual([
+			{
+				value: 'ds-main::flash',
+				serviceId: 'ds-main',
+				entryId: 'flash',
+				providerId: 'deepseek',
+				providerLabel: 'DeepSeek',
+				accountLabel: 'DeepSeek 主账号',
+				model: 'deepseek-v4-flash',
+				contextWindow: 128_000,
+				maxTokens: 2048
+			},
+			{
+				value: 'ds-main::pro',
+				serviceId: 'ds-main',
+				entryId: 'pro',
+				providerId: 'deepseek',
+				providerLabel: 'DeepSeek',
+				accountLabel: 'DeepSeek 主账号',
+				model: 'deepseek-v4-pro',
+				contextWindow: BASE.modelContextWindow,
+				maxTokens: BASE.maxTokens
+			},
+			{
+				value: 'demo::demo-model',
+				serviceId: 'demo',
+				entryId: 'demo-model',
+				providerId: 'custom',
+				providerLabel: '演示模式',
+				accountLabel: '演示账号',
+				model: 'demo',
+				contextWindow: BASE.modelContextWindow,
+				maxTokens: BASE.maxTokens
+			},
+			{
+				value: 'local::local-model',
+				serviceId: 'local',
+				entryId: 'local-model',
+				providerId: 'custom',
+				providerLabel: '自定义',
+				accountLabel: '本地网关',
+				model: 'llama3',
+				contextWindow: BASE.modelContextWindow,
+				maxTokens: BASE.maxTokens
+			}
+		]);
+	});
+
+	it('modelServices 为空时回退顶层主配置或 demo 选项', () => {
+		expect(deriveModelPickerOptions({ ...BASE, modelServices: undefined })).toEqual([
+			{
+				value: 'default::m-default',
+				serviceId: 'default',
+				entryId: 'm-default',
+				providerId: 'deepseek',
+				providerLabel: 'DeepSeek',
+				accountLabel: '默认模型',
+				model: BASE.model,
+				contextWindow: BASE.modelContextWindow,
+				maxTokens: BASE.maxTokens
+			}
+		]);
+		const demo = deriveModelPickerOptions({ ...DEFAULT_LLM_CONFIG, modelServices: [] });
+		expect(demo).toHaveLength(1);
+		expect(demo[0]).toMatchObject({
+			value: 'default::m-default',
+			providerId: 'custom',
+			providerLabel: '演示模式',
+			accountLabel: '默认模型',
+			model: DEFAULT_LLM_CONFIG.model
+		});
+	});
+});
+
+describe('resolveModelPickerOption', () => {
+	const config = {
+		...BASE,
+		modelServices: [service({ id: 'ds' }), service({ id: 'local', providerId: 'custom' })],
+		agentModelId: 'ds',
+		agentModelEntryId: 'm2'
+	};
+
+	it('显式值优先，缺省或非法值回退当前绑定', () => {
+		expect(resolveModelPickerOption(config, 'ds::m1')).toMatchObject({
+			serviceId: 'ds',
+			entryId: 'm1'
+		});
+		expect(resolveModelPickerOption(config)).toMatchObject({
+			serviceId: 'ds',
+			entryId: 'm2'
+		});
+		expect(resolveModelPickerOption(config, 'missing')).toMatchObject({
+			serviceId: 'ds',
+			entryId: 'm2'
+		});
+	});
+
+	it('绑定条目缺失时取该服务首条，服务缺失时取首个选项', () => {
+		expect(resolveModelPickerOption({ ...config, agentModelEntryId: 'missing' })).toMatchObject({
+			serviceId: 'ds',
+			entryId: 'm1'
+		});
+		expect(resolveModelPickerOption({ ...config, agentModelId: 'missing' })).toMatchObject({
+			serviceId: 'ds',
+			entryId: 'm1'
+		});
+		expect(resolveModelPickerOption({ ...config, agentModelId: '' })).toMatchObject({
+			serviceId: 'ds',
+			entryId: 'm1'
+		});
+	});
+
+	it('回退顶层配置时可解析默认选项，没有模型条目时返回 null', () => {
+		expect(resolveModelPickerOption({ ...BASE, modelServices: [] })).toMatchObject({
+			value: 'default::m-default'
+		});
+		expect(
+			resolveModelPickerOption({ ...BASE, modelServices: [service({ models: [] })] })
+		).toBeNull();
 	});
 });
 

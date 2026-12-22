@@ -1,5 +1,6 @@
 /** 支持的网页搜索服务商。 */
-export type WebSearchProvider = 'tavily' | 'serper' | 'brave';
+export type WebSearchProvider =
+	'tavily' | 'firecrawl' | 'exa' | 'parallel' | 'tinyfish' | 'serper' | 'brave';
 
 /** 网页搜索配置（挂在 LlmConfig.webSearch 下）。 */
 export interface WebSearchConfig {

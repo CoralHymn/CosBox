@@ -130,7 +130,7 @@ test('移动端：设置根 Tab 原生分组列表与独立详情页', async ({ 
 	await expect(detail).toBeVisible();
 	await expect(detail.locator('.mp-header-title')).toHaveText('模型服务');
 	await expect(page.locator('.mp-tabbar')).toHaveCount(0);
-	await expect(detail.getByText('模型服务管理')).toBeVisible();
+	await expect(detail.getByText('连接提供商')).toBeVisible();
 	await expect(detail.getByRole('button', { name: '返回设置' })).toBeVisible();
 
 	// 返回键逐层回退：详情页 → 设置列表 → 对话列表。

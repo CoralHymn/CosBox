@@ -19,6 +19,7 @@
 	import ChatInput from './ChatInput.svelte';
 	import Icon from './Icon.svelte';
 	import MessageBubble from './MessageBubble.svelte';
+	import type { ModelPickerOption } from './ModelPicker.svelte';
 
 	interface Props {
 		conversation: ChatMessageView[];
@@ -71,6 +72,10 @@
 		onAdvanceTime?: (minutes: number) => void | Promise<void>;
 		/** 移动端快捷操作轻提示。 */
 		onNotify?: (message: string) => void;
+		/** 输入框模型切换。 */
+		modelOptions?: ModelPickerOption[];
+		modelValue?: string;
+		onSelectModel?: (value: string) => void;
 	}
 
 	let {
@@ -102,7 +107,10 @@
 		mobile = false,
 		onOpenStateSheet,
 		onAdvanceTime,
-		onNotify
+		onNotify,
+		modelOptions = [],
+		modelValue = '',
+		onSelectModel
 	}: Props = $props();
 	let listEl = $state<HTMLDivElement | null>(null);
 	/** 输入框当前草稿（供预览）。 */
@@ -511,6 +519,9 @@
 					{onOpenStateSheet}
 					{onAdvanceTime}
 					{onNotify}
+					{modelOptions}
+					{modelValue}
+					{onSelectModel}
 				/>
 			</div>
 		</div>

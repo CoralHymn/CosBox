@@ -38,11 +38,11 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		keywords: ['决策', '模型', 'Jev', 'System One', '状态']
 	},
 	{
-		id: 'behavior.search',
-		section: 'behavior',
-		title: '联网搜索',
-		description: '搜索服务与 API Key',
-		keywords: ['搜索', '联网', 'web search', 'API Key']
+		id: 'web-search.provider',
+		section: 'websearch',
+		title: '网页搜索提供商',
+		description: '免密钥搜索与提供商切换',
+		keywords: ['搜索', '联网', '网页搜索', 'web search', 'Exa', 'Firecrawl', 'Parallel', 'Tavily', 'TinyFish']
 	},
 	{
 		id: 'behavior.stream',

@@ -4,6 +4,7 @@
 	import {
 		bindingValue,
 		AGENT_MODEL_LABEL,
+		groupModelServicesByProvider,
 		type ModelEntryDraft,
 		normalizeModelService,
 		parseBindingValue
@@ -17,7 +18,6 @@
 		type LlmConfig,
 		type ModelService
 	} from '../llm/types';
-	import type { WebSearchProvider } from '../search/types';
 	import type { SettingsSectionId } from '../nav';
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
 	import type { SyncConflictChoice, SyncResult } from '../sync/sync-service';
@@ -42,6 +42,7 @@
 	} from '../platform/updater';
 	import { checkMobileUpdate, downloadMobileUpdate } from '../platform/mobile-updater';
 	import ModelCombobox from './ModelCombobox.svelte';
+	import Icon from './Icon.svelte';
 
 	interface Props {
 		config: LlmConfig;
@@ -152,6 +153,10 @@
 	/** 服务编辑草稿（复用 provider/baseUrl/apiKey/model 等字段）。 */
 	let serviceEditorOpen = $state(false);
 	let editingServiceId = $state<string | null>(null);
+	let modelView = $state<'grid' | 'provider' | 'account'>('grid');
+	let selectedProviderKey = $state('');
+	let modelProviderQuery = $state('');
+	let modelDetailQuery = $state('');
 	let serviceLabel = $state('');
 	let serviceNote = $state('');
 	let serviceMaxTokens = $state<number | undefined>(undefined);
@@ -185,12 +190,6 @@
 		{ key: 'err', label: '错误', rgba: false }
 	];
 
-	/** 网络搜索配置草稿。 */
-	let searchEnabled = $state(false);
-	let searchProvider = $state<WebSearchProvider>('tavily');
-	let searchApiKey = $state('');
-	let searchMaxResults = $state(5);
-
 	const currentPreset = $derived(findProviderPreset(presetSelection));
 	/** 模型候选：拉取到列表后优先使用服务端列表，否则回退预设建议。 */
 	const modelCandidates = $derived(
@@ -205,6 +204,35 @@
 			}))
 		)
 	);
+
+	const modelProviderGroups = $derived(
+		groupModelServicesByProvider({
+			...config,
+			modelServices: services,
+			agentModelId,
+			agentModelEntryId
+		})
+	);
+	const filteredModelProviderGroups = $derived.by(() => {
+		const q = modelProviderQuery.trim().toLowerCase();
+		if (q === '') return modelProviderGroups;
+		return modelProviderGroups.filter((group) =>
+			`${group.providerLabel} ${group.providerId}`.toLowerCase().includes(q)
+		);
+	});
+	const selectedModelProvider = $derived(
+		modelProviderGroups.find((group) => group.key === selectedProviderKey) ?? null
+	);
+	const selectedProviderModels = $derived.by(() => {
+		const group = selectedModelProvider;
+		if (group === null) return [];
+		const q = modelDetailQuery.trim().toLowerCase();
+		return group.services.flatMap((service) =>
+			(service.models ?? [])
+				.filter((entry) => q === '' || entry.model.toLowerCase().includes(q))
+				.map((entry) => ({ service, entry }))
+		);
+	});
 
 	$effect(() => {
 		presetSelection =
@@ -237,10 +265,6 @@
 		decisionModel = decision.model;
 		decisionUseProxy = decision.useProxy === true;
 		decisionThreshold = decision.threshold;
-		searchEnabled = config.webSearch.enabled;
-		searchProvider = config.webSearch.provider;
-		searchApiKey = config.webSearch.apiKey;
-		searchMaxResults = config.webSearch.maxResults;
 		profileName = profile.name;
 		devMode = developerMode;
 		syncEnabled = syncSettings.enabled;
@@ -399,12 +423,7 @@
 			modelServices: services.map((service) => ({ ...service })),
 			agentModelId,
 			agentModelEntryId,
-			webSearch: {
-				enabled: searchEnabled,
-				provider: searchProvider,
-				apiKey: searchApiKey.trim(),
-				maxResults: Math.min(10, Math.max(1, Math.floor(searchMaxResults)))
-			}
+			webSearch: { ...config.webSearch }
 		};
 	}
 
@@ -561,6 +580,13 @@
 		}
 		availableModels = [];
 		modelContexts = {};
+		selectedProviderKey =
+			service === null
+				? CUSTOM_PROVIDER_ID
+				: service.provider === 'demo'
+					? 'demo'
+					: service.providerId;
+		modelView = 'account';
 		serviceEditorOpen = true;
 	}
 
@@ -648,6 +674,7 @@
 			await persistModelConfig();
 			serviceEditorOpen = false;
 			editingServiceId = null;
+			modelView = selectedProviderKey ? 'provider' : 'grid';
 		} finally {
 			savingService = false;
 		}
@@ -822,7 +849,116 @@
 	</p>
 
 	{#if show('model')}
-	<div class="card" data-settings-item="model.services">
+		{#if modelView === 'grid'}
+			<div class="model-providers-view" data-settings-item="model.services">
+				<div class="model-providers-toolbar">
+					<div class="search-box model-provider-search">
+						<Icon name="search" size={14} />
+						<input bind:value={modelProviderQuery} placeholder="搜索提供商" aria-label="搜索提供商" />
+					</div>
+				</div>
+				<div class="model-provider-grid">
+					<button type="button" class="model-provider-card add-provider-card" onclick={() => openServiceEditor(null)}>
+						<span class="provider-add-icon">＋</span>
+						<strong>连接提供商</strong>
+						<small>API 密钥或自定义端点</small>
+					</button>
+					{#each filteredModelProviderGroups as group (group.key)}
+						{@const preset = group.key === 'demo' || group.key === CUSTOM_PROVIDER_ID ? null : findProviderPreset(group.key)}
+						<button
+							type="button"
+							class="model-provider-card"
+							class:active={group.activeServiceId !== ''}
+							onclick={() => {
+								selectedProviderKey = group.key;
+								modelDetailQuery = '';
+								modelView = 'provider';
+							}}
+						>
+							<span class="provider-card-top">
+								<span class="provider-card-icon"><Icon name="layers" size={20} /></span>
+								{#if group.activeServiceId !== ''}
+									<span class="badge-pill ok">使用中</span>
+								{:else}
+									<span class="badge-pill">已连接</span>
+								{/if}
+							</span>
+							<strong class="provider-card-title">{group.providerLabel}</strong>
+							<span class="provider-card-desc">{preset?.description ?? preset?.notes ?? 'OpenAI 兼容服务'}</span>
+							<span class="provider-card-foot">
+								<span>{group.services.length} 个账号</span>
+								<span>{group.modelCount} 个模型</span>
+							</span>
+						</button>
+					{/each}
+				</div>
+				{#if filteredModelProviderGroups.length === 0}
+					<p class="empty-hint">没有匹配的提供商</p>
+				{/if}
+			</div>
+		{:else if modelView === 'provider' && selectedModelProvider !== null}
+			{@const group = selectedModelProvider}
+			{@const preset = group.key === 'demo' || group.key === CUSTOM_PROVIDER_ID ? null : findProviderPreset(group.key)}
+			<div class="model-provider-detail" data-settings-item="model.services">
+				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}>‹ 提供商</button>
+				<div class="provider-detail-head">
+					<div class="provider-detail-title">
+						<span class="provider-card-icon"><Icon name="layers" size={22} /></span>
+						<div>
+							<h2>{group.providerLabel}</h2>
+							<p>{preset?.description ?? preset?.notes ?? 'OpenAI 兼容服务'}</p>
+						</div>
+					</div>
+					<button type="button" class="btn" onclick={() => openServiceEditor(null)}>＋ 添加账号</button>
+				</div>
+
+				<section class="provider-detail-section">
+					<div class="provider-section-head"><h3>账号</h3><span>{group.services.length}</span></div>
+					<div class="provider-account-list">
+						{#each group.services as service (service.id)}
+							<div class="provider-account-row" class:active={service.id === agentModelId}>
+								<span class="provider-account-mark"><Icon name="user" size={16} /></span>
+								<span class="provider-account-copy">
+									<strong>{service.label}</strong>
+									<small>{service.apiKey ? 'API 密钥已保存' : service.provider === 'demo' ? '内置离线演示' : '未填写 API 密钥'}</small>
+								</span>
+								{#if service.id === agentModelId}<span class="badge-pill ok">使用中</span>{/if}
+								<button type="button" class="btn btn-small" onclick={() => openServiceEditor(service)}>编辑</button>
+								<button type="button" class="btn btn-small btn-danger" onclick={() => void deleteService(service)}>移除</button>
+							</div>
+						{/each}
+					</div>
+				</section>
+
+				<section class="provider-detail-section">
+					<div class="provider-section-head">
+						<h3>可用模型</h3>
+						<div class="provider-model-tools">
+							<div class="search-box model-search">
+								<Icon name="search" size={13} />
+								<input bind:value={modelDetailQuery} placeholder="筛选模型…" aria-label="筛选模型" />
+							</div>
+						</div>
+					</div>
+					<div class="provider-model-list">
+						{#each selectedProviderModels as { service, entry } (service.id + '::' + entry.id)}
+							<div class="provider-model-row" class:current={service.id === agentModelId && (entry.id === agentModelEntryId || (agentModelEntryId === '' && entry.id === service.models[0]?.id))}>
+								<span class="provider-model-copy">
+									<strong>{entry.model}</strong>
+									<small>{service.label}{entry.contextWindow !== undefined ? ` · ${Math.round(entry.contextWindow / 1000)}K 上下文` : ''}{entry.maxTokens !== undefined ? ` · 输出 ${entry.maxTokens}` : ''}</small>
+								</span>
+								{#if service.id === agentModelId && (entry.id === agentModelEntryId || (agentModelEntryId === '' && entry.id === service.models[0]?.id))}
+									<span class="badge-pill ok">当前</span>
+								{:else}
+									<button type="button" class="btn btn-small" onclick={() => setAgentModel(bindingValue(service.id, entry.id))}>使用</button>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
+			</div>
+		{:else}
+			<div class="card" data-settings-item="model.services">
 		<h3 class="card-title">模型服务管理</h3>
 		<p class="muted" style="margin: 0 0 12px;">
 			把「服务商 + Key」保存为一个连接，下面挂多个可选模型（Key
@@ -1114,6 +1250,7 @@
 						onclick={() => {
 							serviceEditorOpen = false;
 							editingServiceId = null;
+							modelView = selectedProviderKey ? 'provider' : 'grid';
 						}}>取消</button
 					>
 				</div>
@@ -1140,7 +1277,9 @@
 			</p>
 		</div>
 	</div>
+	{/if}
 
+	{#if modelView === 'grid'}
 	<div class="card" data-settings-item="model.decision">
 		<h3 class="card-title">决策模型</h3>
 		<p class="muted" style="margin: 0 0 10px;">
@@ -1154,6 +1293,7 @@
 				class="input"
 				bind:value={decisionBaseUrl}
 				placeholder={DEFAULT_DECISION_MODEL_CONFIG.baseUrl}
+				onchange={() => void persistModelConfig()}
 			/>
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;">
@@ -1162,6 +1302,7 @@
 				class="checkbox"
 				type="checkbox"
 				bind:checked={decisionUseProxy}
+				onchange={() => void persistModelConfig()}
 			/>
 			<label for="decision-use-proxy" class="muted"
 				>通过内置软件通道转发（浏览器直连被 CORS 拦截时勾选）</label
@@ -1176,6 +1317,7 @@
 					type="password"
 					bind:value={decisionApiKey}
 					placeholder="ts_..."
+					onchange={() => void persistModelConfig()}
 				/>
 			</div>
 			<div class="field">
@@ -1185,6 +1327,7 @@
 					class="input"
 					bind:value={decisionModel}
 					placeholder={DEFAULT_DECISION_MODEL_CONFIG.model}
+					onchange={() => void persistModelConfig()}
 				/>
 			</div>
 		</div>
@@ -1198,6 +1341,7 @@
 				step="0.05"
 				bind:value={decisionThreshold}
 				style="width: 100%;"
+				onchange={() => void persistModelConfig()}
 			/>
 			<p class="muted" style="margin-top: 2px;">
 				决策模型判定「需要同步」的概率达到阈值时，才进入状态补执行。
@@ -1208,52 +1352,9 @@
 		</p>
 	</div>
 	{/if}
+	{/if}
 
 	{#if show('behavior')}
-	<div class="card" data-settings-item="behavior.search">
-		<h3 class="card-title">网络搜索</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			发送消息时可附带实时搜索结果注入上下文（Tavily / Serper / Brave）。
-		</p>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<input id="search-enabled" class="checkbox" type="checkbox" bind:checked={searchEnabled} />
-			<label for="search-enabled" class="muted">启用搜索</label>
-		</div>
-		{#if searchEnabled}
-			<div class="grid-2">
-				<div class="field">
-					<label for="search-provider">服务商</label>
-					<select id="search-provider" class="select" bind:value={searchProvider}>
-						<option value="tavily">Tavily</option>
-						<option value="serper">Serper (Google)</option>
-						<option value="brave">Brave Search</option>
-					</select>
-				</div>
-				<div class="field">
-					<label for="search-max-results">结果数（1-10）</label>
-					<input
-						id="search-max-results"
-						class="input"
-						type="number"
-						min="1"
-						max="10"
-						bind:value={searchMaxResults}
-					/>
-				</div>
-			</div>
-			<div class="field">
-				<label for="search-api-key">搜索 API Key</label>
-				<input
-					id="search-api-key"
-					class="input"
-					type="password"
-					bind:value={searchApiKey}
-					placeholder="your-api-key"
-				/>
-			</div>
-		{/if}
-	</div>
-
 	<div class="card">
 		<h3 class="card-title">AI 行为</h3>
 		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.stream">
@@ -1701,7 +1802,7 @@
 		</div>
 	{/if}
 
-	{#if show('model') || show('behavior') || show('memory') || show('profile')}
+	{#if show('behavior') || show('memory') || show('profile')}
 		<button class="btn btn-primary" onclick={save} disabled={saving}>保存设置</button>
 	{/if}
 </div>
@@ -1823,5 +1924,279 @@
 	}
 	.credits-modal {
 		width: min(720px, 94vw);
+	}
+
+	.model-providers-view {
+		padding: 2px 0 12px;
+	}
+
+	.model-providers-toolbar {
+		display: flex;
+		justify-content: flex-end;
+		margin-bottom: 14px;
+	}
+
+	.model-provider-search {
+		width: min(280px, 100%);
+	}
+
+	.model-provider-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+	}
+
+	.model-provider-card {
+		min-height: 156px;
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+		padding: 16px;
+		border: none;
+		border-radius: 16px;
+		background: var(--surface-card);
+		box-shadow: inset 0 0 0 0.5px var(--ring-light);
+		color: var(--text-1);
+		text-align: left;
+		cursor: pointer;
+		transition: background 0.14s, transform 0.14s, box-shadow 0.14s;
+	}
+
+	.model-provider-card:hover {
+		background: color-mix(in srgb, var(--text-1) 7%, var(--bg-1));
+		transform: translateY(-1px);
+	}
+
+	.model-provider-card.active {
+		box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 35%, transparent);
+	}
+
+	.add-provider-card {
+		align-items: center;
+		justify-content: center;
+		border: 1px dashed var(--border-2);
+		background: transparent;
+		box-shadow: none;
+		text-align: center;
+	}
+
+	.provider-add-icon {
+		width: 42px;
+		height: 42px;
+		display: grid;
+		place-items: center;
+		border-radius: 12px;
+		background: var(--surface-popover);
+		color: var(--accent);
+		font-size: 22px;
+	}
+
+	.model-provider-card strong {
+		font-size: 13.5px;
+		font-weight: 600;
+	}
+
+	.model-provider-card small {
+		color: var(--text-3);
+		font-size: 11.5px;
+	}
+
+	.provider-card-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.provider-card-icon {
+		width: 38px;
+		height: 38px;
+		display: grid;
+		place-items: center;
+		border-radius: 11px;
+		background: var(--surface-popover);
+		color: var(--accent);
+		box-shadow: inset 0 0 0 0.5px var(--ring-light);
+	}
+
+	.provider-card-title {
+		margin-top: 2px;
+	}
+
+	.provider-card-desc {
+		min-height: 32px;
+		color: var(--text-3);
+		font-size: 11.5px;
+		line-height: 1.45;
+	}
+
+	.provider-card-foot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: auto;
+		padding-top: 8px;
+		border-top: 1px solid var(--border-1);
+		color: var(--text-3);
+		font-size: 10.5px;
+	}
+
+	.model-provider-detail {
+		padding: 2px 0 12px;
+	}
+
+	.provider-back-btn {
+		margin-bottom: 14px;
+		padding: 4px 0;
+		border: none;
+		background: transparent;
+		color: var(--accent);
+		font-size: 12.5px;
+		cursor: pointer;
+	}
+
+	.provider-detail-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		margin-bottom: 24px;
+	}
+
+	.provider-detail-title {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	.provider-detail-title h2 {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 650;
+	}
+
+	.provider-detail-title p {
+		margin: 3px 0 0;
+		color: var(--text-3);
+		font-size: 12px;
+	}
+
+	.provider-detail-section + .provider-detail-section {
+		margin-top: 28px;
+		padding-top: 24px;
+		border-top: 1px solid var(--border-1);
+	}
+
+	.provider-section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+
+	.provider-section-head h3 {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 600;
+	}
+
+	.provider-section-head > span {
+		color: var(--text-3);
+		font-size: 12px;
+	}
+
+	.provider-account-list,
+	.provider-model-list {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.provider-account-row,
+	.provider-model-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 12px;
+		border-radius: 12px;
+		background: var(--surface-card);
+		box-shadow: inset 0 0 0 0.5px var(--ring-light);
+	}
+
+	.provider-account-row.active,
+	.provider-model-row.current {
+		box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 35%, transparent);
+	}
+
+	.provider-account-mark {
+		width: 32px;
+		height: 32px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		border-radius: 9px;
+		background: var(--surface-popover);
+		color: var(--text-2);
+	}
+
+	.provider-account-copy,
+	.provider-model-copy {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.provider-account-copy strong,
+	.provider-model-copy strong {
+		overflow: hidden;
+		font-size: 13px;
+		font-weight: 550;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.provider-account-copy small,
+	.provider-model-copy small {
+		overflow: hidden;
+		color: var(--text-3);
+		font-size: 11px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.provider-model-tools {
+		width: min(240px, 100%);
+	}
+
+	.model-search {
+		width: 100%;
+	}
+
+	@media (max-width: 900px) {
+		.model-provider-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 620px) {
+		.model-provider-grid {
+			grid-template-columns: 1fr;
+		}
+
+		.provider-detail-head {
+			align-items: flex-start;
+			flex-direction: column;
+		}
+
+		.provider-account-row,
+		.provider-model-row {
+			flex-wrap: wrap;
+		}
 	}
 </style>

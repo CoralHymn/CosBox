@@ -8,6 +8,7 @@
 	import SettingsSearch from './settings/SettingsSearch.svelte';
 	import ProfileSettings from './settings/pages/ProfileSettings.svelte';
 	import AboutSettings from './settings/pages/AboutSettings.svelte';
+	import WebSearchSettings from './settings/pages/WebSearchSettings.svelte';
 	import type { SettingsSearchItem } from '../settings/search';
 	import type { AppProfile } from '../stores/settings.svelte';
 	import type { LlmConfig } from '../llm/types';
@@ -242,6 +243,8 @@
 					<ProfileSettings {profile} {developerMode} {onSaveProfile} {onSaveDeveloperMode} />
 				{:else if section === 'about'}
 					<AboutSettings />
+				{:else if section === 'websearch'}
+					<WebSearchSettings {config} {onAutoSaveConfig} />
 				{:else if section === 'monitor'}
 					<div class="legacy-settings-page">{@render monitor()}</div>
 				{:else}

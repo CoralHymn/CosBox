@@ -1,7 +1,15 @@
 import type { IconName } from '../components/icons';
 
 export type SettingsSectionId =
-	'model' | 'behavior' | 'memory' | 'theme' | 'profile' | 'data' | 'monitor' | 'about';
+	| 'model'
+	| 'websearch'
+	| 'behavior'
+	| 'memory'
+	| 'theme'
+	| 'profile'
+	| 'data'
+	| 'monitor'
+	| 'about';
 
 export interface SettingsSectionMeta {
 	id: SettingsSectionId;
@@ -32,13 +40,22 @@ export const SETTINGS_GROUPS: readonly SettingsGroupMeta[] = [
 				keywords: ['模型', '服务商', 'API Key', '端点', '智能体', '决策模型']
 			},
 			{
-				id: 'behavior',
-				label: '搜索与 AI 行为',
-				desc: '联网搜索 / 工具 / 流式输出',
+				id: 'websearch',
+				label: '网页搜索',
+				desc: '免密钥搜索提供商',
 				icon: 'globe',
 				group: '模型与能力',
 				kind: 'single',
-				keywords: ['搜索', '联网', '工具', '流式', '状态', '审批']
+				keywords: ['网页搜索', '联网', 'Exa', 'Firecrawl', 'Parallel', 'Tavily', 'TinyFish']
+			},
+			{
+				id: 'behavior',
+				label: 'AI 行为',
+				desc: '工具 / 流式输出 / 状态审批',
+				icon: 'brain',
+				group: '模型与能力',
+				kind: 'single',
+				keywords: ['工具', '流式', '状态', '审批', 'AI 行为']
 			},
 			{
 				id: 'memory',

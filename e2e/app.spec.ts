@@ -20,9 +20,9 @@ const SAMPLE_CARD = JSON.stringify({
 	}
 });
 
-/** 在当前设置页通过「模型服务管理」添加一个 DeepSeek 服务并绑定全部角色。 */
+/** 在当前设置页通过「模型提供商」添加一个 DeepSeek 服务并绑定全部角色。 */
 async function addDeepSeekService(page: Page): Promise<void> {
-	await page.getByRole('button', { name: /添加模型服务/ }).click();
+	await page.getByRole('button', { name: '连接提供商' }).click();
 	await page.locator('#svc-provider').selectOption('deepseek');
 	await page.locator('#svc-api-key').fill('test-key');
 	await page.locator('#svc-model').fill('deepseek-v4-flash');
@@ -434,7 +434,7 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'model');
-	await page.getByRole('button', { name: /添加模型服务/ }).click();
+	await page.getByRole('button', { name: '连接提供商' }).click();
 	await page.locator('#svc-provider').selectOption('deepseek');
 	await expect(page.locator('#svc-base-url')).toHaveValue('https://api.deepseek.com/v1');
 
@@ -1371,7 +1371,7 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'model');
-	await page.getByRole('button', { name: /添加模型服务/ }).click();
+	await page.getByRole('button', { name: '连接提供商' }).click();
 	await page.locator('#svc-provider').selectOption('deepseek');
 	await page.locator('#svc-api-key').fill('test-key');
 
@@ -1723,4 +1723,30 @@ test('设置：关于使用真实 Logo，搜索框只有一层焦点描边', asy
 	expect(styles.outline).toBe('none');
 	expect(styles.shadow).toBe('none');
 	expect(styles.boxShadow).not.toBe('none');
+});
+
+test('输入框：模型选择器展示当前模型并可用键盘关闭', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	const trigger = page.getByRole('button', { name: '切换模型' });
+	await expect(trigger).toBeVisible();
+	await trigger.click();
+	const picker = page.getByRole('dialog', { name: '切换模型' });
+	await expect(picker).toBeVisible();
+	await expect(picker.getByRole('option').first()).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(picker).toHaveCount(0);
+});
+
+test('网页搜索：免密钥提供商卡片可直接启用', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openSettings(page, 'websearch');
+	for (const label of ['Tavily', 'Firecrawl', 'Exa', 'Parallel', 'TinyFish']) {
+		await expect(page.locator('.web-search-card').filter({ hasText: label })).toContainText('无需密钥即可使用');
+	}
+	await page.locator('.web-search-card').filter({ hasText: 'Exa' }).getByRole('button', { name: '使用' }).click();
+	await expect(page.locator('.web-search-card.selected')).toContainText('Exa');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('button', { name: '网络搜索' })).toBeVisible();
 });

@@ -56,7 +56,12 @@
 	import { sanitizeAssistantText } from '../lib/llm/message-time';
 	import { OpenAiCompatibleClient } from '../lib/llm/openai-client';
 	import { findProviderPreset } from '../lib/llm/providers';
-	import { resolveServiceConfig } from '../lib/llm/model-services';
+	import {
+		deriveModelPickerOptions,
+		parseBindingValue,
+		resolveModelPickerOption,
+		resolveServiceConfig
+	} from '../lib/llm/model-services';
 	import { fetchModelList, testConnection, type FetchedModel } from '../lib/llm/model-service';
 	import type { DecisionDebugView } from '../lib/llm/state-decision';
 	import {
@@ -79,6 +84,7 @@
 	import { validateSnapshotGraph } from '../lib/core/snapshot';
 	import type { SearchResult } from '../lib/search/types';
 	import { WebSearchClient } from '../lib/search/search-client';
+	import { isWebSearchConfigured } from '../lib/search/providers';
 	import type { AppProfile } from '../lib/stores/settings.svelte';
 	import { CharacterManager } from '../lib/manager/character-manager';
 	import { applySlashCommand, parseSlashCommand, type SlashCommand } from '../lib/utils/slash';
@@ -138,6 +144,7 @@
 	import SettingsSearch from '../lib/components/settings/SettingsSearch.svelte';
 	import ProfileSettings from '../lib/components/settings/pages/ProfileSettings.svelte';
 	import AboutSettings from '../lib/components/settings/pages/AboutSettings.svelte';
+	import WebSearchSettings from '../lib/components/settings/pages/WebSearchSettings.svelte';
 	import type { SettingsSearchItem } from '../lib/settings/search';
 	import StatePanel from '../lib/components/StatePanel.svelte';
 	import Toasts from '../lib/components/Toasts.svelte';
@@ -343,6 +350,8 @@
 	}
 	/** 当前实际使用的智能体配置（上下文用量面板按它展示模型/窗口/费用）。 */
 	const activeChatConfig = $derived(agentConfig());
+	const modelPickerOptions = $derived(deriveModelPickerOptions(settings.config));
+	const activeModelOption = $derived(resolveModelPickerOption(settings.config));
 
 	const providerLabel = $derived.by(() => {
 		const chat = agentConfig();
@@ -356,9 +365,7 @@
 		return chat.model || 'OpenAI-compatible';
 	});
 
-	const searchSupported = $derived(
-		settings.config.webSearch.enabled && settings.config.webSearch.apiKey.trim() !== ''
-	);
+	const searchSupported = $derived(isWebSearchConfigured(settings.config.webSearch));
 
 	/** 对话里展示的角色发送者名：优先角色档案名，其次状态属性 name。 */
 	const assistantName = $derived(
@@ -2408,6 +2415,23 @@
 		}
 	}
 
+	async function handleAgentModelChange(value: string): Promise<void> {
+		const parsed = parseBindingValue(value);
+		if (parsed === null || busy) {
+			return;
+		}
+		try {
+			await settings.saveConfig({
+				...settings.config,
+				agentModelId: parsed.serviceId,
+				agentModelEntryId: parsed.entryId
+			});
+			toasts.success('模型已切换');
+		} catch (err) {
+			toasts.error(err);
+		}
+	}
+
 	async function handleSaveProfile(profile: AppProfile): Promise<void> {
 		try {
 			await settings.saveProfile(profile);
@@ -2917,6 +2941,8 @@
 		/>
 	{:else if section === 'about'}
 		<AboutSettings />
+	{:else if section === 'websearch'}
+		<WebSearchSettings config={settings.config} onAutoSaveConfig={handleAutoSaveConfig} />
 	{:else if section === 'monitor'}
 		{@render monitorPanel()}
 	{:else}
@@ -3010,6 +3036,9 @@
 				toasts.success(`世界时间推进 ${minutes} 分钟`);
 			}}
 			onNotify={(message) => toasts.push('info', message)}
+			modelOptions={modelPickerOptions}
+			modelValue={activeModelOption?.value ?? ''}
+			onSelectModel={(value) => void handleAgentModelChange(value)}
 		/>
 	{:else if tab === 'character'}
 		<CharacterProfilePanel
@@ -3130,6 +3159,9 @@
 				toasts.success(`世界时间推进 ${minutes} 分钟`);
 			}}
 			onNotify={(message) => toasts.push('info', message)}
+			modelOptions={modelPickerOptions}
+			modelValue={activeModelOption?.value ?? ''}
+			onSelectModel={(value) => void handleAgentModelChange(value)}
 		/>
 	{/if}
 {/snippet}
