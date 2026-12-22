@@ -928,6 +928,23 @@ button:disabled {
 	flex: 1;
 	overflow-y: auto;
 	padding: 14px 16px;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-strong) transparent;
+	scrollbar-gutter: stable;
+}
+
+.prompt-modal-body::-webkit-scrollbar {
+	width: 6px;
+}
+
+.prompt-modal-body::-webkit-scrollbar-thumb {
+	background: color-mix(in srgb, var(--border-strong) 75%, transparent);
+	border: none;
+	border-radius: 999px;
+}
+
+.prompt-modal-body::-webkit-scrollbar-track {
+	background: transparent;
 }
 
 .prompt-modal-body pre {
@@ -1201,12 +1218,6 @@ button:disabled {
 
 .key-value-row .value-input {
 	width: 100%;
-}
-
-.checkbox {
-	accent-color: var(--accent);
-	width: 15px;
-	height: 15px;
 }
 
 ::-webkit-scrollbar {

@@ -28,6 +28,7 @@
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import OutfitSlotPicker from './OutfitSlotPicker.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import Select from './Select.svelte';
 
 	interface Props {
 		outfit: OutfitState;
@@ -329,18 +330,14 @@
 									/>
 								</div>
 								<div class="row-col-kind">
-									<select
-										class="select"
+									<Select
 										value={row.kind}
-										onchange={(event) => {
-											row.kind = event.currentTarget.value as ClothingKind;
+										options={rules.clothingKinds.map((kind) => ({ value: kind, label: kindLabels[kind] }))}
+										onChange={(value) => {
+											row.kind = value as ClothingKind;
 											commitWardrobe();
 										}}
-									>
-										{#each rules.clothingKinds as kind (kind)}
-											<option value={kind}>{kindLabels[kind]}</option>
-										{/each}
-									</select>
+									/>
 								</div>
 								<div class="row-col-name">
 									<input
@@ -389,11 +386,12 @@
 			</div>
 			<div class="field">
 				<label for="new-item-kind">衣物类型</label>
-				<select id="new-item-kind" class="select" bind:value={draftKind}>
-					{#each rules.clothingKinds as kind (kind)}
-						<option value={kind}>{kindLabels[kind]}</option>
-					{/each}
-				</select>
+				<Select
+					id="new-item-kind"
+					value={draftKind}
+					options={rules.clothingKinds.map((kind) => ({ value: kind, label: kindLabels[kind] }))}
+					onChange={(value) => (draftKind = value as ClothingKind)}
+				/>
 			</div>
 			<div class="field">
 				<label for="new-item-name">衣物名</label>

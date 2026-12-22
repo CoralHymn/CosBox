@@ -14,6 +14,7 @@
 	import { resolveLocationPlace } from '../core/state';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import Select from './Select.svelte';
 
 	interface Props {
 		places: LocationDef[];
@@ -225,24 +226,21 @@
 		<h3 class="card-title">当前所在地</h3>
 		<div class="field">
 			<label for="current-place">地点</label>
-			<select
+			<Select
 				id="current-place"
-				class="select"
 				value={currentId}
-				onchange={(event) => {
-					const value = (event.currentTarget as HTMLSelectElement).value;
+				options={[
+					...places.map((place) => ({ value: place.id, label: placeLabel(place.category, place.name) })),
+					{ value: 'custom', label: '自定义…' }
+				]}
+				onChange={(value) => {
 					if (value === 'custom') {
 						currentId = 'custom';
 					} else {
 						commitCurrent(value);
 					}
 				}}
-			>
-				{#each places as place (place.id)}
-					<option value={place.id}>{placeLabel(place.category, place.name)}</option>
-				{/each}
-				<option value="custom">自定义…</option>
-			</select>
+			/>
 		</div>
 		{#if currentId === 'custom'}
 			<div class="grid-2">

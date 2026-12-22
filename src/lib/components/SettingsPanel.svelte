@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { X } from '@lucide/svelte';
+	import { Eye, EyeOff, X } from '@lucide/svelte';
 	import { requestConfirmation } from '../stores/confirm.svelte';
 	import { findModelInfo } from '../llm/model-info';
 	import {
-		bindingValue,
 		groupModelServicesByProvider,
 		type ModelEntryDraft,
-		normalizeModelService,
-		parseBindingValue
+		normalizeModelService
 	} from '../llm/model-services';
 	import type { FetchedModel } from '../llm/model-service';
 	import { CUSTOM_PROVIDER_ID, findProviderPreset, LLM_PROVIDER_PRESETS } from '../llm/providers';
@@ -42,6 +40,8 @@
 	} from '../platform/updater';
 	import { checkMobileUpdate, downloadMobileUpdate } from '../platform/mobile-updater';
 	import ModelCombobox from './ModelCombobox.svelte';
+	import Select from './Select.svelte';
+	import Checkbox from './Checkbox.svelte';
 	import Icon from './Icon.svelte';
 	import { newId } from '../utils/id';
 
@@ -766,17 +766,6 @@
 		await persistModelConfig();
 	}
 
-	/** 智能体绑定：下拉值为 `服务id::模型条目id`。 */
-	function setAgentModel(value: string): void {
-		const parsed = parseBindingValue(value);
-		if (parsed === null) {
-			return;
-		}
-		agentModelId = parsed.serviceId;
-		agentModelEntryId = parsed.entryId;
-		void persistModelConfig();
-	}
-
 	/** 模型服务管理区改动即时落库（静默保存，失败由父级提示）。 */
 	async function persistModelConfig(): Promise<void> {
 		try {
@@ -938,7 +927,6 @@
 						<button
 							type="button"
 							class="model-provider-card"
-							class:active={group.activeServiceId !== ''}
 							onclick={() => {
 								selectedProviderKey = group.key;
 								modelDetailQuery = '';
@@ -947,11 +935,7 @@
 						>
 							<span class="provider-card-top">
 								<span class="provider-card-icon"><Icon name="layers" size={20} /></span>
-								{#if group.activeServiceId !== ''}
-									<span class="badge-pill ok">使用中</span>
-								{:else}
-									<span class="badge-pill">已连接</span>
-								{/if}
+								<span class="badge-pill">已连接</span>
 							</span>
 							<strong class="provider-card-title">{group.providerLabel}</strong>
 							<span class="provider-card-desc">{preset?.description ?? preset?.notes ?? 'OpenAI 兼容服务'}</span>
@@ -986,13 +970,12 @@
 					<div class="provider-section-head"><h3>账号</h3><span>{group.services.length}</span></div>
 					<div class="provider-account-list">
 						{#each group.services as service (service.id)}
-							<div class="provider-account-row" class:active={service.id === agentModelId}>
+							<div class="provider-account-row">
 								<span class="provider-account-mark"><Icon name="user" size={16} /></span>
 								<span class="provider-account-copy">
 									<strong>{service.label}</strong>
 									<small>{service.apiKey ? 'API 密钥已保存' : service.provider === 'demo' ? '内置离线演示' : '未填写 API 密钥'}</small>
 								</span>
-								{#if service.id === agentModelId}<span class="badge-pill ok">使用中</span>{/if}
 								{#if service.enabled === false}<span class="badge-pill">已停用</span>{/if}
 								<button type="button" class="btn btn-small" onclick={() => openServiceEditor(service)}>编辑</button>
 								<button type="button" class="btn btn-small" onclick={() => void toggleServiceEnabled(service)}>{service.enabled === false ? '启用' : '停用'}</button>
@@ -1014,17 +997,20 @@
 					</div>
 					<div class="provider-model-list">
 						{#each selectedProviderModels as { service, entry } (service.id + '::' + entry.id)}
-							<div class="provider-model-row" class:current={service.id === agentModelId && (entry.id === agentModelEntryId || (agentModelEntryId === '' && entry.id === service.models[0]?.id))}>
+							<div class="provider-model-row" class:hidden={entry.hidden === true}>
 								<span class="provider-model-copy">
 									<strong>{entry.model}</strong>
 									<small>{service.label}{entry.contextWindow !== undefined ? ` · ${Math.round(entry.contextWindow / 1000)}K 上下文` : ''}{entry.maxTokens !== undefined ? ` · 输出 ${entry.maxTokens}` : ''}</small>
 								</span>
-								{#if service.id === agentModelId && (entry.id === agentModelEntryId || (agentModelEntryId === '' && entry.id === service.models[0]?.id))}
-									<span class="badge-pill ok">当前</span>
-								{:else}
-									<button type="button" class="btn btn-small" onclick={() => setAgentModel(bindingValue(service.id, entry.id))}>使用</button>
-								{/if}
-								<button type="button" class="btn btn-small" onclick={() => void toggleModelHidden(service, entry.id)}>{entry.hidden ? '显示' : '隐藏'}</button>
+								<button
+									type="button"
+									class="provider-model-visibility"
+									aria-label={entry.hidden ? '显示模型' : '隐藏模型'}
+									title={entry.hidden ? '显示模型' : '隐藏模型'}
+									onclick={() => void toggleModelHidden(service, entry.id)}
+								>
+									{#if entry.hidden}<EyeOff size={16} />{:else}<Eye size={16} />{/if}
+								</button>
 							</div>
 						{/each}
 					</div>
@@ -1055,9 +1041,13 @@
 						</label>
 						<label class="editor-field">
 							<span>API 协议</span>
-							<select id="svc-protocol" class="select" bind:value={serviceProtocol} disabled={editingServiceId !== null}>
-								<option value="openai-chat">OpenAI Chat Completions</option>
-							</select>
+							<Select
+								id="svc-protocol"
+								value={serviceProtocol}
+								options={[{ value: 'openai-chat', label: 'OpenAI Chat Completions' }]}
+								disabled={editingServiceId !== null}
+								onChange={(value) => (serviceProtocol = value as 'openai-chat')}
+							/>
 						</label>
 						<label class="editor-field">
 							<span>显示名称</span>
@@ -1069,13 +1059,18 @@
 						</label>
 						<label class="editor-field">
 							<span>图标</span>
-							<select id="svc-icon" class="select" bind:value={serviceIcon}>
-								<option value="layers">图层</option>
-								<option value="globe">地球</option>
-								<option value="brain">智能</option>
-								<option value="user">用户</option>
-								<option value="package">服务</option>
-							</select>
+							<Select
+								id="svc-icon"
+								value={serviceIcon}
+								options={[
+									{ value: 'layers', label: '图层' },
+									{ value: 'globe', label: '地球' },
+									{ value: 'brain', label: '智能' },
+									{ value: 'user', label: '用户' },
+									{ value: 'package', label: '服务' }
+								]}
+								onChange={(value) => (serviceIcon = value)}
+							/>
 						</label>
 						<label class="editor-field">
 							<span>Base URL</span>
@@ -1087,19 +1082,21 @@
 						</label>
 					</div>
 					{#if presetSelection === CUSTOM_PROVIDER_ID}
-						<label class="editor-checkbox">
-							<input id="svc-use-proxy" class="checkbox" type="checkbox" bind:checked={useProxy} />
-							<span>通过内置软件通道转发</span>
-						</label>
+						<Checkbox
+							id="svc-use-proxy"
+							checked={useProxy}
+							label="通过内置软件通道转发"
+							onChange={(checked) => (useProxy = checked)}
+						/>
 					{/if}
 				</section>
 
 				<section class="provider-editor-section">
 					<div class="provider-section-head">
 						<h3>模型</h3>
-						<div class="segmented" role="group" aria-label="模型列表模式">
-							<button type="button" class="seg-btn" class:active={modelDiscoveryMode === 'auto'} onclick={() => (modelDiscoveryMode = 'auto')}>自动</button>
-							<button type="button" class="seg-btn" class:active={modelDiscoveryMode === 'manual'} onclick={() => (modelDiscoveryMode = 'manual')}>手动</button>
+						<div class="row-actions provider-model-mode" role="group" aria-label="模型列表模式">
+							<button type="button" class="btn btn-small" class:btn-primary={modelDiscoveryMode === 'auto'} onclick={() => (modelDiscoveryMode = 'auto')}>自动</button>
+							<button type="button" class="btn btn-small" class:btn-primary={modelDiscoveryMode === 'manual'} onclick={() => (modelDiscoveryMode = 'manual')}>手动</button>
 						</div>
 					</div>
 					{#if modelDiscoveryMode === 'auto' && presetSelection !== 'demo'}
@@ -1110,13 +1107,18 @@
 									<p class="muted">已获取 {availableModels.length} 个模型，勾选后导入。</p>
 									<div class="fetched-model-grid">
 										{#each availableModels as fetched (fetched)}
-											<label class="fetched-model-item">
-												<input class="checkbox" type="checkbox" checked={selectedFetchedModels.includes(fetched)} onchange={(event) => {
-												const checked = event.currentTarget.checked;
-												selectedFetchedModels = checked ? [...selectedFetchedModels, fetched] : selectedFetchedModels.filter((id) => id !== fetched);
-											}} />
-												<span>{fetched}</span>
-										</label>
+											<div class="fetched-model-item">
+	<Checkbox
+		checked={selectedFetchedModels.includes(fetched)}
+		ariaLabel={`选择模型 ${fetched}`}
+		onChange={(checked) => {
+			selectedFetchedModels = checked
+				? [...selectedFetchedModels, fetched]
+				: selectedFetchedModels.filter((id) => id !== fetched);
+		}}
+	/>
+	<span>{fetched}</span>
+</div>
 									{/each}
 								</div>
 								<button type="button" class="btn btn-small" onclick={addFetchedModels} disabled={selectedFetchedModels.length === 0}>导入所选（{selectedFetchedModels.length}）</button>
@@ -1193,16 +1195,15 @@
 			/>
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input
+			<Checkbox
 				id="decision-use-proxy"
-				class="checkbox"
-				type="checkbox"
-				bind:checked={decisionUseProxy}
-				onchange={() => void persistModelConfig()}
+				checked={decisionUseProxy}
+				label="通过内置软件通道转发（浏览器直连被 CORS 拦截时勾选）"
+				onChange={(checked) => {
+					decisionUseProxy = checked;
+					void persistModelConfig();
+				}}
 			/>
-			<label for="decision-use-proxy" class="muted"
-				>通过内置软件通道转发（浏览器直连被 CORS 拦截时勾选）</label
-			>
 		</div>
 		<div class="grid-2">
 			<div class="field">
@@ -1254,43 +1255,33 @@
 	<div class="card">
 		<h3 class="card-title">AI 行为</h3>
 		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.stream">
-			<input id="stream-enabled" class="checkbox" type="checkbox" bind:checked={stream} />
-			<label for="stream-enabled" class="muted">流式输出（边生成边显示回复）</label>
+			<Checkbox id="stream-enabled" checked={stream} label="流式输出（边生成边显示回复）" onChange={(checked) => (stream = checked)} />
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.state-tools">
-			<input
+			<Checkbox
 				id="ai-tools-enabled"
-				class="checkbox"
-				type="checkbox"
-				bind:checked={allowAiStateTools}
+				checked={allowAiStateTools}
+				label="允许 AI 自主修改状态（地点 / 时间 / 穿着 / 属性）"
+				onChange={(checked) => (allowAiStateTools = checked)}
 			/>
-			<label for="ai-tools-enabled" class="muted"
-				>允许 AI 自主修改状态（地点 / 时间 / 穿着 / 属性）</label
-			>
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input
+			<Checkbox
 				id="decision-confirm"
-				class="checkbox"
-				type="checkbox"
-				bind:checked={decisionConfirm}
+				checked={decisionConfirm}
 				disabled={!allowAiStateTools}
+				label="决策模型补执行（AI 未调用工具时，由 Jev 判断并补执行状态变更）"
+				onChange={(checked) => (decisionConfirm = checked)}
 			/>
-			<label for="decision-confirm" class="muted"
-				>决策模型补执行（AI 未调用工具时，由 Jev 判断并补执行状态变更）</label
-			>
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input
+			<Checkbox
 				id="text-tool-fallback"
-				class="checkbox"
-				type="checkbox"
-				bind:checked={textToolFallback}
+				checked={textToolFallback}
 				disabled={!allowAiStateTools}
+				label="文本形式工具调用双通道（结构化调用缺失时解析文本形式调用兜底；取消勾选则强制只走 JSON）"
+				onChange={(checked) => (textToolFallback = checked)}
 			/>
-			<label for="text-tool-fallback" class="muted"
-				>文本形式工具调用双通道（结构化调用缺失时解析文本形式调用兜底；取消勾选则强制只走 JSON）</label
-			>
 		</div>
 		<p class="muted" style="margin: 0;">
 			开启后，AI
@@ -1304,22 +1295,21 @@
 	<div class="card">
 		<h3 class="card-title">长期记忆</h3>
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input id="memory-enabled" class="checkbox" type="checkbox" bind:checked={memoryEnabled} />
-			<label for="memory-enabled" class="muted"
-				>启用记忆召回（按关键词与重要度把相关记忆注入上下文）</label
-			>
+			<Checkbox
+				id="memory-enabled"
+				checked={memoryEnabled}
+				label="启用记忆召回（按关键词与重要度把相关记忆注入上下文）"
+				onChange={(checked) => (memoryEnabled = checked)}
+			/>
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="memory.auto-extract">
-			<input
+			<Checkbox
 				id="memory-auto-extract"
-				class="checkbox"
-				type="checkbox"
-				bind:checked={memoryAutoExtract}
+				checked={memoryAutoExtract}
 				disabled={!memoryEnabled}
+				label="每次回复后自动提取新记忆（消耗少量 token，可在「记忆」页审核导入）"
+				onChange={(checked) => (memoryAutoExtract = checked)}
 			/>
-			<label for="memory-auto-extract" class="muted"
-				>每次回复后自动提取新记忆（消耗少量 token，可在「记忆」页审核导入）</label
-			>
 		</div>
 		<div class="field">
 			<label for="memory-inject-limit">单次请求最多注入 {memoryInjectLimit} 条记忆</label>
@@ -1343,13 +1333,12 @@
 	<div class="card" data-settings-item="memory.compact">
 		<h3 class="card-title">上下文压缩</h3>
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input
+			<Checkbox
 				id="auto-compact-enabled"
-				class="checkbox"
-				type="checkbox"
-				bind:checked={autoCompact}
+				checked={autoCompact}
+				label="自动压缩（接近上限时总结早期对话）"
+				onChange={(checked) => (autoCompact = checked)}
 			/>
-			<label for="auto-compact-enabled" class="muted">自动压缩（接近上限时总结早期对话）</label>
 		</div>
 		<div class="field">
 			<label for="compact-threshold">触发阈值：{Math.round(compactThreshold * 100)}%</label>
@@ -1380,17 +1369,15 @@
 		</p>
 		<div class="field">
 			<label for="theme-preset">预设</label>
-			<select
+			<Select
 				id="theme-preset"
-				class="select"
 				value={themePresetId}
-				onchange={(event) => selectThemePreset((event.currentTarget as HTMLSelectElement).value)}
-			>
-				{#each THEME_PRESETS as preset (preset.id)}
-					<option value={preset.id}>{preset.label}</option>
-				{/each}
-				<option value="custom">自定义…</option>
-			</select>
+				options={[
+					...THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
+					{ value: 'custom', label: '自定义…' }
+				]}
+				onChange={selectThemePreset}
+			/>
 			<p class="muted" style="margin-top: 2px;">
 				{findThemePreset(themePresetId)?.description ?? '已进入自定义模式：改动任何颜色即生效。'}
 			</p>
@@ -1528,8 +1515,7 @@
 	<div class="card">
 		<h3 class="card-title">开发者功能</h3>
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input id="dev-mode-enabled" class="checkbox" type="checkbox" bind:checked={devMode} />
-			<label for="dev-mode-enabled" class="muted">开发者模式</label>
+			<Checkbox id="dev-mode-enabled" checked={devMode} label="开发者模式" onChange={(checked) => (devMode = checked)} />
 		</div>
 		<p class="muted" style="margin: 0;">
 			开启后，在对话页可展开查看最近一次实际发送给 AI 的完整提示词（系统消息 + 全部消息）。
@@ -1578,8 +1564,7 @@
 			</div>
 		{/if}
 		<div class="row-actions" style="margin-bottom: 10px;">
-			<input id="sync-enabled" class="checkbox" type="checkbox" bind:checked={syncEnabled} />
-			<label for="sync-enabled" class="muted">启用远程同步</label>
+			<Checkbox id="sync-enabled" checked={syncEnabled} label="启用远程同步" onChange={(checked) => (syncEnabled = checked)} />
 		</div>
 		<div class="field">
 			<label for="sync-server-url">服务器地址</label>
@@ -1664,7 +1649,7 @@
 		>
 			<div class="prompt-modal credits-modal" role="dialog" aria-label="开源协议声明">
 				<div class="prompt-modal-head">
-					<span class="prompt-modal-title">开源协议声明</span>
+					<span class="prompt-modal-title credits-title">开源协议声明</span>
 					<button class="btn btn-small" onclick={() => (showCredits = false)}>关闭</button>
 				</div>
 				<div class="prompt-modal-body">
@@ -1774,6 +1759,15 @@
 	}
 	.credits-modal {
 		width: min(720px, 94vw);
+		border-color: var(--border-2);
+		background: var(--surface-popover);
+		color: var(--text-1);
+	}
+
+	.credits-title {
+		color: var(--text-1);
+		font-size: 14px;
+		font-weight: 650;
 	}
 
 	.model-providers-view {
@@ -1816,10 +1810,6 @@
 	.model-provider-card:hover {
 		background: color-mix(in srgb, var(--text-1) 7%, var(--bg-1));
 		transform: translateY(-1px);
-	}
-
-	.model-provider-card.active {
-		box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 35%, transparent);
 	}
 
 	.add-provider-card {
@@ -1977,9 +1967,26 @@
 		box-shadow: inset 0 0 0 0.5px var(--ring-light);
 	}
 
-	.provider-account-row.active,
-	.provider-model-row.current {
-		box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 35%, transparent);
+	.provider-model-row.hidden {
+		opacity: 0.55;
+	}
+
+	.provider-model-visibility {
+		width: 30px;
+		height: 30px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--text-3);
+	}
+
+	.provider-model-visibility:hover {
+		background: var(--bg-hover);
+		color: var(--text-1);
 	}
 
 	.provider-account-mark {
@@ -2129,15 +2136,6 @@
 
 	.editor-field-wide {
 		grid-column: 1 / -1;
-	}
-
-	.editor-checkbox {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-top: 14px;
-		color: var(--text-2);
-		font-size: 12.5px;
 	}
 
 	.model-discovery-box {

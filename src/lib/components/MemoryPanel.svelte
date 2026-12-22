@@ -3,6 +3,8 @@
 	import { MEMORY_CATEGORIES, type ExtractedMemory, type MemoryEntry } from '../memory/types';
 	import { requestConfirmation } from '../stores/confirm.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import Select from './Select.svelte';
+	import Checkbox from './Checkbox.svelte';
 
 	interface Props {
 		entries: MemoryEntry[];
@@ -184,11 +186,12 @@
 			</div>
 			<div class="field">
 				<label for="mem-category">分类</label>
-				<select id="mem-category" class="select" bind:value={addCategory}>
-					{#each categories as category (category)}
-						<option value={category}>{category}</option>
-					{/each}
-				</select>
+				<Select
+					id="mem-category"
+					value={addCategory}
+					options={categories.map((category) => ({ value: category, label: category }))}
+					onChange={(value) => (addCategory = value)}
+				/>
 			</div>
 			<div class="field">
 				<label for="mem-keywords">触发关键词（逗号分隔）</label>
@@ -211,15 +214,12 @@
 						bind:value={addImportance}
 					/>
 				</div>
-				<label class="row-actions" style="gap: 5px; margin-top: 20px;">
-					<input
-						class="checkbox"
-						type="checkbox"
-						bind:checked={addPinned}
-						aria-label="置顶"
-					/>
-					<span class="muted">置顶（每次注入）</span>
-				</label>
+				<Checkbox
+					checked={addPinned}
+					label="置顶（每次注入）"
+					ariaLabel="置顶"
+					onChange={(checked) => (addPinned = checked)}
+				/>
 				<button class="btn btn-small" onclick={addEntry} disabled={adding || addContent.trim() === ''}>
 					保存
 				</button>
@@ -232,16 +232,11 @@
 			<div class="row-actions" style="margin-bottom: 8px;">
 				<h3 class="card-title" style="margin: 0;">提取候选（{candidates.length} 条）</h3>
 				<div class="row-actions" style="margin-left: auto; gap: 6px;">
-					<label class="row-actions" style="gap: 5px;">
-						<input
-							class="checkbox"
-							type="checkbox"
-							checked={selectedCount === candidates.length}
-							onchange={(event) =>
-								toggleAll((event.currentTarget as HTMLInputElement).checked)}
-						/>
-						<span class="muted">全选</span>
-					</label>
+					<Checkbox
+						checked={selectedCount === candidates.length}
+						label="全选"
+						onChange={(checked) => toggleAll(checked)}
+					/>
 					<button
 						class="btn btn-small"
 						onclick={importSelected}
@@ -254,16 +249,12 @@
 			</div>
 			{#each candidates as candidate, index (index)}
 				<div class="memory-candidate">
-					<input
-						class="checkbox"
-						type="checkbox"
+					<Checkbox
 						checked={selected[index] === true}
-						onchange={(event) => {
-							selected = selected.map((value, i) =>
-								i === index ? (event.currentTarget as HTMLInputElement).checked : value
-							);
+						ariaLabel={`选择候选 ${index + 1}`}
+						onChange={(checked) => {
+							selected = selected.map((value, i) => (i === index ? checked : value));
 						}}
-						aria-label={`选择候选 ${index + 1}`}
 					/>
 					<div style="flex: 1; min-width: 0;">
 						<p style="margin: 0 0 4px;">{candidate.content}</p>
@@ -280,20 +271,13 @@
 	{#each filtered as entry (entry.id)}
 		<div class="card memory-card">
 			<div class="row-actions memory-card-head" style="margin-bottom: 8px; gap: 6px; flex-wrap: wrap;">
-				<select
-					class="select"
+				<Select
 					style="width: auto;"
+					ariaLabel="记忆分类"
 					value={entry.category}
-					onchange={(event) =>
-						onUpdate(entry.id, {
-							category: (event.currentTarget as HTMLSelectElement).value
-						})}
-					aria-label="记忆分类"
-				>
-					{#each categories as category (category)}
-						<option value={category}>{category}</option>
-					{/each}
-				</select>
+					options={categories.map((category) => ({ value: category, label: category }))}
+					onChange={(value) => void onUpdate(entry.id, { category: value })}
+				/>
 				<input
 					class="input"
 					style="width: 90px;"
@@ -307,19 +291,12 @@
 						})}
 					aria-label="重要度"
 				/>
-				<label class="row-actions" style="gap: 5px;">
-					<input
-						class="checkbox"
-						type="checkbox"
-						checked={entry.pinned}
-						onchange={(event) =>
-							onUpdate(entry.id, {
-								pinned: (event.currentTarget as HTMLInputElement).checked
-							})}
-						aria-label="置顶"
-					/>
-					<span class="muted">置顶</span>
-				</label>
+				<Checkbox
+					checked={entry.pinned}
+					label="置顶"
+					ariaLabel="置顶"
+					onChange={(checked) => void onUpdate(entry.id, { pinned: checked })}
+				/>
 				<span class="muted" style="margin-left: auto; font-size: 12px;">
 					召回 {entry.useCount} 次
 					{#if entry.source === 'extract'} · AI 提取{/if}

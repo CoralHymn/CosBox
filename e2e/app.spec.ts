@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import {
 	APP_URL,
+	chooseSelect,
 	enterDefaultWorkspace,
+	expectSelectOption,
 	openInspectorTab,
 	openSettings,
 	openTab,
@@ -130,7 +132,7 @@ test('状态编辑生成快照并在预览中反映', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openTab(page, 'state');
-	await page.locator('#outfit-top').selectOption('custom');
+	await chooseSelect(page, '#outfit-top', '自定义…');
 	await page.locator('#outfit-top-custom').fill('红色风衣');
 	await page.getByRole('button', { name: '确定' }).click();
 
@@ -209,7 +211,7 @@ test('版本页切换回退状态与对话', async ({ page }) => {
 	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	await openTab(page, 'state');
-	await page.locator('#outfit-top').selectOption('黑色卫衣');
+	await chooseSelect(page, '#outfit-top', '黑色卫衣');
 
 	await openTab(page, 'versions');
 	await expect(page.getByText('更新穿着').first()).toBeVisible();
@@ -352,8 +354,8 @@ test('日程：条目编辑属于配置，不生成版本快照', async ({ page 
 	await openTab(page, 'schedule');
 
 	// 修改最后一条（午休）的星期：自动排序后仍在末尾，状态更新但不生成快照
-	await page.locator('.list-row select').last().selectOption('6');
-	await expect(page.locator('.list-row select').last()).toHaveValue('6');
+	await chooseSelect(page, '.list-row .schedule-day-select .select-trigger >> nth=-1', '周日');
+	await expect(page.locator('.list-row .schedule-day-select .select-trigger').last()).toContainText('周日');
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/1 快照/);
 
 	// 新增条目：行出现但快照数不变
@@ -376,7 +378,7 @@ test('地点库与衣柜的维护编辑不生成版本快照', async ({ page }) 
 	await page.locator('#new-place-desc').fill('涨潮');
 	await page.getByRole('button', { name: '添加地点' }).click();
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/1 快照/);
-	await page.locator('#current-place').selectOption({ label: '校外 > 海边' });
+	await chooseSelect(page, '#current-place', '校外 > 海边');
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/2 快照/);
 
 	// 衣柜：添加衣物是配置编辑，不生成快照；更换当前穿着才是剧情状态
@@ -386,7 +388,7 @@ test('地点库与衣柜的维护编辑不生成版本快照', async ({ page }) 
 	await page.locator('#new-item-desc').fill('修身款');
 	await page.getByRole('button', { name: '添加衣物' }).click();
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/2 快照/);
-	await page.locator('#wardrobe-top').selectOption('红色风衣');
+	await chooseSelect(page, '#wardrobe-top', '红色风衣');
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/3 快照/);
 });
 
@@ -445,6 +447,17 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 		'deepseek-v4-flash'
 	);
 	await expect(page.locator('#svc-model')).toHaveValue('');
+	await expect(page.locator('select')).toHaveCount(0);
+	const autoMode = page.getByRole('button', { name: '自动', exact: true });
+	const manualMode = page.getByRole('button', { name: '手动', exact: true });
+	await expect(autoMode).toHaveClass(/btn/);
+	await expect(manualMode).toHaveClass(/btn/);
+	await expect(autoMode).not.toHaveClass(/seg-btn/);
+	await manualMode.click();
+	await expect(manualMode).toHaveClass(/btn-primary/);
+	await autoMode.click();
+	await chooseSelect(page, '#svc-icon', '地球');
+	await expect(page.locator('#svc-icon')).toContainText('地球');
 
 	// 点击模型输入框弹出预设候选下拉
 	await page.locator('#svc-model').click();
@@ -466,6 +479,19 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 	await page.locator('#auto-compact-enabled').uncheck();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
+});
+
+test('模型服务：可用模型不提供使用操作，隐藏显示为图标', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openSettings(page, 'model');
+	await addDeepSeekService(page);
+	const row = page.locator('.provider-model-row').filter({ hasText: 'deepseek-v4-flash' });
+	await expect(row.getByRole('button', { name: '使用', exact: true })).toHaveCount(0);
+	const hide = row.getByRole('button', { name: '隐藏模型' });
+	await expect(hide.locator('svg')).toBeVisible();
+	await hide.click();
+	await expect(row.getByRole('button', { name: '显示模型' }).locator('svg')).toBeVisible();
 });
 
 test('提示词与设置：五段提示词独立编辑，角色名保存不回清', async ({ page }) => {
@@ -551,18 +577,25 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 		);
 
 	// 默认主题（The Verge 酸薄荷）
-	await expect(page.locator('#theme-preset')).toHaveValue('verge');
+	await expect(page.locator('#theme-preset')).toContainText('The Verge 酸薄荷');
 	await expect.poll(bgVar).toBe('#131313');
 	// 原有预设全部保留，并新增原型浅色。
-	const presetValues = await page
-		.locator('#theme-preset option')
-		.evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
-	expect(presetValues).toEqual(
-		expect.arrayContaining(['default', 'claude', 'discord', 'verge', 'light', 'custom'])
+	await page.locator('#theme-preset').click();
+	const presetLabels = (await page.getByRole('option').allTextContents()).map((label) => label.trim());
+	expect(presetLabels).toEqual(
+		expect.arrayContaining([
+			'CosBox 深色（旧默认）',
+			'Claude 暖奶油',
+			'Discord 深靛蓝',
+			'The Verge 酸薄荷',
+			'浅色',
+			'自定义…'
+		])
 	);
+	await page.keyboard.press('Escape');
 
 	// 原型浅色：即时应用浅色调色板与浅色外观 token。
-	await page.locator('#theme-preset').selectOption('light');
+	await chooseSelect(page, '#theme-preset', '浅色');
 	await expect.poll(bgVar).toBe('#f4f5f8');
 	await expect.poll(accentVar).toBe('#6366f1');
 	await expect
@@ -581,7 +614,7 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 		.toBe('none');
 
 	// 切换到 Discord 预设：即时应用并退出浅色外观。
-	await page.locator('#theme-preset').selectOption('discord');
+	await chooseSelect(page, '#theme-preset', 'Discord 深靛蓝');
 	await expect.poll(bgVar).toBe('#0a0d3a');
 	await expect.poll(accentVar).toBe('#5865f2');
 	await expect
@@ -592,7 +625,7 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 	await page.reload();
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'theme');
-	await expect(page.locator('#theme-preset')).toHaveValue('discord');
+	await expect(page.locator('#theme-preset')).toContainText('Discord 深靛蓝');
 	await expect.poll(bgVar).toBe('#0a0d3a');
 
 	// 恢复默认主题
@@ -1007,8 +1040,8 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 		.filter({ has: page.locator('.group-name', { hasText: '校外' }) });
 	await expect(offCampusGroup.locator('input[placeholder="地点名"]').last()).toHaveValue('海边');
 	await expect(offCampusGroup.locator('input[placeholder="分类"]').last()).toHaveValue('校外');
-	await expect(page.locator('#current-place option').filter({ hasText: '海边' })).toHaveCount(1);
-	await page.locator('#current-place').selectOption({ label: '校外 > 海边' });
+	await expectSelectOption(page, '#current-place', '校外 > 海边');
+	await chooseSelect(page, '#current-place', '校外 > 海边');
 
 	// 衣柜 tab：新增衣物并作为当前上衣
 	await openTab(page, 'wardrobe');
@@ -1016,8 +1049,10 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 	await page.locator('#new-item-name').fill('白色连衣裙');
 	await page.locator('#new-item-desc').fill('白色碎花连衣裙，及膝，裙摆很轻');
 	await page.getByRole('button', { name: '添加衣物' }).click();
-	await expect(page.locator('#wardrobe-top option[value="白色连衣裙"]')).toHaveCount(1);
-	await expect(page.locator('#wardrobe-top option[value="白色棉质内裤"]')).toHaveCount(0);
+	await expectSelectOption(page, '#wardrobe-top', '白色连衣裙');
+	await page.locator('#wardrobe-top').click();
+	await expect(page.getByRole('option', { name: '白色棉质内裤', exact: true })).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	const changfuGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '常服' }) });
@@ -1025,7 +1060,7 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 		'白色连衣裙'
 	);
 	await expect(changfuGroup.locator('input[placeholder="分类"]').last()).toHaveValue('常服');
-	await page.locator('#wardrobe-top').selectOption('白色连衣裙');
+	await chooseSelect(page, '#wardrobe-top', '白色连衣裙');
 	await expect(page.getByText('白色连衣裙：白色碎花连衣裙，及膝，裙摆很轻')).toBeVisible();
 
 	// 对话 tab 的实时预览反映新地点与衣柜
@@ -1042,7 +1077,7 @@ test('AI 地点：按古代世界观生成、勾选后一键导入', async ({ pa
 	const modal = page.locator('.ai-modal');
 	await expect(modal).toBeVisible();
 
-	await page.locator('#ai-worldview').selectOption('ancient');
+	await chooseSelect(page, '#ai-worldview', '古代');
 	await page.locator('#ai-requirements').fill('书院学园');
 	await page.getByRole('button', { name: '生成' }).click();
 
@@ -1054,9 +1089,7 @@ test('AI 地点：按古代世界观生成、勾选后一键导入', async ({ pa
 	await modal.locator('.ai-item').filter({ hasText: '马厩' }).locator('input').uncheck();
 	await page.getByRole('button', { name: /一键导入/ }).click();
 	await expect(modal).not.toBeVisible();
-	await expect(
-		page.locator('#current-place option').filter({ hasText: '书院 > 讲堂' })
-	).toHaveCount(1);
+	await expectSelectOption(page, '#current-place', '书院 > 讲堂');
 	// 地点库属于世界配置：导入不生成快照
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/1 快照/);
 });
@@ -1070,7 +1103,7 @@ test('AI 衣物：性别选项影响生成并批量导入', async ({ page }) => 
 	await expect(modal).toBeVisible();
 	await expect(page.locator('#ai-gender')).toBeVisible();
 
-	await page.locator('#ai-gender').selectOption('男');
+	await chooseSelect(page, '#ai-gender', '男');
 	await page.locator('#ai-requirements').fill('日常便服');
 	await page.getByRole('button', { name: '生成' }).click();
 
@@ -1078,7 +1111,7 @@ test('AI 衣物：性别选项影响生成并批量导入', async ({ page }) => 
 	await expect(modal.getByText(/白色连衣裙/)).toHaveCount(0);
 	await page.getByRole('button', { name: /一键导入/ }).click();
 	await expect(modal).not.toBeVisible();
-	await expect(page.locator('#wardrobe-top option[value="白衬衫"]')).toHaveCount(1);
+	await expectSelectOption(page, '#wardrobe-top', '白衬衫');
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/1 快照/);
 });
 
@@ -1248,9 +1281,7 @@ test('地点库导出与导入（JSON 模板）', async ({ page }) => {
 		buffer: Buffer.from(template, 'utf8')
 	});
 	await expect(page.getByText(/已导入 1 项到地点库/)).toBeVisible();
-	await expect(
-		page.locator('#current-place option').filter({ hasText: '测试 > 测试地点' })
-	).toHaveCount(1);
+	await expectSelectOption(page, '#current-place', '测试 > 测试地点');
 });
 
 test('衣柜导出与导入（JSON 模板）', async ({ page }) => {
@@ -1275,7 +1306,7 @@ test('衣柜导出与导入（JSON 模板）', async ({ page }) => {
 		buffer: Buffer.from(template, 'utf8')
 	});
 	await expect(page.getByText(/已导入 1 项到衣柜/)).toBeVisible();
-	await expect(page.locator('#wardrobe-top option[value="测试衬衫"]')).toHaveCount(1);
+	await expectSelectOption(page, '#wardrobe-top', '测试衬衫');
 });
 
 test('日程表导出与导入（JSON 模板）', async ({ page }) => {
@@ -1522,7 +1553,7 @@ test('角色入口：单角色档案展示真实档案与状态摘要，并直�
 	await expect(page.locator('#outfit-top')).toBeVisible();
 	// 在角色状态页完成一次真实换装并生成快照。
 	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
-	await page.locator('#outfit-top').selectOption('黑色卫衣');
+	await chooseSelect(page, '#outfit-top', '黑色卫衣');
 	await expect
 		.poll(async () => page.locator('.chip').filter({ hasText: '快照' }).textContent())
 		.toContain(String((snapshotsBefore ? parseInt(snapshotsBefore, 10) : 1) + 1));
@@ -1734,29 +1765,70 @@ test('设置：关于使用真实 Logo，搜索框只有一层焦点描边', asy
 	expect(styles.boxShadow).not.toBe('none');
 });
 
+test('设置：开源协议声明使用主题色', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openSettings(page, 'about');
+	await page.getByRole('button', { name: '查看声明' }).click();
+	const dialog = page.getByRole('dialog', { name: '开源协议声明' });
+	await expect(dialog).toBeVisible();
+	const colors = await page.evaluate(() => {
+		const probe = document.createElement('span');
+		document.body.append(probe);
+		probe.style.color = 'var(--accent)';
+		const accent = getComputedStyle(probe).color;
+		probe.style.color = 'var(--text-1)';
+		const text = getComputedStyle(probe).color;
+		probe.remove();
+		return { accent, text };
+	});
+	await expect(dialog.locator('.credits-title')).toHaveCSS('color', colors.text);
+	await expect(dialog.locator('.credit-name').first()).toHaveCSS('color', colors.accent);
+});
+
 test('输入框：模型选择器展示当前模型并可用键盘关闭', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
+	for (let i = 0; i < 10; i += 1) {
+		await page.getByPlaceholder(/输入消息/).fill(`滚动测试 ${i + 1}`);
+		await page.getByRole('button', { name: '发送' }).click();
+		await expect(page.locator('.message.assistant')).toHaveCount(i + 1);
+	}
+	await page.waitForTimeout(700);
 	const trigger = page.getByRole('button', { name: '切换模型' });
 	await expect(trigger).toBeVisible();
-	const placement = await page.locator('.composer-actions').evaluate((el) => {
-		const modelTrigger = el.querySelector<HTMLElement>('.model-picker-trigger');
-		const modelPicker = el.querySelector<HTMLElement>('.model-picker');
-		const send = el.querySelector<HTMLElement>('[aria-label="发送"]');
-		const style = modelTrigger === null ? null : getComputedStyle(modelTrigger);
-		return {
-			immediatelyBeforeSend: modelPicker?.nextElementSibling === send,
-			borderWidth: style?.borderTopWidth,
-			boxShadow: style?.boxShadow
-		};
+	const modelBox = await page.locator('.composer-actions .model-picker').boundingBox();
+	const sendBox = await page.locator('.composer-actions [aria-label="发送"]').boundingBox();
+	expect(modelBox).not.toBeNull();
+	expect(sendBox).not.toBeNull();
+	const gap = sendBox!.x - (modelBox!.x + modelBox!.width);
+	expect(gap).toBeGreaterThanOrEqual(0);
+	expect(gap).toBeLessThanOrEqual(12);
+	const style = await trigger.evaluate((el) => {
+		const computed = getComputedStyle(el);
+		return { borderWidth: computed.borderTopWidth, boxShadow: computed.boxShadow };
 	});
-	expect(placement.immediatelyBeforeSend).toBe(true);
-	expect(placement.borderWidth).toBe('0px');
-	expect(placement.boxShadow).toBe('none');
+	expect(style.borderWidth).toBe('0px');
+	expect(style.boxShadow).toBe('none');
+	const scrollMetrics = await page.locator('.messages').evaluate((el) => ({ height: el.clientHeight, content: el.scrollHeight }));
+	expect(scrollMetrics.content).toBeGreaterThan(scrollMetrics.height);
+	await page.locator('.messages').evaluate((el) => {
+		el.scrollTop = 120;
+	});
+	const scrollBefore = await page.locator('.messages').evaluate((el) => el.scrollTop);
+	expect(scrollBefore).toBe(120);
 	await trigger.click();
 	const picker = page.getByRole('dialog', { name: '切换模型' });
 	await expect(picker).toBeVisible();
 	await expect(picker.getByRole('option').first()).toBeVisible();
+	const pickerBox = await picker.boundingBox();
+	const chatBox = await page.locator('.chat-panel').boundingBox();
+	expect(pickerBox).not.toBeNull();
+	expect(chatBox).not.toBeNull();
+	expect(pickerBox!.x).toBeGreaterThanOrEqual(chatBox!.x);
+	expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(chatBox!.x + chatBox!.width + 1);
+	const scrollAfter = await page.locator('.messages').evaluate((el) => el.scrollTop);
+	expect(scrollAfter).toBe(scrollBefore);
 	await page.keyboard.press('Escape');
 	await expect(picker).toHaveCount(0);
 });

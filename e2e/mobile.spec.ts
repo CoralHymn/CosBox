@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { APP_URL } from './utils';
+import { APP_URL, chooseSelect } from './utils';
 
 // 移动端视口：首屏为「对话」根 Tab 的工作区/对话列表，点击进入推送聊天页；设置等其余 Tab 为原生分页。
 test.use({ viewport: { width: 390, height: 844 } });
@@ -164,7 +164,7 @@ test('移动端：角色/世界/记忆根 Tab 使用原型移动容器与底部�
 	await page.locator('.mp-root-page .workspace-subnav [data-tab="state"]').click();
 	await expect(page.getByRole('heading', { name: '角色状态编辑器' })).toBeVisible();
 	await expect(page.locator('#outfit-top')).toBeVisible();
-	await page.locator('#outfit-top').selectOption('黑色卫衣');
+	await chooseSelect(page, '#outfit-top', '黑色卫衣');
 	await expect(page.locator('.mp-root-page .workspace-subnav [data-tab="state"]')).toHaveClass(
 		/active/
 	);

@@ -166,7 +166,7 @@
 			aria-label="开源协议声明"
 		>
 			<div class="prompt-modal-head">
-				<span class="prompt-modal-title">开源协议声明</span>
+				<span class="prompt-modal-title credits-title">开源协议声明</span>
 				<button class="btn btn-small" onclick={() => (showCredits = false)}>关闭</button>
 			</div>
 			<div class="prompt-modal-body">
@@ -252,6 +252,73 @@
 
 	.about-cards > :global(.settings-card + .settings-card) {
 		margin-top: 12px;
+	}
+
+	.credits-modal {
+		width: min(720px, 94vw);
+		border-color: var(--border-2);
+		background: var(--surface-popover);
+		color: var(--text-1);
+	}
+
+	.credits-title {
+		color: var(--text-1);
+		font-size: 14px;
+		font-weight: 650;
+	}
+
+	.credit-group-title {
+		margin: 14px 0 6px;
+		color: var(--text-2);
+		font-size: 13px;
+		font-weight: 650;
+	}
+
+	.credit-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.credit-row {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		flex-wrap: wrap;
+		padding: 4px 0;
+		border-bottom: 1px solid var(--border-1);
+	}
+
+	.credit-row:last-child {
+		border-bottom: none;
+	}
+
+	.credit-name {
+		color: var(--accent);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.credit-name:hover {
+		color: var(--text-1);
+		text-decoration: underline;
+	}
+
+	.license-badge {
+		padding: 1px 8px;
+		border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--accent) 15%, transparent);
+		color: var(--accent);
+		font-size: 11px;
+		white-space: nowrap;
+	}
+
+	.credit-usage {
+		flex: 1;
+		min-width: 180px;
+		color: var(--text-3);
+		font-size: 12px;
 	}
 
 	:global(.spin) {

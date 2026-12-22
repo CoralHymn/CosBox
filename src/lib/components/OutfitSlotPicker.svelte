@@ -2,6 +2,7 @@
 	import { wardrobeItemsForSlot } from '../context/state-summary';
 	import type { ClothingItem, OutfitSlot } from '../core/types';
 	import { getEditionRules, isWardrobeItemHidden } from '../platform/edition';
+	import Select from './Select.svelte';
 
 	interface Props {
 		/** 输入框 id 前缀（同一页面多个 picker 时保持唯一）。 */
@@ -26,8 +27,7 @@
 	const selectId = $derived(`${idPrefix}-${slot}`);
 	const customId = $derived(`${idPrefix}-${slot}-custom`);
 
-	function handleSelect(event: Event): void {
-		const next = (event.currentTarget as HTMLSelectElement).value;
+	function handleSelect(next: string): void {
 		if (next === 'custom') {
 			customMode = true;
 			customText = value;
@@ -46,18 +46,16 @@
 
 <div class="field">
 	<label for={selectId}>{label}</label>
-	<select
+	<Select
 		id={selectId}
-		class="select"
 		value={selectedItem ? value : value === '' ? '' : 'custom'}
-		onchange={handleSelect}
-	>
-		<option value="">（未穿）</option>
-		{#each candidates as item (item.id)}
-			<option value={item.name}>{item.name}</option>
-		{/each}
-		<option value="custom">自定义…</option>
-	</select>
+		options={[
+			{ value: '', label: '（未穿）' },
+			...candidates.map((item) => ({ value: item.name, label: item.name })),
+			{ value: 'custom', label: '自定义…' }
+		]}
+		onChange={handleSelect}
+	/>
 	{#if customMode || (value !== '' && selectedItem === null)}
 		<div style="display: flex; gap: 6px; margin-top: 6px;">
 			<input id={customId} class="input" bind:value={customText} placeholder="自定义名称" />

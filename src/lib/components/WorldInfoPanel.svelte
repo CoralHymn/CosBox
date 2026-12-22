@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
+	import Checkbox from './Checkbox.svelte';
 	import type { WorldInfoEntry } from '../core/types';
 	import { newId } from '../utils/id';
 	import PageHeader from './PageHeader.svelte';
@@ -93,16 +94,12 @@
 							})}
 					/>
 				</label>
-				<label class="row-actions wi-switch" style="gap: 5px;">
-					<input
-						class="checkbox"
-						type="checkbox"
-						checked={entry.enabled}
-						onchange={(event) =>
-							upsertEntry(entry.id, { enabled: (event.currentTarget as HTMLInputElement).checked })}
-					/>
-					<span class="muted">启用</span>
-				</label>
+				<Checkbox
+					checked={entry.enabled}
+					label="启用"
+					ariaLabel="启用"
+					onChange={(checked) => void upsertEntry(entry.id, { enabled: checked })}
+				/>
 				<button
 					class="btn btn-danger btn-small"
 					onclick={() => onRemove(entry.id)}

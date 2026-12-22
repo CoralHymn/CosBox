@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { DAY_NAMES, formatMinutesOfDay } from '../core/state';
+	import Select from './Select.svelte';
+	import Checkbox from './Checkbox.svelte';
 	import type { ClothingItem, LocationDef, ScheduleEntry } from '../core/types';
 	import {
 		itemKeyFor,
@@ -128,20 +130,26 @@
 			<div class="grid-2">
 				<div class="field">
 					<label for="ai-worldview">世界观</label>
-					<select id="ai-worldview" class="select" bind:value={worldview}>
-						{#each Object.entries(WORLDVIEW_PRESETS) as [value, preset] (value)}
-							<option {value}>{preset.label}</option>
-						{/each}
-					</select>
+					<Select
+						id="ai-worldview"
+						value={worldview}
+						options={Object.entries(WORLDVIEW_PRESETS).map(([value, preset]) => ({ value, label: preset.label }))}
+						onChange={(value) => (worldview = value as WorldviewPreset)}
+					/>
 				</div>
 				{#if kind === 'wardrobe'}
 					<div class="field">
 						<label for="ai-gender">角色性别</label>
-						<select id="ai-gender" class="select" bind:value={gender}>
-							<option value="女">女</option>
-							<option value="男">男</option>
-							<option value="自定义">自定义…</option>
-						</select>
+						<Select
+							id="ai-gender"
+							value={gender}
+							options={[
+								{ value: '女', label: '女' },
+								{ value: '男', label: '男' },
+								{ value: '自定义', label: '自定义…' }
+							]}
+							onChange={(value) => (gender = value)}
+						/>
 					</div>
 				{/if}
 			</div>
@@ -191,22 +199,19 @@
 				{/if}
 				<div class="ai-item-list">
 					{#each result.items as item (itemKeyFor(kind, item))}
-						<label class="list-row ai-item">
-							<input
-								type="checkbox"
+						<div class="list-row ai-item">
+							<Checkbox
 								checked={selected[itemKeyFor(kind, item)] === true}
-								onchange={(event) => {
-									selected = {
-										...selected,
-										[itemKeyFor(kind, item)]: (event.currentTarget as HTMLInputElement).checked
-									};
+								ariaLabel={`选择 ${itemLabel(item)}`}
+								onChange={(checked) => {
+									selected = { ...selected, [itemKeyFor(kind, item)]: checked };
 								}}
 							/>
 							<span style="flex: 1; min-width: 0;">{itemLabel(item)}</span>
 							{#if existingNames.has(itemKeyFor(kind, item))}
 								<span class="badge current">已存在</span>
 							{/if}
-						</label>
+						</div>
 					{/each}
 				</div>
 				<div class="row-actions" style="margin-top: 12px;">

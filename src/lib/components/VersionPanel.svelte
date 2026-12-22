@@ -4,6 +4,7 @@
 	import type { BranchSummary, SnapshotNode } from '../core/types';
 	import { formatDateTime } from '../utils/format';
 	import { requestConfirmation } from '../stores/confirm.svelte';
+	import Checkbox from './Checkbox.svelte';
 
 	interface Props {
 		snapshots: SnapshotNode[];
@@ -184,11 +185,10 @@
 				<div class="branch-card" class:current={row.branch.tipId === headId}>
 					<div class="branch-header">
 						{#if batchMode}
-							<input
-								type="checkbox"
-								class="checkbox"
+							<Checkbox
 								checked={selectedBranches.has(row.branch.tipId)}
-								onchange={() => toggleSelected(row.branch.tipId)}
+								ariaLabel={`选择分支 ${row.branch.desc}`}
+								onChange={() => toggleSelected(row.branch.tipId)}
 							/>
 						{/if}
 						<span class="badge {row.branch.type}">{typeLabel[row.branch.type]}</span>

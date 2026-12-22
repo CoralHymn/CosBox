@@ -56,7 +56,7 @@
 		open = !open;
 		if (open) {
 			query = '';
-			requestAnimationFrame(() => searchEl?.focus());
+			requestAnimationFrame(() => searchEl?.focus({ preventScroll: true }));
 		}
 	}
 
@@ -190,7 +190,7 @@
 
 	.model-picker-popup {
 		position: absolute;
-		left: 0;
+		right: 0;
 		bottom: calc(100% + 6px);
 		z-index: 80;
 		width: min(360px, 86vw);

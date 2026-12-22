@@ -96,8 +96,24 @@ export async function openTab(page: Page, tab: E2eTab): Promise<void> {
 	}
 }
 
-/** 打开桌面设置浮层并切到指定分组（已打开时直接切分组）。 */
-export async function openSettings(
+/** 在自定义 Select 中选择指定标签。 */
+export async function chooseSelect(page: Page, triggerSelector: string, label: string): Promise<void> {
+	await page.locator(triggerSelector).click();
+	await page.getByRole('option', { name: label, exact: true }).click();
+}
+
+/** 展开自定义 Select 并确认指定选项可见。 */
+export async function expectSelectOption(
+	page: Page,
+	triggerSelector: string,
+	label: string
+): Promise<void> {
+	await page.locator(triggerSelector).click();
+	await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible();
+	await page.keyboard.press('Escape');
+}
+
+/** 打开桌面设置浮层并切到指定分组（已打开时直接切分组）。 */export async function openSettings(
 	page: Page,
 	section: E2eSettingsSection = 'model'
 ): Promise<void> {

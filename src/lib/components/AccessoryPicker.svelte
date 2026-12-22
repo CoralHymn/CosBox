@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
+	import Select from './Select.svelte';
 	import { wardrobeItemsForSlot } from '../context/state-summary';
 	import type { ClothingItem } from '../core/types';
 	import {
@@ -83,14 +84,21 @@
 		</div>
 	{/if}
 	<div class="accessory-actions">
-		<select id={selectId} class="select" bind:value={selected} onchange={addCandidate}>
-			<option value="">从衣柜添加…</option>
-			{#each candidates as item (item.id)}
-				<option value={item.name}
-					>{item.category === '' ? item.name : `${item.category} > ${item.name}`}</option
-				>
-			{/each}
-		</select>
+		<Select
+			id={selectId}
+			value={selected}
+			options={[
+				{ value: '', label: '从衣柜添加…' },
+				...candidates.map((item) => ({
+					value: item.name,
+					label: item.category === '' ? item.name : `${item.category} > ${item.name}`
+				}))
+			]}
+			onChange={(value) => {
+				selected = value;
+				addCandidate();
+			}}
+		/>
 		{#if adding}
 			<input
 				id={customId}

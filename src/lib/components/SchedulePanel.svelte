@@ -17,6 +17,7 @@
 	import { requestConfirmation } from '../stores/confirm.svelte';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import Select from './Select.svelte';
 
 	interface Props {
 		schedule: ScheduleState;
@@ -146,19 +147,13 @@
 		{:else}
 			{#each sortedEntries as entry (entry.id)}
 				<div class="list-row">
-					<select
-						class="select"
+					<Select
+						className="schedule-day-select"
 						style="width: 86px;"
-						value={entry.day}
-						onchange={(event) =>
-							updateEntry(entry.id, {
-								day: Number((event.currentTarget as HTMLSelectElement).value)
-							})}
-					>
-						{#each DAY_NAMES as dayName, index (index)}
-							<option value={index}>{dayName}</option>
-						{/each}
-					</select>
+						value={String(entry.day)}
+						options={DAY_NAMES.map((dayName, index) => ({ value: String(index), label: dayName }))}
+						onChange={(value) => updateEntry(entry.id, { day: Number(value) })}
+					/>
 					<input
 						class="input"
 						style="width: 92px;"
@@ -206,11 +201,12 @@
 			</div>
 			<div class="field">
 				<label for="entry-day">星期</label>
-				<select id="entry-day" class="select" bind:value={draftDay}>
-					{#each DAY_NAMES as dayName, index (index)}
-						<option value={index}>{dayName}</option>
-					{/each}
-				</select>
+				<Select
+					id="entry-day"
+					value={String(draftDay)}
+					options={DAY_NAMES.map((dayName, index) => ({ value: String(index), label: dayName }))}
+					onChange={(value) => (draftDay = Number(value))}
+				/>
 			</div>
 			<div class="field">
 				<label for="entry-start">开始</label>
