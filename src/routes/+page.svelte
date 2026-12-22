@@ -219,6 +219,10 @@
 	let mobileVersionsOpen = $state(false);
 	/** 移动端「状态检视器」底部 Sheet 是否打开。 */
 	let mobileInspectorOpen = $state(false);
+	/** 拖动后的 Sheet 高度（px）；null = 使用默认 76dvh。 */
+	let mobileSheetHeight = $state<number | null>(null);
+	let mobileSheetDragging = $state(false);
+	let mobileSheetEl = $state<HTMLDivElement | null>(null);
 	/** 移动端设置钻取的分组（null = 设置分组菜单）。 */
 	let mobileSettingsSection = $state<SettingsSectionId | null>(null);
 	/** 正在编辑头像的工作区（null = 未打开编辑器）。 */
@@ -739,6 +743,66 @@
 		persistPanelWidths();
 	}
 
+	/** 拖动移动端状态 Sheet 手柄：上下调整高度，向下拖过阈值关闭。 */
+	function startMobileSheetDrag(event: PointerEvent): void {
+		if (event.pointerType === 'mouse' && event.button !== 0) {
+			return;
+		}
+		const sheet = mobileSheetEl;
+		if (sheet === null) {
+			return;
+		}
+		const startY = event.clientY;
+		const startHeight = sheet.getBoundingClientRect().height;
+		const viewportHeight = window.innerHeight;
+		const minHeight = Math.max(180, Math.round(viewportHeight * 0.28));
+		const maxHeight = Math.max(minHeight, viewportHeight - 48);
+		let moved = false;
+		let lastHeight = startHeight;
+		mobileSheetDragging = true;
+
+		const onMove = (moveEvent: PointerEvent): void => {
+			const deltaY = moveEvent.clientY - startY;
+			if (Math.abs(deltaY) > 4) {
+				moved = true;
+			}
+			lastHeight = Math.min(maxHeight, Math.max(minHeight, startHeight - deltaY));
+			mobileSheetHeight = Math.round(lastHeight);
+		};
+		const finish = (finishEvent: PointerEvent): void => {
+			window.removeEventListener('pointermove', onMove);
+			window.removeEventListener('pointerup', finish);
+			window.removeEventListener('pointercancel', finish);
+			mobileSheetDragging = false;
+			if (!moved) {
+				// 未发生拖动则视为点击手柄关闭（pointercancel 不算点击）。
+				if (finishEvent.type === 'pointerup') {
+					mobileInspectorOpen = false;
+					mobileSheetHeight = null;
+				}
+				return;
+			}
+			// 拖到接近底部（低于视口约 32%）时视为关闭。
+			if (lastHeight <= Math.max(180, viewportHeight * 0.32)) {
+				mobileInspectorOpen = false;
+				mobileSheetHeight = null;
+			}
+		};
+
+		window.addEventListener('pointermove', onMove);
+		window.addEventListener('pointerup', finish);
+		window.addEventListener('pointercancel', finish);
+	}
+
+	/** 键盘（Enter/Space）触发的 click：指针交互已在 pointerup 中处理。 */
+	function handleMobileSheetGrabClick(event: MouseEvent): void {
+		if (event.detail !== 0) {
+			return;
+		}
+		mobileInspectorOpen = false;
+		mobileSheetHeight = null;
+	}
+
 	onMount(() => {
 		try {
 			const savedSidebar = Number(localStorage.getItem('cosbox.ui.sidebarWidth'));
@@ -1060,6 +1124,14 @@
 	/** 主题（颜色变量 + 背景图）即时应用到文档根节点。 */
 	$effect(() => {
 		applyThemeToDocument(settings.theme);
+	});
+
+	/** 关闭移动端状态 Sheet 时复位拖动高度，下次打开回到默认高度。 */
+	$effect(() => {
+		if (!mobileInspectorOpen) {
+			mobileSheetHeight = null;
+			mobileSheetDragging = false;
+		}
 	});
 
 	/**
@@ -3473,13 +3545,21 @@
 				role="presentation"
 				onclick={() => (mobileInspectorOpen = false)}
 			></div>
-			<div class="mp-sheet open" role="dialog" aria-label="状态检视器">
+			<div
+				class="mp-sheet open"
+				class:dragging={mobileSheetDragging}
+				role="dialog"
+				aria-label="状态检视器"
+				bind:this={mobileSheetEl}
+				style={mobileSheetHeight === null ? undefined : `height: ${mobileSheetHeight}px;`}
+			>
 				<button
 					type="button"
 					class="mp-sheet-grab"
 					aria-label="关闭状态检视器"
-					title="关闭"
-					onclick={() => (mobileInspectorOpen = false)}
+					title="拖动调整大小，下滑关闭"
+					onpointerdown={startMobileSheetDrag}
+					onclick={handleMobileSheetGrabClick}
 				></button>
 				{@render inspectorPane(true)}
 			</div>

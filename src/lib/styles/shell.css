@@ -30,8 +30,9 @@
 	--surface-canvas: var(--bg-0);
 	--surface-sidebar: color-mix(in srgb, var(--bg-1) 92%, var(--bg-0));
 	--surface-main: color-mix(in srgb, var(--bg-1) 96%, var(--bg-0));
-	--surface-card: color-mix(in srgb, var(--text-1) 4%, var(--bg-1));
-	--surface-popover: color-mix(in srgb, var(--text-1) 7%, var(--bg-1));
+	/* 有背景图时主题会输出 --bg-app-* 半透明/透明变量，内容面与浮层随之透出背景。 */
+	--surface-card: var(--bg-app-surface, color-mix(in srgb, var(--text-1) 4%, var(--bg-1)));
+	--surface-popover: var(--bg-app-surface-2, color-mix(in srgb, var(--text-1) 7%, var(--bg-1)));
 	--ring-light: color-mix(in srgb, var(--text-1) 7%, transparent);
 	--shadow-button:
 		inset 0 1px 0 color-mix(in srgb, var(--text-1) 6%, transparent),
@@ -127,7 +128,7 @@
 	height: 54px;
 	gap: 14px;
 	padding: 0 18px;
-	background: transparent;
+	background: var(--bg-app-header, transparent);
 	border-bottom: none;
 	z-index: 5;
 }
@@ -142,7 +143,8 @@
 	min-width: 0;
 	height: 100%;
 	overflow: hidden;
-	background: var(--surface-canvas);
+	/* 画布保持透明：底色由 html 承担，背景图可从面板间隙透出。 */
+	background: transparent;
 }
 
 .body.landing {
@@ -233,7 +235,7 @@
 	align-items: center;
 	gap: 4px;
 	padding: 10px 0 12px;
-	background: var(--surface-sidebar);
+	background: var(--bg-app-header, var(--surface-sidebar));
 	border: none;
 	border-radius: var(--radius-lg);
 	box-shadow: var(--shadow-raised);
@@ -318,7 +320,7 @@
 	width: var(--sidebar-width, 268px);
 	min-width: 0;
 	overflow: hidden;
-	background: var(--surface-sidebar);
+	background: var(--bg-app-header, var(--surface-sidebar));
 	border: none;
 	border-radius: var(--radius-lg);
 	box-shadow: var(--shadow-raised);
@@ -568,7 +570,7 @@ button.world-switcher:hover {
 	flex-direction: column;
 	overflow: hidden;
 	border-radius: var(--radius-xl);
-	background: var(--surface-main);
+	background: var(--bg-app-panel, var(--surface-main));
 	box-shadow: var(--shadow-raised);
 }
 
@@ -715,7 +717,7 @@ button.world-switcher:hover {
 	width: var(--inspector-width, 326px);
 	min-width: 0;
 	overflow: hidden;
-	background: var(--surface-sidebar);
+	background: var(--bg-app-header, var(--surface-sidebar));
 	border: none;
 	border-radius: var(--radius-lg);
 	box-shadow: var(--shadow-raised);
@@ -747,7 +749,7 @@ button.world-switcher:hover {
 	padding: 4px;
 	border: none;
 	border-radius: var(--radius-md);
-	background: var(--surface-canvas);
+	background: var(--bg-app-surface-2, var(--surface-canvas));
 	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
@@ -903,7 +905,7 @@ button.world-switcher:hover {
 		opacity: 1;
 		transform: translateX(0);
 		box-shadow: var(--shadow-floating);
-		background: var(--surface-sidebar);
+		background: var(--bg-app-header, var(--surface-sidebar));
 		border-radius: var(--radius-lg);
 		z-index: 70;
 		transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);

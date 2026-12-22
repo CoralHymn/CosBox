@@ -648,18 +648,31 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 	await expect
 		.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
 		.toBe('rgba(0, 0, 0, 0)');
-	// 有背景图时顶栏等结构面自动透明，背景图透过面板铺满
+	// 画布透明让背景从面板间隙透出；顶栏/侧栏/主区使用高不透明度表面，
+	// 既透出背景图又保留主题底色，避免浅色主题文字压在深色背景图上不可读。
 	await expect
-		.poll(() =>
-			page.evaluate(() => getComputedStyle(document.querySelector('.header')!).backgroundColor)
-		)
+		.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.body')!).backgroundColor))
 		.toBe('rgba(0, 0, 0, 0)');
-	// 内容面使用稳定 surface，背景噪声不会穿透卡片正文。
+	for (const selector of ['.header', '.stage', '.workspace-sidebar', '.app-rail']) {
+		await expect
+			.poll(() =>
+				page.evaluate((sel) => {
+					const color = getComputedStyle(document.querySelector(sel)!).backgroundColor;
+					const match = color.match(/rgba\([^)]*,\s*([\d.]+)\)/);
+					const alpha = match ? Number(match[1]) : color === 'transparent' ? 0 : 1;
+					return alpha > 0.8 && alpha < 1;
+				}, selector)
+			)
+			.toBe(true);
+	}
+	// 内容面使用更实的半透明 surface，背景不会干扰卡片正文可读性。
 	await expect
 		.poll(() =>
 			page.evaluate(() => {
 				const color = getComputedStyle(document.querySelector('.card')!).backgroundColor;
-				return color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent';
+				const match = color.match(/rgba\([^)]*,\s*([\d.]+)\)/);
+				const alpha = match ? Number(match[1]) : color === 'transparent' ? 0 : 1;
+				return alpha >= 0.9 && alpha < 1;
 			})
 		)
 		.toBe(true);

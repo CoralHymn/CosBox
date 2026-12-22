@@ -103,6 +103,38 @@ test('移动端：对话根 Tab、推送聊天页、底部 Sheet、输入条与�
 	expect(errors).toEqual([]);
 });
 
+test('移动端：状态 Sheet 可拖动调整高度并下滑关闭', async ({ page }) => {
+	await page.goto(APP_URL);
+	await page.locator('.mp-sess-row').first().click();
+	await page.getByRole('button', { name: '实时状态' }).click();
+	const sheet = page.getByRole('dialog', { name: '状态检视器' });
+	await expect(sheet).toBeVisible();
+
+	const heightBefore = await sheet.evaluate((el) => el.getBoundingClientRect().height);
+	let grab = await page.locator('.mp-sheet-grab').boundingBox();
+	expect(grab).not.toBeNull();
+	await page.mouse.move(grab!.x + grab!.width / 2, grab!.y + grab!.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(grab!.x + grab!.width / 2, grab!.y + grab!.height / 2 - 120, {
+		steps: 6
+	});
+	await page.mouse.up();
+	const heightAfter = await sheet.evaluate((el) => el.getBoundingClientRect().height);
+	expect(heightAfter).toBeGreaterThan(heightBefore + 80);
+	await expect(sheet).toBeVisible();
+
+	// 向下拖动越过关闭阈值后收起。
+	grab = await page.locator('.mp-sheet-grab').boundingBox();
+	expect(grab).not.toBeNull();
+	await page.mouse.move(grab!.x + grab!.width / 2, grab!.y + grab!.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(grab!.x + grab!.width / 2, grab!.y + grab!.height / 2 + 600, {
+		steps: 8
+	});
+	await page.mouse.up();
+	await expect(sheet).toHaveCount(0);
+});
+
 test('移动端：设置根 Tab 原生分组列表与独立详情页', async ({ page }) => {
 	await page.goto(APP_URL);
 	await expect(page.locator('.mp-root-page[data-mobile-page="sessions"]')).toBeVisible();

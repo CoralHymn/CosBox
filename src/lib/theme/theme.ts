@@ -291,12 +291,13 @@ export function resolveThemeCss(theme: ThemeConfig): Record<string, string> {
 		vars[`--${key}`] = value;
 	}
 	if (getEffectiveBackgroundUrl(theme) !== '') {
-		// 有背景图时保留结构面与内容面的稳定底色，背景只从画布和面板间隙透出。
+		// 有背景图时结构面与内容面都保留主题底色，只让背景图部分透出，
+		// 避免浅色主题的深色文字直接压在深色背景图上导致不可读。
 		vars['--bg-app-header'] = hexToRgba(
 			merged['bg-elevated'] ?? merged.bg ?? '',
 			STRUCTURE_SURFACE_ALPHA
 		);
-		vars['--bg-app-panel'] = hexToRgba(merged.bg ?? '', CONTENT_SURFACE_ALPHA);
+		vars['--bg-app-panel'] = hexToRgba(merged.bg ?? '', STRUCTURE_SURFACE_ALPHA);
 		vars['--bg-app-surface'] = hexToRgba(merged.panel ?? '', CONTENT_SURFACE_ALPHA);
 		vars['--bg-app-surface-2'] = hexToRgba(merged['panel-2'] ?? '', CONTENT_SURFACE_ALPHA);
 		vars['--bg-app-surface-3'] = hexToRgba(merged.bg ?? '', CONTENT_SURFACE_ALPHA);

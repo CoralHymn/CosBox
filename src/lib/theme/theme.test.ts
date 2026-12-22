@@ -172,8 +172,8 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 		expect(vars['--accent']).toBe('#abcdef');
 		expect(vars['--panel']).toBe(DEFAULT_THEME_COLORS.panel);
 		expect(vars['--bg-app-header']).toBe('rgba(26, 26, 26, 0.86)');
-		expect(vars['--bg-app-panel']).toBe('rgba(18, 52, 86, 0.92)');
-		// 内容面保留稳定底色：由主题色动态换算 rgba（默认 The Verge）
+		expect(vars['--bg-app-panel']).toBe('rgba(18, 52, 86, 0.86)');
+		// 内容面半透明：由主题色动态换算 rgba（默认 The Verge）
 		expect(vars['--bg-app-surface']).toBe('rgba(45, 45, 45, 0.92)');
 		expect(vars['--bg-app-surface-2']).toBe('rgba(35, 35, 35, 0.92)');
 		// bg 被覆盖为 #123456，surface-3 按覆盖后的颜色换算
@@ -214,7 +214,7 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 			backgroundBlur: 6
 		});
 		expect(vars['--bg-app-header']).toBe('rgba(26, 26, 26, 0.86)');
-		expect(vars['--bg-app-panel']).toBe('rgba(19, 19, 19, 0.92)');
+		expect(vars['--bg-app-panel']).toBe('rgba(19, 19, 19, 0.86)');
 		expect(vars['--bg-app-surface']).toBe('rgba(45, 45, 45, 0.92)');
 	});
 
