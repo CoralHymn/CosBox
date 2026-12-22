@@ -114,13 +114,13 @@ test('移动端：设置根 Tab 原生分组列表与独立详情页', async ({ 
 	await expect(page.locator('.mp-tabbar')).toBeVisible();
 	await expect(settingsPage.locator('.mp-set-row').first()).toContainText('模型服务');
 
-	// 搜索过滤与空态。
+	// 设置项级搜索与空态。
 	const search = settingsPage.getByPlaceholder('搜索设置');
 	await search.fill('主题');
-	await expect(settingsPage.locator('.mp-set-row')).toHaveCount(1);
-	await expect(settingsPage.locator('.mp-set-row')).toContainText('主题与外观');
+	await expect(settingsPage.getByRole('option', { name: /主题预设/ })).toBeVisible();
+	await expect(settingsPage.locator('.mp-set-row').first()).toContainText('模型服务');
 	await search.fill('不存在xyz');
-	await expect(settingsPage.getByText('没有匹配的设置分组')).toBeVisible();
+	await expect(settingsPage.getByText('没有匹配的设置项')).toBeVisible();
 	await search.fill('');
 	await expect(settingsPage.locator('.mp-set-row').first()).toContainText('模型服务');
 

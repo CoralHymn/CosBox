@@ -1,10 +1,14 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { X } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import { SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsSectionId } from '../nav';
+	import { SETTINGS_GROUPS, type SettingsSectionId } from '../nav';
 	import Icon from './Icon.svelte';
 	import SettingsPanel from './SettingsPanel.svelte';
+	import SettingsSearch from './settings/SettingsSearch.svelte';
+	import ProfileSettings from './settings/pages/ProfileSettings.svelte';
+	import AboutSettings from './settings/pages/AboutSettings.svelte';
+	import type { SettingsSearchItem } from '../settings/search';
 	import type { AppProfile } from '../stores/settings.svelte';
 	import type { LlmConfig } from '../llm/types';
 	import type { SyncSettings } from '../sync/types';
@@ -18,7 +22,6 @@
 		onSelectSection: (section: SettingsSectionId) => void;
 		onClose: () => void;
 		workspaceName: string;
-		/** 设置浮层右上角的工作区入口：打开真实工作区管理弹层。 */
 		onManageWorkspace: () => void;
 		config: LlmConfig;
 		profile: AppProfile;
@@ -39,7 +42,6 @@
 		onTestConnection: (draft: LlmConfig) => Promise<void>;
 		onExportWorkspace: () => void;
 		onImportWorkspace: (file: File) => Promise<void>;
-		/** 监控分组内容（真实指标面板）。 */
 		monitor: Snippet;
 	}
 
@@ -71,33 +73,9 @@
 		monitor
 	}: Props = $props();
 
-	let query = $state('');
-	let searchInput = $state<HTMLInputElement | null>(null);
+	let search: SettingsSearch | null = $state(null);
 	let dialogEl = $state<HTMLDivElement | null>(null);
 	let overlay: OverlayHandle | null = null;
-
-	const current = $derived(
-		SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0]!
-	);
-
-	/** 按真实分组元信息（标题 / 描述 / 所属分组）过滤设置导航。 */
-	const filteredGroups = $derived.by(() => {
-		const q = query.trim().toLowerCase();
-		if (q === '') {
-			return SETTINGS_GROUPS;
-		}
-		return SETTINGS_GROUPS.map((group) => ({
-			label: group.label,
-			items: group.items.filter((item) => {
-				const haystack = `${item.label} ${item.desc} ${group.label} ${item.group}`.toLowerCase();
-				return haystack.includes(q);
-			})
-		})).filter((group) => group.items.length > 0);
-	});
-
-	const matchedCount = $derived(
-		filteredGroups.reduce((count, group) => count + group.items.length, 0)
-	);
 
 	function focusableItems(): HTMLElement[] {
 		if (dialogEl === null) {
@@ -133,35 +111,32 @@
 		}
 	}
 
-	function onSearchKeydown(event: KeyboardEvent): void {
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			event.stopPropagation();
-			if (query !== '') {
-				query = '';
-				searchInput?.focus();
+	async function highlightAnchor(id: string): Promise<void> {
+		await tick();
+		requestAnimationFrame(() => {
+			const target = dialogEl?.querySelector<HTMLElement>(`[data-settings-item="${id}"]`);
+			if (target === undefined || target === null) {
 				return;
 			}
-			if (overlay === null || overlay.isTop()) {
-				onClose();
-			}
-			return;
-		}
-		if (event.key === 'Enter') {
-			const matches = filteredGroups.flatMap((group) => group.items);
-			if (matches.length === 1) {
-				event.preventDefault();
-				onSelectSection(matches[0]!.id);
-			}
-		}
+			target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			target.classList.remove('settings-highlight');
+			void target.offsetWidth;
+			target.classList.add('settings-highlight');
+			window.setTimeout(() => target.classList.remove('settings-highlight'), 1700);
+		});
+	}
+
+	async function handleSearchSelect(item: SettingsSearchItem): Promise<void> {
+		onSelectSection(item.section);
+		await highlightAnchor(item.id);
 	}
 
 	onMount(() => {
 		const handle = pushOverlay();
 		overlay = handle;
-		const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		// 打开后聚焦搜索框；Tab 在弹窗内循环，ESC 只关闭最上层。
-		searchInput?.focus();
+		const previousFocus =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		search?.focus();
 		const onKeydown = (event: KeyboardEvent): void => {
 			if (overlay === null || !overlay.isTop()) {
 				return;
@@ -174,7 +149,6 @@
 				return;
 			}
 			const target = event.target as HTMLElement | null;
-			// 输入框 / 下拉候选里的 Esc 由控件自行处理（例如关闭模型候选），不关闭整个设置浮层。
 			if (target?.closest('input, textarea, select, [role="combobox"]')) {
 				return;
 			}
@@ -207,54 +181,40 @@
 		}
 	}}
 >
-	<div class="settings-modal" role="dialog" aria-modal="true" aria-label="设置" bind:this={dialogEl}>
+	<div
+		class="settings-modal"
+		role="dialog"
+		aria-modal="true"
+		aria-label="设置"
+		bind:this={dialogEl}
+	>
 		<aside class="sm-sidebar">
-			<div class="sm-search">
-				<Icon name="search" size={14} />
-				<input
-					bind:this={searchInput}
-					bind:value={query}
-					placeholder="搜索设置"
-					aria-label="搜索设置"
-					autocomplete="off"
-					spellcheck="false"
-					onkeydown={onSearchKeydown}
-				/>
-				{#if query !== ''}
-					<span class="sm-search-count" aria-label={`${matchedCount} 个匹配分组`}>{matchedCount}</span>
-				{/if}
-			</div>
+			<SettingsSearch
+				bind:this={search}
+				onSelect={(item) => void handleSearchSelect(item)}
+				onEscape={onClose}
+			/>
 			<div class="sm-nav-scroll">
-				{#if filteredGroups.length === 0}
-					<div class="sm-empty" role="status">
-						<strong>没有匹配的设置分组</strong>
-						<span>试试「模型」「主题」「工作区」等关键词。</span>
-					</div>
-				{:else}
-					{#each filteredGroups as group (group.label)}
-						<div class="sm-group-label">{group.label}</div>
-						{#each group.items as item (item.id)}
-							<button
-								class="settings-nav-btn"
-								class:active={section === item.id}
-								data-section={item.id}
-								aria-current={section === item.id ? 'true' : undefined}
-								onclick={() => onSelectSection(item.id)}
-							>
-								<Icon name={item.icon} size={15} />
-								<span>{item.label}</span>
-							</button>
-						{/each}
+				{#each SETTINGS_GROUPS as group (group.label)}
+					<div class="sm-group-label">{group.label}</div>
+					{#each group.items as item (item.id)}
+						<button
+							class="settings-nav-btn"
+							class:active={section === item.id}
+							data-section={item.id}
+							aria-current={section === item.id ? 'true' : undefined}
+							onclick={() => onSelectSection(item.id)}
+						>
+							<Icon name={item.icon} size={15} />
+							<span>{item.label}</span>
+						</button>
 					{/each}
-				{/if}
+				{/each}
 			</div>
 		</aside>
 		<div class="sm-main">
 			<div class="sm-topbar">
-				<div class="sm-section-heading">
-					<span class="sm-section-kicker">{current.label}</span>
-					<span class="sm-section-desc">{current.desc}</span>
-				</div>
+				<div class="sm-topbar-spacer"></div>
 				<div class="sm-topbar-actions">
 					<button
 						type="button"
@@ -278,33 +238,103 @@
 				</div>
 			</div>
 			<div class="sm-body">
-				{#if section === 'monitor'}
-					{@render monitor()}
+				{#if section === 'profile'}
+					<ProfileSettings {profile} {developerMode} {onSaveProfile} {onSaveDeveloperMode} />
+				{:else if section === 'about'}
+					<AboutSettings />
+				{:else if section === 'monitor'}
+					<div class="legacy-settings-page">{@render monitor()}</div>
 				{:else}
-					<SettingsPanel
-						{config}
-						{profile}
-						{developerMode}
-						{syncSettings}
-						{syncConflict}
-						{theme}
-						{onSaveConfig}
-						{onSaveProfile}
-						{onSaveDeveloperMode}
-						{onSaveSync}
-						{onSaveTheme}
-						{onAutoSaveConfig}
-						{onTestSync}
-						{onSyncNow}
-						{onResolveSyncConflict}
-						{onFetchModels}
-						{onTestConnection}
-						{onExportWorkspace}
-						{onImportWorkspace}
-						{section}
-					/>
+					<div class="legacy-settings-page">
+						<SettingsPanel
+							{config}
+							{profile}
+							{developerMode}
+							{syncSettings}
+							{syncConflict}
+							{theme}
+							{onSaveConfig}
+							{onSaveProfile}
+							{onSaveDeveloperMode}
+							{onSaveSync}
+							{onSaveTheme}
+							{onAutoSaveConfig}
+							{onTestSync}
+							{onSyncNow}
+							{onResolveSyncConflict}
+							{onFetchModels}
+							{onTestConnection}
+							{onExportWorkspace}
+							{onImportWorkspace}
+							{section}
+						/>
+					</div>
 				{/if}
 			</div>
 		</div>
 	</div>
 </div>
+
+<style>
+	.settings-modal {
+		width: min(1200px, 100%);
+		height: min(900px, 100%);
+	}
+
+	.sm-sidebar {
+		width: 280px;
+		padding: 14px 12px;
+	}
+
+	.sm-nav-scroll {
+		margin-top: 10px;
+	}
+
+	.sm-topbar-spacer {
+		flex: 1;
+	}
+
+	.sm-body {
+		padding: 0;
+	}
+
+	.legacy-settings-page {
+		min-height: 100%;
+		padding: 14px 22px 26px;
+	}
+
+	:global(.settings-highlight) {
+		animation: settings-flash 1.6s ease-out;
+		border-radius: 8px;
+	}
+
+	@keyframes settings-flash {
+		0%,
+		32% {
+			background: color-mix(in srgb, var(--accent) 16%, transparent);
+			box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent);
+		}
+		100% {
+			background: transparent;
+			box-shadow: 0 0 0 6px transparent;
+		}
+	}
+
+	@media (max-width: 768px) {
+		.settings-modal {
+			width: 100%;
+			height: 100dvh;
+			border: 0;
+			border-radius: 0;
+		}
+
+		.sm-sidebar {
+			width: 100%;
+			border-right: 0;
+		}
+
+		.legacy-settings-page {
+			padding: 12px 16px 28px;
+		}
+	}
+</style>

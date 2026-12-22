@@ -1,15 +1,20 @@
 import type { TabId } from './stores/ui.svelte';
 import type { IconName } from './components/icons';
 
+export {
+	SETTINGS_GROUPS,
+	SETTINGS_SECTIONS,
+	getSettingsSection,
+	type SettingsGroupMeta,
+	type SettingsSectionId,
+	type SettingsSectionMeta
+} from './settings/metadata';
+
 /** 一级导航：5 个入口。 */
 export type PrimaryId = 'chat' | 'characters' | 'world' | 'memory' | 'settings';
 
 /** 右侧检视器 / 移动端底部 Sheet 的分页（桌面与移动端共用同一套 4 标签）。 */
 export type InspectorTab = 'state' | 'wardrobe' | 'timeline' | 'context';
-
-/** 设置浮层的分组。 */
-export type SettingsSectionId =
-	'model' | 'behavior' | 'memory' | 'theme' | 'profile' | 'data' | 'monitor' | 'about';
 
 /** 命令面板中的一条真实动作（由宿主拼装，禁止假动作）。 */
 export interface CommandItem {
@@ -139,87 +144,3 @@ export function tabBelongsToPrimary(tab: TabId, primary: PrimaryId): boolean {
 	}
 	return TAB_META[tab].primary === primary;
 }
-
-export interface SettingsSectionMeta {
-	id: SettingsSectionId;
-	label: string;
-	desc: string;
-	icon: IconName;
-	group: string;
-}
-
-/** 设置分组（桌面左侧导航与移动端分组列表共用；按原型分组粒度）。 */
-export const SETTINGS_GROUPS: readonly {
-	label: string;
-	items: readonly SettingsSectionMeta[];
-}[] = [
-	{
-		label: '模型与能力',
-		items: [
-			{
-				id: 'model',
-				label: '模型服务',
-				desc: '服务商 / 模型 / 决策模型',
-				icon: 'layers',
-				group: '模型与能力'
-			},
-			{
-				id: 'behavior',
-				label: '搜索与 AI 行为',
-				desc: '联网搜索 / 工具 / 流式输出',
-				icon: 'globe',
-				group: '模型与能力'
-			},
-			{
-				id: 'memory',
-				label: '记忆与压缩',
-				desc: '长期记忆 / 上下文压缩',
-				icon: 'brain',
-				group: '模型与能力'
-			},
-			{
-				id: 'monitor',
-				label: '监控',
-				desc: '用量图表 / 运行指标',
-				icon: 'activity',
-				group: '模型与能力'
-			}
-		]
-	},
-	{
-		label: 'CosBox',
-		items: [
-			{
-				id: 'theme',
-				label: '主题与外观',
-				desc: '配色预设 / 背景图 / 透明度',
-				icon: 'palette',
-				group: 'CosBox'
-			},
-			{
-				id: 'profile',
-				label: '角色与开发',
-				desc: '角色名 / 开发者模式',
-				icon: 'user',
-				group: 'CosBox'
-			},
-			{ id: 'about', label: '关于', desc: '版本更新 / 开源声明', icon: 'settings', group: 'CosBox' }
-		]
-	},
-	{
-		label: '工作区',
-		items: [
-			{
-				id: 'data',
-				label: '工作区与同步',
-				desc: '导入导出 / 远程同步',
-				icon: 'package',
-				group: '工作区'
-			}
-		]
-	}
-];
-
-export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = SETTINGS_GROUPS.flatMap(
-	(group) => group.items
-);

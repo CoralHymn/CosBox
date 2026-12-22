@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { ChevronRight } from '@lucide/svelte';
 	import type {
 		ChatMessageView,
@@ -135,6 +135,10 @@
 	import SchedulePanel from '../lib/components/SchedulePanel.svelte';
 	import SettingsModal from '../lib/components/SettingsModal.svelte';
 	import SettingsPanel from '../lib/components/SettingsPanel.svelte';
+	import SettingsSearch from '../lib/components/settings/SettingsSearch.svelte';
+	import ProfileSettings from '../lib/components/settings/pages/ProfileSettings.svelte';
+	import AboutSettings from '../lib/components/settings/pages/AboutSettings.svelte';
+	import type { SettingsSearchItem } from '../lib/settings/search';
 	import StatePanel from '../lib/components/StatePanel.svelte';
 	import Toasts from '../lib/components/Toasts.svelte';
 	import VersionPanel from '../lib/components/VersionPanel.svelte';
@@ -220,8 +224,6 @@
 	let commandOpen = $state(false);
 	/** 工作区管理弹层是否聚焦「新工作区名称」输入框。 */
 	let workspaceModalFocusCreate = $state(false);
-	/** 移动端设置分组搜索关键词。 */
-	let mobileSettingsQuery = $state('');
 	let busy = $state(false);
 	let searching = $state(false);
 	/** LLM 记忆提取进行中（面板按钮与自动提取共用）。 */
@@ -618,7 +620,6 @@
 		mobileChatOpen = false;
 		mobileVersionsOpen = false;
 		mobileSettingsSection = null;
-		mobileSettingsQuery = '';
 	}
 
 	/** 关闭移动端瞬态浮层（底部 Sheet）。 */
@@ -638,7 +639,6 @@
 		}
 		settingsOpen = false;
 		mobileSettingsSection = null;
-		mobileSettingsQuery = '';
 	}
 
 	/** 打开设置：桌面弹出浮层，移动端进入原生分页详情。 */
@@ -650,7 +650,6 @@
 			mobileTab = 'settings';
 			mobileChatOpen = false;
 			mobileVersionsOpen = false;
-			mobileSettingsQuery = '';
 			mobileSettingsSection = section;
 			return;
 		}
@@ -667,6 +666,24 @@
 
 	function openSettingsSection(section: SettingsSectionId): void {
 		settingsSection = section;
+	}
+
+	async function openMobileSettingsItem(item: SettingsSearchItem): Promise<void> {
+		mobileSettingsSection = item.section;
+		await tick();
+		requestAnimationFrame(() => {
+			const target = document.querySelector<HTMLElement>(
+				`[data-mobile-page="settings-detail"] [data-settings-item="${item.id}"]`
+			);
+			if (target === null) {
+				return;
+			}
+			target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			target.classList.remove('settings-highlight');
+			void target.offsetWidth;
+			target.classList.add('settings-highlight');
+			window.setTimeout(() => target.classList.remove('settings-highlight'), 1700);
+		});
 	}
 
 	/** 时间线与版本视图：桌面进右侧检视器；移动端（含 Web 演示导览）进原生推送页。 */
@@ -730,7 +747,6 @@
 			return;
 		}
 		settingsOpen = false;
-		mobileSettingsQuery = '';
 		mobileSettingsSection = null;
 		mobileVersionsOpen = false;
 		commandOpen = true;
@@ -750,21 +766,6 @@
 
 	const isMacPlatform =
 		typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
-
-	/** 移动端设置分组搜索结果：与桌面共用真实 SETTINGS_GROUPS。 */
-	const filteredMobileSettingsGroups = $derived.by(() => {
-		const q = mobileSettingsQuery.trim().toLowerCase();
-		if (q === '') {
-			return SETTINGS_GROUPS;
-		}
-		return SETTINGS_GROUPS.map((group) => ({
-			label: group.label,
-			items: group.items.filter((item) => {
-				const haystack = `${item.label} ${item.desc} ${group.label} ${item.group}`.toLowerCase();
-				return haystack.includes(q);
-			})
-		})).filter((group) => group.items.length > 0);
-	});
 
 	/** 命令面板动作：全部调用现有真实 handler / Store，不包含原型假动作。 */
 	const commandItems = $derived.by((): CommandItem[] => {
@@ -940,7 +941,6 @@
 			return;
 		}
 		if (next === 'settings') {
-			mobileSettingsQuery = '';
 			return;
 		}
 		if (next === 'characters') {
@@ -2831,28 +2831,41 @@
 {/snippet}
 
 {#snippet settingsPanel(section: SettingsSectionId | 'all')}
-	<SettingsPanel
-		config={settings.config}
-		profile={settings.profile}
-		developerMode={settings.developerMode}
-		syncSettings={settings.sync}
-		onSaveConfig={handleSaveConfig}
-		onSaveProfile={handleSaveProfile}
-		onSaveDeveloperMode={handleSaveDeveloperMode}
-		onSaveSync={handleSaveSync}
-		onTestSync={handleTestSync}
-		onSyncNow={handleSyncNow}
-		onResolveSyncConflict={handleResolveSyncConflict}
-		{syncConflict}
-		theme={settings.theme}
-		onSaveTheme={handleSaveTheme}
-		onAutoSaveConfig={handleAutoSaveConfig}
-		onFetchModels={handleFetchModels}
-		onTestConnection={handleTestConnection}
-		onExportWorkspace={handleExportWorkspace}
-		onImportWorkspace={handleImportWorkspace}
-		{section}
-	/>
+	{#if section === 'profile'}
+		<ProfileSettings
+			profile={settings.profile}
+			developerMode={settings.developerMode}
+			onSaveProfile={handleSaveProfile}
+			onSaveDeveloperMode={handleSaveDeveloperMode}
+		/>
+	{:else if section === 'about'}
+		<AboutSettings />
+	{:else if section === 'monitor'}
+		{@render monitorPanel()}
+	{:else}
+		<SettingsPanel
+			config={settings.config}
+			profile={settings.profile}
+			developerMode={settings.developerMode}
+			syncSettings={settings.sync}
+			onSaveConfig={handleSaveConfig}
+			onSaveProfile={handleSaveProfile}
+			onSaveDeveloperMode={handleSaveDeveloperMode}
+			onSaveSync={handleSaveSync}
+			onTestSync={handleTestSync}
+			onSyncNow={handleSyncNow}
+			onResolveSyncConflict={handleResolveSyncConflict}
+			{syncConflict}
+			theme={settings.theme}
+			onSaveTheme={handleSaveTheme}
+			onAutoSaveConfig={handleAutoSaveConfig}
+			onFetchModels={handleFetchModels}
+			onTestConnection={handleTestConnection}
+			onExportWorkspace={handleExportWorkspace}
+			onImportWorkspace={handleImportWorkspace}
+			{section}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet inspectorPane(mobile = false)}
@@ -3283,53 +3296,36 @@
 						<div class="mp-header-title">设置</div>
 					</header>
 					<div class="mp-scroll">
-						<div class="mp-search">
-							<Icon name="search" size={16} />
-							<input
-								bind:value={mobileSettingsQuery}
-								placeholder="搜索设置"
-								aria-label="搜索设置"
-								autocomplete="off"
-								spellcheck="false"
-								onkeydown={(event) => {
-									if (event.key === 'Escape' && mobileSettingsQuery !== '') {
-										event.preventDefault();
-										mobileSettingsQuery = '';
-									}
-								}}
+						<div class="mp-settings-search">
+							<SettingsSearch
+								onSelect={(item) => void openMobileSettingsItem(item)}
+								onEscape={() => (mobileSettingsSection = null)}
 							/>
 						</div>
-						{#if filteredMobileSettingsGroups.length === 0}
-							<div class="mobile-settings-empty" role="status">
-								<strong>没有匹配的设置分组</strong>
-								<span>试试「模型」「主题」「工作区」等关键词。</span>
+						{#each SETTINGS_GROUPS as group (group.label)}
+							<div class="mp-set-group-lbl">{group.label}</div>
+							<div class="mp-set-group">
+								{#each group.items as item (item.id)}
+									<button
+										type="button"
+										class="mp-set-row"
+										data-section={item.id}
+										onclick={() => {
+											mobileSettingsSection = item.id;
+										}}
+									>
+										<span class="mp-set-left">
+											<span class="mp-set-ico"><Icon name={item.icon} size={16} /></span>
+											<span class="mp-set-label">{item.label}</span>
+										</span>
+										<span class="mp-set-right">
+											<span class="mp-set-desc">{item.desc}</span>
+											<ChevronRight size={16} />
+										</span>
+									</button>
+								{/each}
 							</div>
-						{:else}
-							{#each filteredMobileSettingsGroups as group (group.label)}
-								<div class="mp-set-group-lbl">{group.label}</div>
-								<div class="mp-set-group">
-									{#each group.items as item (item.id)}
-										<button
-											type="button"
-											class="mp-set-row"
-											data-section={item.id}
-											onclick={() => {
-												mobileSettingsSection = item.id;
-											}}
-										>
-											<span class="mp-set-left">
-												<span class="mp-set-ico"><Icon name={item.icon} size={16} /></span>
-												<span class="mp-set-label">{item.label}</span>
-											</span>
-											<span class="mp-set-right">
-												<span class="mp-set-desc">{item.desc}</span>
-												<ChevronRight size={16} />
-											</span>
-										</button>
-									{/each}
-								</div>
-							{/each}
-						{/if}
+						{/each}
 					</div>
 				</div>
 			{:else}

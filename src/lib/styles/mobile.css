@@ -194,6 +194,21 @@
 	color: var(--text-3);
 }
 
+.mp-settings-search {
+	position: relative;
+	z-index: 30;
+	margin-bottom: 12px;
+}
+
+.mp-settings-search .settings-search-box {
+	height: 42px;
+	background: var(--bg-2);
+}
+
+.mp-settings-search .settings-search-results {
+	max-height: min(420px, 55vh);
+}
+
 .mp-empty {
 	margin: 24px 0;
 	text-align: center;
@@ -451,6 +466,31 @@
 /* 设置详情页：复用真实设置面板，收紧为移动端单列 */
 .mp-settings-detail {
 	padding: 12px 14px calc(26px + env(safe-area-inset-bottom, 0px));
+}
+
+.mp-settings-detail .settings-page {
+	padding: 0;
+}
+
+.mp-settings-detail .settings-page-head {
+	display: none;
+}
+
+.settings-highlight {
+	animation: settings-flash 1.6s ease-out;
+	border-radius: 8px;
+}
+
+@keyframes settings-flash {
+	0%,
+	32% {
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent);
+	}
+	100% {
+		background: transparent;
+		box-shadow: 0 0 0 6px transparent;
+	}
 }
 
 .mp-settings-detail .panel {

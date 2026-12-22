@@ -822,7 +822,7 @@
 	</p>
 
 	{#if show('model')}
-	<div class="card">
+	<div class="card" data-settings-item="model.services">
 		<h3 class="card-title">模型服务管理</h3>
 		<p class="muted" style="margin: 0 0 12px;">
 			把「服务商 + Key」保存为一个连接，下面挂多个可选模型（Key
@@ -1122,7 +1122,7 @@
 			<button class="btn btn-small" onclick={() => openServiceEditor(null)}>＋ 添加模型服务</button>
 		{/if}
 
-		<div class="field" style="margin-top: 14px;">
+		<div class="field" style="margin-top: 14px;" data-settings-item="model.temperature">
 			<label for="llm-temperature">全局 Temperature（{temperature.toFixed(1)}）</label>
 			<input
 				id="llm-temperature"
@@ -1134,14 +1134,14 @@
 				style="width: 100%;"
 				onchange={() => void persistModelConfig()}
 			/>
-			<p class="muted" style="margin-top: 2px;">
+			<p class="muted" style="margin-top: 2px;" data-settings-item="model.max-tokens">
 				全局 Max Tokens（{maxTokens}）作为各服务未单独设置时的回退值；
 				压缩触发时同样按该服务的预算预留输出空间。
 			</p>
 		</div>
 	</div>
 
-	<div class="card">
+	<div class="card" data-settings-item="model.decision">
 		<h3 class="card-title">决策模型</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			状态同步判断交给专业决策模型 TypeSafe Jev（System One）：只返回校准概率，不生成文本，也不消耗
@@ -1210,7 +1210,7 @@
 	{/if}
 
 	{#if show('behavior')}
-	<div class="card">
+	<div class="card" data-settings-item="behavior.search">
 		<h3 class="card-title">网络搜索</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			发送消息时可附带实时搜索结果注入上下文（Tavily / Serper / Brave）。
@@ -1256,11 +1256,11 @@
 
 	<div class="card">
 		<h3 class="card-title">AI 行为</h3>
-		<div class="row-actions" style="margin-bottom: 10px;">
+		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.stream">
 			<input id="stream-enabled" class="checkbox" type="checkbox" bind:checked={stream} />
 			<label for="stream-enabled" class="muted">流式输出（边生成边显示回复）</label>
 		</div>
-		<div class="row-actions" style="margin-bottom: 10px;">
+		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.state-tools">
 			<input
 				id="ai-tools-enabled"
 				class="checkbox"
@@ -1312,7 +1312,7 @@
 				>启用记忆召回（按关键词与重要度把相关记忆注入上下文）</label
 			>
 		</div>
-		<div class="row-actions" style="margin-bottom: 10px;">
+		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="memory.auto-extract">
 			<input
 				id="memory-auto-extract"
 				class="checkbox"
@@ -1343,7 +1343,7 @@
 		</p>
 	</div>
 
-	<div class="card">
+	<div class="card" data-settings-item="memory.compact">
 		<h3 class="card-title">上下文压缩</h3>
 		<div class="row-actions" style="margin-bottom: 10px;">
 			<input
@@ -1376,7 +1376,7 @@
 	{/if}
 
 	{#if show('theme')}
-	<div class="card">
+	<div class="card" data-settings-item="theme.preset">
 		<h3 class="card-title">主题</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			高度自定义外观：预设、背景图与透明度、颜色变量。修改即时生效并自动保存。
@@ -1541,7 +1541,7 @@
 	{/if}
 
 	{#if show('data')}
-	<div class="card">
+	<div class="card" data-settings-item="data.import">
 		<h3 class="card-title">工作区</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			导出全部数据（对话快照、地点库/衣柜/日程、世界书、角色档案等）， 以 .cbox
@@ -1560,7 +1560,7 @@
 		</div>
 	</div>
 
-	<div class="card">
+	<div class="card" data-settings-item="data.sync">
 		<h3 class="card-title">数据同步</h3>
 		<p class="muted" style="margin: 0 0 10px;">
 			连接你自己的远程服务器，实时同步快照、地点库/衣柜/日程、世界书与角色档案 （不含模型配置，API

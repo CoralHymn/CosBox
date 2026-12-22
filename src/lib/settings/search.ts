@@ -1,0 +1,151 @@
+import { getSettingsSection, type SettingsSectionId } from './metadata';
+
+export interface SettingsSearchItem {
+	id: string;
+	section: SettingsSectionId;
+	title: string;
+	description: string;
+	keywords: readonly string[];
+}
+
+export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
+	{
+		id: 'model.services',
+		section: 'model',
+		title: '模型服务管理',
+		description: '服务商、模型与智能体绑定',
+		keywords: ['模型', '服务商', 'API Key', '端点', '智能体', '服务']
+	},
+	{
+		id: 'model.temperature',
+		section: 'model',
+		title: 'Temperature',
+		description: '回复随机性',
+		keywords: ['温度', '随机性', 'temperature']
+	},
+	{
+		id: 'model.max-tokens',
+		section: 'model',
+		title: 'Max Tokens',
+		description: '单次回复输出上限',
+		keywords: ['输出', '上限', 'max tokens', '预算']
+	},
+	{
+		id: 'model.decision',
+		section: 'model',
+		title: '决策模型',
+		description: '状态判断与补执行',
+		keywords: ['决策', '模型', 'Jev', 'System One', '状态']
+	},
+	{
+		id: 'behavior.search',
+		section: 'behavior',
+		title: '联网搜索',
+		description: '搜索服务与 API Key',
+		keywords: ['搜索', '联网', 'web search', 'API Key']
+	},
+	{
+		id: 'behavior.stream',
+		section: 'behavior',
+		title: '流式输出',
+		description: '逐段显示回复',
+		keywords: ['流式', 'stream', '输出']
+	},
+	{
+		id: 'behavior.state-tools',
+		section: 'behavior',
+		title: 'AI 状态工具',
+		description: '允许 AI 修改时间、地点与穿着',
+		keywords: ['状态', '工具', 'AI', '自动', '修改']
+	},
+	{
+		id: 'memory.auto-extract',
+		section: 'memory',
+		title: '自动提取记忆',
+		description: '从对话中提取长期记忆',
+		keywords: ['记忆', '提取', '自动']
+	},
+	{
+		id: 'memory.compact',
+		section: 'memory',
+		title: '自动压缩阈值',
+		description: '上下文压缩触发比例',
+		keywords: ['压缩', '阈值', '上下文', '摘要']
+	},
+	{
+		id: 'monitor.usage',
+		section: 'monitor',
+		title: '上下文用量',
+		description: 'Token 与费用估算',
+		keywords: ['用量', 'token', '费用', '监控']
+	},
+	{
+		id: 'theme.preset',
+		section: 'theme',
+		title: '主题预设',
+		description: '配色与背景',
+		keywords: ['主题', '配色', '背景', '预设']
+	},
+	{
+		id: 'profile.name',
+		section: 'profile',
+		title: '角色名',
+		description: '对话中显示的角色名称',
+		keywords: ['角色', '名字', 'name', '角色名']
+	},
+	{
+		id: 'profile.developer',
+		section: 'profile',
+		title: '开发者模式',
+		description: '显示提示词预览与日志导出',
+		keywords: ['开发者', '模式', '提示词', '日志', 'debug']
+	},
+	{
+		id: 'about.version',
+		section: 'about',
+		title: '版本信息',
+		description: '当前版本与更新检查',
+		keywords: ['版本', '更新', 'version', 'about']
+	},
+	{
+		id: 'about.license',
+		section: 'about',
+		title: '开源协议',
+		description: 'MIT 协议与第三方声明',
+		keywords: ['协议', '开源', 'license', 'MIT']
+	},
+	{
+		id: 'data.import',
+		section: 'data',
+		title: '导入工作区',
+		description: '从 .cbox 文件恢复',
+		keywords: ['导入', '工作区', '备份', '恢复']
+	},
+	{
+		id: 'data.sync',
+		section: 'data',
+		title: '远程同步',
+		description: '服务器地址与同步状态',
+		keywords: ['同步', '服务器', '远程', 'sync']
+	}
+];
+
+export function searchSettings(query: string): SettingsSearchItem[] {
+	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	if (tokens.length === 0) {
+		return [];
+	}
+	return SETTINGS_SEARCH_ITEMS.filter((item) => {
+		const page = getSettingsSection(item.section);
+		const haystack = [
+			item.title,
+			item.description,
+			...item.keywords,
+			page?.label ?? '',
+			page?.group ?? ''
+		]
+			.join(' ')
+			.toLowerCase();
+		return tokens.every((token) => haystack.includes(token));
+	});
+}

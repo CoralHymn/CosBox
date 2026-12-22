@@ -127,7 +127,7 @@
 		{/if}
 	</div>
 
-	<div class="card">
+	<div class="card" data-settings-item="monitor.usage">
 		<h3 class="card-title">Token 消耗（按轮次）</h3>
 		<LineChart series={tokenSeries} />
 	</div>

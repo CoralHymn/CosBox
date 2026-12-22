@@ -80,7 +80,7 @@ test('导出最近消息日志：从最近用户发言开始包含回复', async
 	// 导出日志属于开发者功能：先开启开发者模式
 	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
-	await page.getByRole('button', { name: '保存设置' }).click();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
 	await openTab(page, 'chat');
 
 	await page.getByPlaceholder(/输入消息/).fill('你好，绫音');
@@ -491,7 +491,8 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	// 设置页修改角色名不会覆盖提示词
 	await openSettings(page, 'profile');
 	await page.locator('#profile-name').fill('测试角色');
-	await page.getByRole('button', { name: '保存设置' }).click();
+	await page.locator('#profile-name').press('Tab');
+	await expect(page.getByText('角色档案已保存')).toBeVisible();
 	await expect(page.locator('#profile-name')).toHaveValue('测试角色');
 	await openTab(page, 'prompts');
 	await expect(page.locator('#prompt-character')).toHaveValue('你叫测试角色');
@@ -503,12 +504,14 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 
 	// 设置页单独恢复默认角色名
 	await openSettings(page, 'profile');
-	await page.getByRole('button', { name: '恢复默认角色名' }).click();
+	await page.locator('#profile-name').fill('绫音');
+	await page.locator('#profile-name').press('Tab');
+	await expect(page.getByText('角色档案已保存')).toBeVisible();
 	await expect(page.locator('#profile-name')).toHaveValue('绫音');
 
 	// 开发者模式：开启后对话页可展开查看完整提示词
 	await page.locator('#dev-mode-enabled').check();
-	await page.getByRole('button', { name: '保存设置' }).click();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
 	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
 	await page.getByRole('button', { name: '发送' }).click();
@@ -653,10 +656,11 @@ test('开启 AI 状态工具后，演示模式 set_outfit 换装生成快照并�
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
-	await openSettings(page, 'profile');
-	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
+	await openSettings(page, 'profile');
+	await page.locator('#dev-mode-enabled').check();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
 
 	await openTab(page, 'chat');
 	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
@@ -864,10 +868,11 @@ test('启用状态工具后，系统提示注入工具使用说明', async ({ pa
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'behavior');
 	await page.locator('#ai-tools-enabled').check();
-	await openSettings(page, 'profile');
-	await page.locator('#dev-mode-enabled').check();
 	await page.getByRole('button', { name: '保存设置' }).click();
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
+	await openSettings(page, 'profile');
+	await page.locator('#dev-mode-enabled').check();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
 
 	await openTab(page, 'chat');
 	await page.getByPlaceholder(/输入消息/).fill('早上好');
@@ -910,7 +915,7 @@ test('/help 帮助文本只在聊天里展示，不进入发送给 AI 的提示�
 	// 开启开发者模式以便查看完整提示词
 	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
-	await page.getByRole('button', { name: '保存设置' }).click();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
 	await openTab(page, 'chat');
 
 	// /help 生成一条 system 帮助消息，聊天里可见
@@ -951,7 +956,7 @@ test('开发者预览：展示输入框内容点击发送将发送给 AI 的完�
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'profile');
 	await page.locator('#dev-mode-enabled').check();
-	await page.getByRole('button', { name: '保存设置' }).click();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
 	await openTab(page, 'chat');
 
 	// 输入但未发送：预览应包含待发送的用户消息与完整系统提示，且不产生聊天记录
@@ -1612,13 +1617,13 @@ test('设置浮层：分组搜索、空态、焦点循环与 ESC 层级', async 
 	await expect(search).toBeFocused();
 
 	await search.fill('主题');
-	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toBeVisible();
-	await expect(settings.locator('.settings-nav-btn[data-section="model"]')).toHaveCount(0);
+	await expect(settings.getByRole('option', { name: /主题预设/ })).toBeVisible();
+	await expect(settings.locator('.settings-nav-btn[data-section="model"]')).toBeVisible();
 	await search.press('Enter');
 	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toHaveClass(/active/);
 
 	await search.fill('不存在xyz');
-	await expect(settings.getByText('没有匹配的设置分组')).toBeVisible();
+	await expect(settings.getByText('没有匹配的设置项')).toBeVisible();
 	await search.press('Escape');
 	await expect(search).toHaveValue('');
 	await expect(settings).toBeVisible();
