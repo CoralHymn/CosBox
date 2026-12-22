@@ -374,9 +374,10 @@
 .mp-set-group {
 	margin-bottom: 14px;
 	overflow: hidden;
-	border: 1px solid var(--border-1);
-	border-radius: 14px;
-	background: var(--bg-1);
+	border: none;
+	border-radius: var(--radius-lg);
+	background: var(--surface-card);
+	box-shadow: inset 0 0 0 0.5px var(--ring-light);
 }
 
 .mp-set-row {

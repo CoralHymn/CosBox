@@ -216,7 +216,9 @@
 	let avatarEditing = $state<WorkspaceMeta | null>(null);
 	/** 桌面三栏外壳状态：侧栏、右侧检视器、设置浮层。 */
 	let sidebarOpen = $state(true);
+	let sidebarWidth = $state(268);
 	let inspectorOpen = $state(typeof window === 'undefined' ? true : window.innerWidth >= 1160);
+	let inspectorWidth = $state(326);
 	let inspectorTab = $state<InspectorTab>('state');
 	let settingsOpen = $state(false);
 	let settingsSection = $state<SettingsSectionId>('model');
@@ -667,6 +669,81 @@
 	function openSettingsSection(section: SettingsSectionId): void {
 		settingsSection = section;
 	}
+
+	function clampPanelWidth(value: number, min: number, max: number): number {
+		return Math.min(max, Math.max(min, Math.round(value)));
+	}
+
+	function persistPanelWidths(): void {
+		try {
+			localStorage.setItem('cosbox.ui.sidebarWidth', String(sidebarWidth));
+			localStorage.setItem('cosbox.ui.inspectorWidth', String(inspectorWidth));
+		} catch {
+			// 存储不可用时保留当前会话的拖动结果。
+		}
+	}
+
+	function startPanelResize(event: PointerEvent, side: 'sidebar' | 'inspector'): void {
+		if (event.button !== 0) {
+			return;
+		}
+		event.preventDefault();
+		const startX = event.clientX;
+		const startWidth = side === 'sidebar' ? sidebarWidth : inspectorWidth;
+		const min = side === 'sidebar' ? 220 : 280;
+		const max = side === 'sidebar' ? 420 : 460;
+		document.body.classList.add('panel-resizing');
+
+		const onMove = (moveEvent: PointerEvent): void => {
+			const delta = moveEvent.clientX - startX;
+			if (side === 'sidebar') {
+				sidebarWidth = clampPanelWidth(startWidth + delta, min, max);
+			} else {
+				inspectorWidth = clampPanelWidth(startWidth - delta, min, max);
+			}
+		};
+		const onUp = (): void => {
+			window.removeEventListener('pointermove', onMove);
+			window.removeEventListener('pointerup', onUp);
+			window.removeEventListener('pointercancel', onUp);
+			document.body.classList.remove('panel-resizing');
+			persistPanelWidths();
+		};
+
+		window.addEventListener('pointermove', onMove);
+		window.addEventListener('pointerup', onUp);
+		window.addEventListener('pointercancel', onUp);
+	}
+
+	function resizePanelWithKeyboard(event: KeyboardEvent, side: 'sidebar' | 'inspector'): void {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+			return;
+		}
+		event.preventDefault();
+		const step = event.shiftKey ? 32 : 16;
+		const direction = event.key === 'ArrowRight' ? 1 : -1;
+		if (side === 'sidebar') {
+			sidebarWidth = clampPanelWidth(sidebarWidth + direction * step, 220, 420);
+		} else {
+			inspectorWidth = clampPanelWidth(inspectorWidth - direction * step, 280, 460);
+		}
+		persistPanelWidths();
+	}
+
+	onMount(() => {
+		try {
+			const savedSidebar = Number(localStorage.getItem('cosbox.ui.sidebarWidth'));
+			const savedInspector = Number(localStorage.getItem('cosbox.ui.inspectorWidth'));
+			if (Number.isFinite(savedSidebar) && savedSidebar >= 220 && savedSidebar <= 420) {
+				sidebarWidth = savedSidebar;
+			}
+			if (Number.isFinite(savedInspector) && savedInspector >= 280 && savedInspector <= 460) {
+				inspectorWidth = savedInspector;
+			}
+		} catch {
+			// 无 localStorage 时使用默认宽度。
+		}
+	});
 
 	async function openMobileSettingsItem(item: SettingsSearchItem): Promise<void> {
 		mobileSettingsSection = item.section;
@@ -3368,7 +3445,10 @@
 			</div>
 		{/if}
 	{:else}
-		<div class="body">
+		<div
+			class="body"
+			style={`--sidebar-width: ${sidebarOpen ? sidebarWidth : 0}px; --inspector-width: ${tab === 'chat' && inspectorOpen ? inspectorWidth : 0}px;`}
+		>
 			<AppRail active={primary} onSelect={selectPrimary} />
 			<WorkspaceSidebar
 				workspaces={workspaceList}
@@ -3377,6 +3457,16 @@
 				busy={busy || switchingWorkspace}
 				onEnter={(id) => void handleEnterWorkspace(id)}
 			/>
+			{#if sidebarOpen}
+				<button
+					type="button"
+					class="panel-resize-handle sidebar-resize-handle"
+					aria-label="调整工作区侧栏宽度"
+					title="拖动调整宽度"
+					onpointerdown={(event) => startPanelResize(event, 'sidebar')}
+					onkeydown={(event) => resizePanelWithKeyboard(event, 'sidebar')}
+				></button>
+			{/if}
 			<main class="stage">
 				<div class="topbar">
 					<div class="topbar-left">
@@ -3423,6 +3513,16 @@
 						{@render inspectorPane()}
 					</div>
 				</aside>
+				{#if inspectorOpen}
+					<button
+						type="button"
+						class="panel-resize-handle inspector-resize-handle"
+						aria-label="调整状态检视器宽度"
+						title="拖动调整宽度"
+						onpointerdown={(event) => startPanelResize(event, 'inspector')}
+						onkeydown={(event) => resizePanelWithKeyboard(event, 'inspector')}
+					></button>
+				{/if}
 			{/if}
 		</div>
 	{/if}

@@ -334,7 +334,7 @@
 			class="textarea composer-textarea"
 			rows="2"
 			bind:this={inputEl}
-			placeholder="输入消息；或输入 / 使用快捷命令，Enter 发送，Shift+Enter 换行"
+			placeholder="输入消息…"
 			bind:value={text}
 			onkeydown={onKeydown}
 			oninput={(event) => {
@@ -398,7 +398,6 @@
 						title="停止生成"
 					>
 						<Square size={12} fill="currentColor" strokeWidth={0} aria-hidden="true" />
-						<span>停止</span>
 					</button>
 				{:else}
 					<button
@@ -409,7 +408,6 @@
 						aria-label="发送"
 					>
 						<Send size={14} aria-hidden="true" />
-						<span>发送</span>
 					</button>
 				{/if}
 			</div>

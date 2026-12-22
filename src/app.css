@@ -14,8 +14,8 @@
 	--ok: #3cffd0;
 	--warn: #f5c542;
 	--err: #ff5d5d;
-	--radius: 10px;
-	--radius-sm: 7px;
+	--radius: 12px;
+	--radius-sm: 9px;
 	--shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 	font-family:
 		'Inter',
@@ -208,7 +208,7 @@ button:disabled {
 
 .nav-item.active {
 	background: var(--accent-dim);
-	border-color: rgba(124, 156, 255, 0.35);
+	border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 	color: var(--accent);
 	font-weight: 600;
 }
@@ -508,7 +508,7 @@ button:disabled {
 
 .combobox-item:hover,
 .combobox-item.active {
-	background: #262c3d;
+	background: var(--bg-app-surface-2, var(--panel-2));
 }
 
 .textarea {
@@ -535,7 +535,7 @@ button:disabled {
 }
 
 .btn:hover:not(:disabled) {
-	background: var(--bg-app-surface-2, #262c3d);
+	background: var(--bg-app-surface-2, var(--panel-2));
 }
 
 .btn-primary {
@@ -551,7 +551,7 @@ button:disabled {
 }
 
 .btn-primary:hover:not(:disabled) {
-	background: #93adff;
+	background: var(--accent);
 }
 
 .btn-danger {
@@ -599,7 +599,7 @@ button:disabled {
 
 .suggest-item.active,
 .suggest-item:hover {
-	background: #262c3d;
+	background: var(--bg-app-surface-2, var(--panel-2));
 }
 
 .suggest-label {
@@ -718,7 +718,7 @@ button:disabled {
 }
 
 .message.system.tool-note {
-	border-color: rgba(124, 156, 255, 0.45);
+	border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 	color: var(--accent);
 	background: var(--accent-dim);
 }

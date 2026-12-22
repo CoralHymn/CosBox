@@ -117,6 +117,7 @@
 <style>
 	.inspector-state-view {
 		position: relative;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -124,8 +125,8 @@
 
 	.pulse-flash {
 		position: absolute;
-		inset: -8px -10px;
-		border-radius: 12px;
+		inset: 0;
+		border-radius: var(--radius-lg);
 		pointer-events: none;
 		animation: state-flash 900ms ease-out both;
 	}

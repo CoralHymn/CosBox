@@ -464,7 +464,7 @@
 		height: 34px;
 		flex: none;
 		margin-top: 2px;
-		border-radius: 10px;
+		border-radius: 12px;
 		display: grid;
 		place-items: center;
 		font-size: 13px;
@@ -473,8 +473,8 @@
 		overflow: hidden;
 	}
 	.msg-avatar.user {
-		background: var(--bg-3);
-		border: 1px solid var(--border-1);
+		background: var(--surface-popover);
+		box-shadow: inset 0 0 0 0.5px var(--ring-light);
 		color: var(--text-2);
 		font-size: 12px;
 	}

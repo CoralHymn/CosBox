@@ -492,7 +492,7 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	await openSettings(page, 'profile');
 	await page.locator('#profile-name').fill('测试角色');
 	await page.locator('#profile-name').press('Tab');
-	await expect(page.getByText('角色档案已保存')).toBeVisible();
+	await expect(page.getByText('角色档案已保存').last()).toBeVisible();
 	await expect(page.locator('#profile-name')).toHaveValue('测试角色');
 	await openTab(page, 'prompts');
 	await expect(page.locator('#prompt-character')).toHaveValue('你叫测试角色');
@@ -506,7 +506,7 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	await openSettings(page, 'profile');
 	await page.locator('#profile-name').fill('绫音');
 	await page.locator('#profile-name').press('Tab');
-	await expect(page.getByText('角色档案已保存')).toBeVisible();
+	await expect(page.getByText('角色档案已保存').last()).toBeVisible();
 	await expect(page.locator('#profile-name')).toHaveValue('绫音');
 
 	// 开发者模式：开启后对话页可展开查看完整提示词
@@ -610,12 +610,15 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 			page.evaluate(() => getComputedStyle(document.querySelector('.header')!).backgroundColor)
 		)
 		.toBe('rgba(0, 0, 0, 0)');
-	// 内容面（卡片）随主题色变为半透明，让背景图大面积透出
+	// 内容面使用稳定 surface，背景噪声不会穿透卡片正文。
 	await expect
 		.poll(() =>
-			page.evaluate(() => getComputedStyle(document.querySelector('.card')!).backgroundColor)
+			page.evaluate(() => {
+				const color = getComputedStyle(document.querySelector('.card')!).backgroundColor;
+				return color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent';
+			})
 		)
-		.toBe('rgba(45, 45, 45, 0.25)');
+		.toBe(true);
 	// 透明度滑杆存在且可调
 	await expect(page.locator('#theme-bg-opacity')).toBeVisible();
 	await page.locator('#theme-bg-opacity').fill('50');
@@ -1671,4 +1674,53 @@ test('设置浮层：分组搜索、空态、焦点循环与 ESC 层级', async 
 	await page.keyboard.press('Escape');
 	await expect(settings).toHaveCount(0);
 	await expect(page.locator('.app-rail [data-primary="settings"]')).toBeFocused();
+});
+
+test('桌面面板：两侧可拖动调整宽度，检视器无横向滚动条', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+
+	const sidebarBefore = await page.locator('.workspace-sidebar').evaluate((el) => el.getBoundingClientRect().width);
+	const leftHandle = await page.locator('.sidebar-resize-handle').boundingBox();
+	expect(leftHandle).not.toBeNull();
+	await page.mouse.move(leftHandle!.x + leftHandle!.width / 2, leftHandle!.y + 120);
+	await page.mouse.down();
+	await page.mouse.move(leftHandle!.x + leftHandle!.width / 2 + 48, leftHandle!.y + 120, { steps: 4 });
+	await page.mouse.up();
+	const sidebarAfter = await page.locator('.workspace-sidebar').evaluate((el) => el.getBoundingClientRect().width);
+	expect(sidebarAfter).toBeGreaterThan(sidebarBefore + 30);
+
+	const inspectorBefore = await page.locator('.inspector').evaluate((el) => el.getBoundingClientRect().width);
+	const rightHandle = await page.locator('.inspector-resize-handle').boundingBox();
+	expect(rightHandle).not.toBeNull();
+	await page.mouse.move(rightHandle!.x + rightHandle!.width / 2, rightHandle!.y + 120);
+	await page.mouse.down();
+	await page.mouse.move(rightHandle!.x + rightHandle!.width / 2 - 42, rightHandle!.y + 120, { steps: 4 });
+	await page.mouse.up();
+	const inspectorAfter = await page.locator('.inspector').evaluate((el) => el.getBoundingClientRect().width);
+	expect(inspectorAfter).toBeGreaterThan(inspectorBefore + 25);
+
+	const overflow = await page.locator('.inspector-body').evaluate((el) => el.scrollWidth > el.clientWidth);
+	expect(overflow).toBe(false);
+});
+
+test('设置：关于使用真实 Logo，搜索框只有一层焦点描边', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openSettings(page, 'about');
+	const logo = page.locator('.about-brand-mark');
+	await expect(logo).toHaveAttribute('src', '/cosbox-mark.svg');
+	await expect(logo).toHaveJSProperty('tagName', 'IMG');
+
+	await openSettings(page, 'model');
+	const search = page.getByPlaceholder('搜索设置');
+	await search.focus();
+	const styles = await search.evaluate((el) => {
+		const input = getComputedStyle(el);
+		const box = getComputedStyle(el.parentElement!);
+		return { outline: input.outlineStyle, shadow: input.boxShadow, boxShadow: box.boxShadow };
+	});
+	expect(styles.outline).toBe('none');
+	expect(styles.shadow).toBe('none');
+	expect(styles.boxShadow).not.toBe('none');
 });

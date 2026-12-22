@@ -291,11 +291,12 @@ export function resolveThemeCss(theme: ThemeConfig): Record<string, string> {
 		vars[`--${key}`] = value;
 	}
 	if (getEffectiveBackgroundUrl(theme) !== '') {
-		// 有背景图时让顶栏/导航/输入条/侧栏等结构面透明，背景图铺满全屏。
-		vars['--bg-app-header'] = 'transparent';
-		vars['--bg-app-panel'] = 'transparent';
-		// 内容面（卡片/气泡/按钮/输入框等）改为半透明，让背景图大面积透出，
-		// 同时保留底色可读性；颜色从当前主题色动态换算，适配深浅预设。
+		// 有背景图时保留结构面与内容面的稳定底色，背景只从画布和面板间隙透出。
+		vars['--bg-app-header'] = hexToRgba(
+			merged['bg-elevated'] ?? merged.bg ?? '',
+			STRUCTURE_SURFACE_ALPHA
+		);
+		vars['--bg-app-panel'] = hexToRgba(merged.bg ?? '', CONTENT_SURFACE_ALPHA);
 		vars['--bg-app-surface'] = hexToRgba(merged.panel ?? '', CONTENT_SURFACE_ALPHA);
 		vars['--bg-app-surface-2'] = hexToRgba(merged['panel-2'] ?? '', CONTENT_SURFACE_ALPHA);
 		vars['--bg-app-surface-3'] = hexToRgba(merged.bg ?? '', CONTENT_SURFACE_ALPHA);
@@ -389,8 +390,11 @@ export function clampBlur(value: number): number {
 	return Math.min(50, Math.max(0, Math.round(value)));
 }
 
-/** 有背景图时内容面（卡片/气泡/输入框等）的底色不透明度：0.25 让图片透出 75%。 */
-const CONTENT_SURFACE_ALPHA = 0.25;
+/** 有背景图时结构面的底色不透明度：保留少量背景透出，同时稳定面板层次。 */
+const STRUCTURE_SURFACE_ALPHA = 0.86;
+
+/** 有背景图时内容面的底色不透明度：避免背景噪声影响正文与控件可读性。 */
+const CONTENT_SURFACE_ALPHA = 0.92;
 
 /** 把 #rrggbb / #rgb 转为半透明 rgba；非 hex（如自定义 rgba）退化为 transparent。 */
 function hexToRgba(color: string, alpha: number): string {

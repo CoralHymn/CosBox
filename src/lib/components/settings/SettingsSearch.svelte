@@ -164,15 +164,16 @@
 		align-items: center;
 		gap: 8px;
 		padding: 0 10px;
-		background: var(--bg-1);
-		border: 1px solid var(--border-2);
+		border: none;
 		border-radius: 9px;
+		background: var(--bg-1);
+		box-shadow: inset 0 0 0 1px var(--border-2);
 		color: var(--text-3);
-		transition: border-color 0.14s;
+		transition: box-shadow 0.14s;
 	}
 
 	.settings-search-box:focus-within {
-		border-color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
 		color: var(--text-1);
 	}
 
@@ -180,6 +181,8 @@
 		width: 100%;
 		min-width: 0;
 		border: 0;
+		outline: none;
+		box-shadow: none;
 		background: transparent;
 		color: var(--text-1);
 		font-size: 13px;

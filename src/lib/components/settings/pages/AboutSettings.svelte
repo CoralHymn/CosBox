@@ -97,7 +97,7 @@
 	<div class="about-cards">
 		<SettingsCard id="about.version">
 			<div class="about-brand">
-				<div class="about-brand-mark">CB</div>
+				<img class="about-brand-mark" src="/cosbox-mark.svg" alt="CosBox" />
 				<div>
 					<div class="about-brand-name">CosBox</div>
 					<div class="about-brand-version">
@@ -201,14 +201,9 @@
 	.about-brand-mark {
 		width: 46px;
 		height: 46px;
-		display: grid;
-		place-items: center;
-		border-radius: 13px;
-		background: linear-gradient(135deg, var(--accent), #16a985);
-		color: var(--on-accent);
-		font-weight: 800;
-		letter-spacing: -0.04em;
-		box-shadow: 0 8px 22px rgba(60, 255, 208, 0.18);
+		flex: none;
+		object-fit: contain;
+		border-radius: 12px;
 	}
 
 	.about-brand-name {
