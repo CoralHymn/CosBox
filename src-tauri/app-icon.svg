@@ -68,27 +68,33 @@
     </mask>
   </defs>
 
-  <!-- Main rounded isometric cube with negative-space speech bubble cutout -->
-  <g clip-path="url(#cb-hex-clip)" mask="url(#cb-bubble-mask)">
-    <!-- Top face -->
-    <polygon points="256,56 436,156 256,258 76,156" fill="url(#cb-top)" />
-    <!-- Left face -->
-    <polygon points="76,156 256,258 256,464 76,356" fill="url(#cb-left)" />
-    <!-- Right face -->
-    <polygon points="256,258 436,156 436,356 256,464" fill="url(#cb-right)" />
-    <!-- Subtle center highlight seam -->
-    <path d="M 256 258 L 256 456" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2" />
-  </g>
+  <!-- Rounded desktop tile; iOS composites the transparent corners onto white. -->
+  <rect width="512" height="512" rx="112" fill="#FFFFFF" />
 
-  <!-- Signature translucent top-inner plane overlapping the bubble cutout -->
-  <g clip-path="url(#cb-hex-clip)">
-    <path d="M 164 198
-             Q 160 195 168 189
-             L 242 148
-             Q 256 140 270 148
-             L 344 189
-             Q 352 195 348 198
-             L 256 250
-             Z" fill="url(#cb-inner-top)" />
+  <!-- Artwork stays inside the central safe area on every platform. -->
+  <g transform="translate(256 256) scale(0.78) translate(-256 -260)">
+    <!-- Main rounded isometric cube with negative-space speech bubble cutout -->
+    <g clip-path="url(#cb-hex-clip)" mask="url(#cb-bubble-mask)">
+      <!-- Top face -->
+      <polygon points="256,56 436,156 256,258 76,156" fill="url(#cb-top)" />
+      <!-- Left face -->
+      <polygon points="76,156 256,258 256,464 76,356" fill="url(#cb-left)" />
+      <!-- Right face -->
+      <polygon points="256,258 436,156 436,356 256,464" fill="url(#cb-right)" />
+      <!-- Subtle center highlight seam -->
+      <path d="M 256 258 L 256 456" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2" />
+    </g>
+
+    <!-- Signature translucent top-inner plane overlapping the bubble cutout -->
+    <g clip-path="url(#cb-hex-clip)">
+      <path d="M 164 198
+               Q 160 195 168 189
+               L 242 148
+               Q 256 140 270 148
+               L 344 189
+               Q 352 195 348 198
+               L 256 250
+               Z" fill="url(#cb-inner-top)" />
+    </g>
   </g>
 </svg>

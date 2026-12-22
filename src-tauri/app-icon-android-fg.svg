@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="CosBox Logo">
+  <defs>
+    <linearGradient id="cb-top" x1="120" y1="80" x2="390" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B7DFF" />
+      <stop offset="100%" stop-color="#5E4FE8" />
+    </linearGradient>
+
+    <linearGradient id="cb-left" x1="80" y1="180" x2="260" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6A5BF5" />
+      <stop offset="55%" stop-color="#6152EC" />
+      <stop offset="100%" stop-color="#7B6EFF" />
+    </linearGradient>
+
+    <linearGradient id="cb-right" x1="256" y1="256" x2="430" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F40DA" />
+      <stop offset="55%" stop-color="#6658F2" />
+      <stop offset="100%" stop-color="#7C70FF" />
+    </linearGradient>
+
+    <linearGradient id="cb-inner-top" x1="256" y1="148" x2="256" y2="258" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A8FFF" stop-opacity="0.78" />
+      <stop offset="100%" stop-color="#6B5DF2" stop-opacity="0.62" />
+    </linearGradient>
+
+    <clipPath id="cb-hex-clip">
+      <path d="M 232 69.8
+               Q 256 56 280 69.8
+               L 405 142.2
+               Q 429 156 429 183.7
+               L 429 328.3
+               Q 429 356 405 369.8
+               L 280 442.2
+               Q 256 456 232 442.2
+               L 107 369.8
+               Q 83 356 83 328.3
+               L 83 183.7
+               Q 83 156 107 142.2
+               Z" />
+    </clipPath>
+
+    <mask id="cb-bubble-mask">
+      <rect x="0" y="0" width="512" height="512" fill="white" />
+      <path d="M 180 184
+               L 242 148
+               Q 256 140 270 148
+               L 332 184
+               Q 352 195.5 352 218.5
+               L 352 288
+               Q 352 311 332 322.5
+               L 325 326.5
+               L 325 362
+               Q 325 370 318 366
+               L 283 347
+               L 270 354.5
+               Q 256 362.5 242 354.5
+               L 180 318.5
+               Q 160 307 160 284
+               L 160 218.5
+               Q 160 195.5 180 184
+               Z" fill="black" />
+    </mask>
+  </defs>
+
+  <!-- Android adaptive-icon safe zone: 66dp artwork inside a 108dp layer. -->
+  <g transform="translate(256 256) scale(0.78) translate(-256 -260)">
+    <g clip-path="url(#cb-hex-clip)" mask="url(#cb-bubble-mask)">
+      <polygon points="256,56 436,156 256,258 76,156" fill="url(#cb-top)" />
+      <polygon points="76,156 256,258 256,464 76,356" fill="url(#cb-left)" />
+      <polygon points="256,258 436,156 436,356 256,464" fill="url(#cb-right)" />
+      <path d="M 256 258 L 256 456" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2" />
+    </g>
+
+    <g clip-path="url(#cb-hex-clip)">
+      <path d="M 164 198
+               Q 160 195 168 189
+               L 242 148
+               Q 256 140 270 148
+               L 344 189
+               Q 352 195 348 198
+               L 256 250
+               Z" fill="url(#cb-inner-top)" />
+    </g>
+  </g>
+</svg>
