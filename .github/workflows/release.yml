@@ -65,7 +65,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
-            throw '缺少 secrets.TAURI_SIGNING_PRIVATE_KEY（src-tauri/.keys/cosbox.key 的内容），见 PACKAGING.md'
+            throw '缺少 secrets.TAURI_SIGNING_PRIVATE_KEY（src-tauri/.keys/cosbox.key 的内容），见 docs/PACKAGING.md'
           }
 
       - name: 构建 NSIS + MSI（含 updater 签名）
@@ -157,7 +157,7 @@ jobs:
           missing=0
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::缺少 secrets.$name，见 PACKAGING.md「GitHub Release 自动发布」。"
+              echo "::error::缺少 secrets.$name，见 docs/PACKAGING.md「GitHub Release 自动发布」。"
               missing=1
             fi
           done

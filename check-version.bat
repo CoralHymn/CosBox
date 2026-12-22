@@ -4,7 +4,7 @@ title CosBox Version Check
 
 rem ============================================================
 rem  CosBox version consistency checker.
-rem  Per PACKAGING.md ("Version & Auto Update"), the version must
+rem  Per docs/PACKAGING.md ("Version & Auto Update"), the version must
 rem  match in these 4 places:
 rem    1. package.json                - version
 rem    2. src-tauri/Cargo.toml        - [package] version
@@ -20,7 +20,7 @@ set "MISMATCH=0"
 
 echo.
 echo  ============================================================
-echo   CosBox version check (see PACKAGING.md)
+echo   CosBox version check (see docs/PACKAGING.md)
 echo  ============================================================
 echo.
 
@@ -77,7 +77,7 @@ if not defined REF (
     color 07
 ) else (
     color 0C
-    echo  [!!] Missing or mismatched versions - fix them per PACKAGING.md before packaging!
+    echo  [!!] Missing or mismatched versions - fix them per docs/PACKAGING.md before packaging!
     color 07
 )
 

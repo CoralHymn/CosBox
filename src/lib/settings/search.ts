@@ -42,7 +42,17 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		section: 'websearch',
 		title: '网页搜索提供商',
 		description: '免密钥搜索与提供商切换',
-		keywords: ['搜索', '联网', '网页搜索', 'web search', 'Exa', 'Firecrawl', 'Parallel', 'Tavily', 'TinyFish']
+		keywords: [
+			'搜索',
+			'联网',
+			'网页搜索',
+			'web search',
+			'Exa',
+			'Firecrawl',
+			'Parallel',
+			'Tavily',
+			'TinyFish'
+		]
 	},
 	{
 		id: 'behavior.stream',
@@ -111,8 +121,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		id: 'about.license',
 		section: 'about',
 		title: '开源协议',
-		description: 'MIT 协议与第三方声明',
-		keywords: ['协议', '开源', 'license', 'MIT']
+		description: 'Apache-2.0 协议与第三方声明',
+		keywords: ['协议', '开源', 'license', 'apache', 'Apache-2.0']
 	},
 	{
 		id: 'data.import',

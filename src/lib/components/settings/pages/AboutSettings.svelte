@@ -138,7 +138,7 @@
 			<div class="about-license-head">
 				<div>
 					<h2 class="about-license-title">开源协议</h2>
-					<p class="about-license-description">MIT 协议与第三方声明</p>
+					<p class="about-license-description">Apache-2.0 协议与第三方声明</p>
 				</div>
 				<button class="btn" onclick={() => (showCredits = true)}>
 					<ExternalLink size={13} />

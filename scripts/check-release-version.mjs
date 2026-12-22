@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 校验发布 tag 与四处版本号一致（见 PACKAGING.md「版本号」）。
+ * 校验发布 tag 与四处版本号一致（见 docs/PACKAGING.md「版本号」）。
  *
  * 用法：
  *   node scripts/check-release-version.mjs --tag v0.0.4
@@ -51,7 +51,7 @@ for (const [file, version] of locations) {
 }
 
 if (failed) {
-	console.error(`\n版本号不一致：先把四处版本都改成 ${expected}，再打 tag（见 PACKAGING.md）。`);
+	console.error(`\n版本号不一致：先把四处版本都改成 ${expected}，再打 tag（见 docs/PACKAGING.md）。`);
 	process.exit(1);
 }
 

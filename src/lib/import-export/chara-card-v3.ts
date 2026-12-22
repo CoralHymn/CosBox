@@ -103,7 +103,7 @@ export function parseCharaCard(jsonText: string): CharaCardV3 {
 
 /**
  * 把 V3 角色卡映射为 CosBox 可导入的数据。
- * 映射规则见 DECISIONS.md；核心思路：文本型设定进入世界信息，name 进入属性。
+ * 映射规则见 docs/DECISIONS.md；核心思路：文本型设定进入世界信息，name 进入属性。
  */
 export function mapCardToCosBox(card: CharaCardV3): ImportedCharacter {
 	const { data } = card;

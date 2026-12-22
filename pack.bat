@@ -6,7 +6,7 @@ rem ============================================================
 rem  CosBox desktop packaging (Windows).
 rem  1. Checks version consistency (see check-version.bat).
 rem  2. Sets the updater signing key (TAURI_SIGNING_PRIVATE_KEY,
-rem     see PACKAGING.md) and runs `npm run tauri build`.
+rem     see docs/PACKAGING.md) and runs `npm run tauri build`.
 rem  Output lands in src-tauri\target\release\bundle\ (NSIS/MSI
 rem     plus the .sig update signature).
 rem
@@ -47,7 +47,7 @@ echo  ============================================================
 echo   Step 2/2: npm run tauri build  (signed with %KEY%)
 echo  ============================================================
 rem The key is encrypted with an EMPTY password (minisign 0.7.x
-rem behavior for `-p ""`, see PACKAGING.md), so the password env
+rem behavior for `-p ""`, see docs/PACKAGING.md), so the password env
 rem var MUST be set to an empty string. cmd.exe cannot create an
 rem empty-string env var, hence the PowerShell wrapper. If your
 rem key has a real password, put it in the second assignment.

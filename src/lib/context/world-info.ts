@@ -19,7 +19,7 @@ export function normalizeTrigger(text: string): string {
  * - 只匹配 enabled 条目；空关键词跳过。
  * - 每条只记一次命中（首个匹配关键词）。
  * - 结果按 priority 降序，同优先级保持输入顺序。
- * 注：使用子串匹配（对中文友好）；英文不做词边界，见 DECISIONS.md。
+ * 注：使用子串匹配（对中文友好）；英文不做词边界，见 docs/DECISIONS.md。
  */
 export function findWorldInfoHits(
 	texts: ReadonlyArray<string>,
