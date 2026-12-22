@@ -139,12 +139,14 @@ test('删除非当前工作区', async ({ page }) => {
 	// 删除「待删除」：确认弹窗 → 列表移除。
 	await openWorkspaceManager(page);
 	manager = page.getByRole('dialog', { name: '管理工作区' });
-	page.on('dialog', (dialog) => dialog.accept());
 	await manager
 		.locator('.ws-row')
 		.filter({ hasText: '待删除' })
 		.getByRole('button', { name: '删除工作区' })
 		.click();
+	const confirmation = page.getByRole('alertdialog', { name: '删除工作区' });
+	await expect(confirmation).toBeVisible();
+	await confirmation.getByRole('button', { name: '删除工作区' }).click();
 	await expect(manager.locator('.ws-row').filter({ hasText: '待删除' })).toHaveCount(0);
 });
 

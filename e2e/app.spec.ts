@@ -23,11 +23,10 @@ const SAMPLE_CARD = JSON.stringify({
 /** 在当前设置页通过「模型提供商」添加一个 DeepSeek 服务并绑定全部角色。 */
 async function addDeepSeekService(page: Page): Promise<void> {
 	await page.getByRole('button', { name: '连接提供商' }).click();
-	await page.locator('#svc-provider').selectOption('deepseek');
+	await page.locator('.model-provider-card').filter({ hasText: 'DeepSeek' }).click();
 	await page.locator('#svc-api-key').fill('test-key');
-	await page.locator('#svc-model').fill('deepseek-v4-flash');
-	await page.getByRole('button', { name: /^＋ 加入/ }).click();
-	await page.getByRole('button', { name: '保存服务' }).click();
+	await page.getByRole('button', { name: '保存', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'DeepSeek', exact: true })).toBeVisible();
 }
 
 test('首访展示作品介绍并直接进入示例剧本', async ({ page }) => {
@@ -254,8 +253,10 @@ test('版本页删除分支后快照数减少且分支消失', async ({ page }) 
 	await expect(page.locator('.branch-card')).toHaveCount(2);
 	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
 
-	page.on('dialog', (dialog) => void dialog.accept());
 	await page.getByRole('button', { name: '删除', exact: true }).first().click();
+	const confirmation = page.getByRole('alertdialog', { name: '删除分支' });
+	await expect(confirmation).toBeVisible();
+	await confirmation.getByRole('button', { name: '删除', exact: true }).click();
 
 	await expect(page.locator('.branch-card')).toHaveCount(1);
 	await expect
@@ -289,10 +290,12 @@ test('版本页批量删除：勾选分支后删除所选分支', async ({ page 
 	await page.getByRole('button', { name: '批量删除' }).click();
 	await expect(page.locator('.batch-bar')).toBeVisible();
 
-	// 勾选一条分支并接受确认框
-	page.once('dialog', (dialog) => void dialog.accept());
+	// 勾选一条分支并接受应用内确认框
 	await page.locator('.branch-card .branch-header input[type="checkbox"]').first().check();
 	await page.getByRole('button', { name: /删除所选/ }).click();
+	const confirmation = page.getByRole('alertdialog', { name: '删除所选分支' });
+	await expect(confirmation).toBeVisible();
+	await confirmation.getByRole('button', { name: '删除', exact: true }).click();
 
 	await expect(page.locator('.batch-bar')).not.toBeVisible();
 	await expect(page.locator('.branch-card')).toHaveCount(1);
@@ -435,8 +438,13 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'model');
 	await page.getByRole('button', { name: '连接提供商' }).click();
-	await page.locator('#svc-provider').selectOption('deepseek');
+	await page.locator('.model-provider-card').filter({ hasText: 'DeepSeek' }).click();
 	await expect(page.locator('#svc-base-url')).toHaveValue('https://api.deepseek.com/v1');
+	await expect(page.locator('.editor-model-row')).toHaveCount(1);
+	await expect(page.locator('.editor-model-row input[aria-label="模型 ID"]')).toHaveValue(
+		'deepseek-v4-flash'
+	);
+	await expect(page.locator('#svc-model')).toHaveValue('');
 
 	// 点击模型输入框弹出预设候选下拉
 	await page.locator('#svc-model').click();
@@ -446,7 +454,10 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 	await expect(page.locator('.combobox-item').filter({ hasText: 'deepseek-v4-pro' })).toBeVisible();
 	await page.keyboard.press('Escape');
 
-	await page.locator('#svc-provider').selectOption('ollama');
+	await page.locator('.provider-back-btn').click();
+	await expect(page.getByRole('button', { name: '连接提供商' })).toBeVisible();
+	await page.getByRole('button', { name: '连接提供商' }).click();
+	await page.locator('.model-provider-card').filter({ hasText: 'Ollama' }).click();
 	await expect(page.locator('#svc-base-url')).toHaveValue('http://localhost:11434/v1');
 	await openSettings(page, 'memory');
 
@@ -1181,17 +1192,16 @@ test('删除地点/衣柜/日程需确认：取消不删除，确认才删除', 
 	const schoolGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '学校' }) });
-	let dialog = page.waitForEvent('dialog');
-	const click1 = schoolGroup.locator('button[aria-label="删除地点"]').first().click();
-	await (await dialog).dismiss();
-	await click1;
+	await schoolGroup.locator('button[aria-label="删除地点"]').first().click();
+	let confirmation = page.getByRole('alertdialog', { name: '删除地点' });
+	await expect(confirmation).toBeVisible();
+	await confirmation.getByRole('button', { name: '取消' }).click();
 	await expect(schoolGroup.locator('input[placeholder="地点名"]').first()).toHaveValue('学院正门');
 
 	// 地点：确认 → 条目删除
-	dialog = page.waitForEvent('dialog');
-	const click2 = schoolGroup.locator('button[aria-label="删除地点"]').first().click();
-	await (await dialog).accept();
-	await click2;
+	await schoolGroup.locator('button[aria-label="删除地点"]').first().click();
+	confirmation = page.getByRole('alertdialog', { name: '删除地点' });
+	await confirmation.getByRole('button', { name: '删除', exact: true }).click();
 	await expect(schoolGroup.locator('input[placeholder="地点名"]').first()).toHaveValue('教室 2-B');
 
 	// 衣柜：取消确认 → 条目保留
@@ -1199,18 +1209,16 @@ test('删除地点/衣柜/日程需确认：取消不删除，确认才删除', 
 	const casualGroup = page
 		.locator('div.group')
 		.filter({ has: page.locator('.group-name', { hasText: '常服' }) });
-	dialog = page.waitForEvent('dialog');
-	const click3 = casualGroup.locator('button[aria-label="删除衣物"]').first().click();
-	await (await dialog).dismiss();
-	await click3;
+	await casualGroup.locator('button[aria-label="删除衣物"]').first().click();
+	confirmation = page.getByRole('alertdialog', { name: '删除衣物' });
+	await confirmation.getByRole('button', { name: '取消' }).click();
 	await expect(casualGroup.locator('input[placeholder="衣物名"]').first()).toHaveValue('白色衬衫');
 
 	// 日程：取消确认 → 条目保留
 	await openTab(page, 'schedule');
-	dialog = page.waitForEvent('dialog');
-	const click4 = page.locator('.list-row button[aria-label="删除条目"]').first().click();
-	await (await dialog).dismiss();
-	await click4;
+	await page.locator('.list-row button[aria-label="删除条目"]').first().click();
+	confirmation = page.getByRole('alertdialog', { name: '删除日程' });
+	await confirmation.getByRole('button', { name: '取消' }).click();
 	await expect(page.locator('.list-row')).toHaveCount(3);
 });
 
@@ -1372,8 +1380,9 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'model');
 	await page.getByRole('button', { name: '连接提供商' }).click();
-	await page.locator('#svc-provider').selectOption('deepseek');
+	await page.locator('.model-provider-card').filter({ hasText: 'DeepSeek' }).click();
 	await page.locator('#svc-api-key').fill('test-key');
+	await page.getByRole('button', { name: '自动', exact: true }).click();
 
 	await page.getByRole('button', { name: '获取模型列表' }).click();
 	await expect(page.getByText(/已获取 2 个模型/)).toBeVisible();
@@ -1730,6 +1739,20 @@ test('输入框：模型选择器展示当前模型并可用键盘关闭', async
 	await enterDefaultWorkspace(page);
 	const trigger = page.getByRole('button', { name: '切换模型' });
 	await expect(trigger).toBeVisible();
+	const placement = await page.locator('.composer-actions').evaluate((el) => {
+		const modelTrigger = el.querySelector<HTMLElement>('.model-picker-trigger');
+		const modelPicker = el.querySelector<HTMLElement>('.model-picker');
+		const send = el.querySelector<HTMLElement>('[aria-label="发送"]');
+		const style = modelTrigger === null ? null : getComputedStyle(modelTrigger);
+		return {
+			immediatelyBeforeSend: modelPicker?.nextElementSibling === send,
+			borderWidth: style?.borderTopWidth,
+			boxShadow: style?.boxShadow
+		};
+	});
+	expect(placement.immediatelyBeforeSend).toBe(true);
+	expect(placement.borderWidth).toBe('0px');
+	expect(placement.boxShadow).toBe('none');
 	await trigger.click();
 	const picker = page.getByRole('dialog', { name: '切换模型' });
 	await expect(picker).toBeVisible();
@@ -1749,4 +1772,22 @@ test('网页搜索：免密钥提供商卡片可直接启用', async ({ page }) 
 	await expect(page.locator('.web-search-card.selected')).toContainText('Exa');
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('button', { name: '网络搜索' })).toBeVisible();
+});
+
+test('网页搜索：API Key 在提供商卡片内展开', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openSettings(page, 'websearch');
+	const card = page.locator('.web-search-card').filter({ hasText: 'Serper' });
+	await card.getByRole('button', { name: /需要 API Key/ }).click();
+	await expect(card.getByLabel('Serper API Key')).toBeVisible();
+	await expect(card.getByRole('button', { name: '保存', exact: true })).toBeVisible();
+	await expect(card.getByRole('button', { name: '使用', exact: true })).toBeVisible();
+	const layout = await card.locator('.web-search-card-foot').evaluate((el) => {
+		const inline = el.querySelector<HTMLElement>('.web-search-key-inline');
+		const use = Array.from(el.querySelectorAll<HTMLElement>('button')).find((button) => button.textContent?.trim() === '使用');
+		return { inlineInsideCard: inline?.parentElement === el, useInsideCard: use?.parentElement === el };
+	});
+	expect(layout.inlineInsideCard).toBe(true);
+	expect(layout.useInsideCard).toBe(true);
 });

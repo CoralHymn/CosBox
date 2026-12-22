@@ -94,6 +94,7 @@
 	import { createMetricsStore } from '../lib/stores/metrics.svelte';
 	import { createSettingsStore } from '../lib/stores/settings.svelte';
 	import { createToasts, type TabId } from '../lib/stores/ui.svelte';
+	import { requestConfirmation } from '../lib/stores/confirm.svelte';
 	import { createWorldInfoStore } from '../lib/stores/world-info.svelte';
 	import { downloadBytes, downloadTextFile } from '../lib/utils/download';
 	import { createScopeKv } from '../lib/db/scoped-kv';
@@ -126,6 +127,7 @@
 	import ChatPanel from '../lib/components/ChatPanel.svelte';
 	import CharacterProfilePanel from '../lib/components/CharacterProfilePanel.svelte';
 	import CommandPalette from '../lib/components/CommandPalette.svelte';
+	import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
 	import DemoIntro from '../lib/components/DemoIntro.svelte';
 	import MobileBottomNav from '../lib/components/MobileBottomNav.svelte';
 	import MobileSessionsPage from '../lib/components/MobileSessionsPage.svelte';
@@ -2353,7 +2355,12 @@
 	}
 
 	async function handleDeleteBranch(tipId: string): Promise<void> {
-		if (!window.confirm('删除该分支将移除从分支点到末端的所有快照，且不可恢复。确定删除？')) {
+		const confirmed = await requestConfirmation({
+			title: '删除分支',
+			message: '删除该分支将移除从分支点到末端的所有快照，且不可恢复。确定删除？',
+			confirmLabel: '删除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		try {
@@ -2603,11 +2610,12 @@
 				worldInfoRepo.getAll(id).then((entries) => entries.length),
 				memoryRepo.getAll(id).then((entries) => entries.length)
 			]);
-			if (
-				!window.confirm(
-					`删除工作区「${meta.name}」？将移除 ${snapshotCount} 个快照、${worldInfoCount} 条世界信息、${memoryCount} 条记忆，且不可恢复。`
-				)
-			) {
+			const confirmed = await requestConfirmation({
+				title: '删除工作区',
+				message: `删除工作区「${meta.name}」？将移除 ${snapshotCount} 个快照、${worldInfoCount} 条世界信息、${memoryCount} 条记忆，且不可恢复。`,
+				confirmLabel: '删除工作区'
+			});
+			if (!confirmed) {
 				return;
 			}
 		} catch (err) {
@@ -2703,7 +2711,7 @@
 	/** 获取模型列表（使用设置面板当前草稿配置）。失败返回空列表并由面板显示 toast。 */
 	async function handleFetchModels(draft: LlmConfig): Promise<FetchedModel[]> {
 		try {
-			const models = await fetchModelList(draft.baseUrl, draft.apiKey, draft.useProxy);
+			const models = await fetchModelList(draft.baseUrl, draft.apiKey, draft.useProxy, draft.headers);
 			toasts.success(`获取到 ${models.length} 个模型`);
 			return models;
 		} catch (err) {
@@ -2715,7 +2723,7 @@
 	/** 连接测试：验证当前草稿配置的端点与 API Key 是否可用。 */
 	async function handleTestConnection(draft: LlmConfig): Promise<void> {
 		try {
-			await testConnection(draft.baseUrl, draft.apiKey, draft.useProxy);
+			await testConnection(draft.baseUrl, draft.apiKey, draft.useProxy, draft.headers);
 			toasts.success('连接成功，API 可用');
 		} catch (err) {
 			toasts.error(err);
@@ -3622,4 +3630,5 @@
 	{/if}
 
 	<Toasts toasts={toasts.toasts} onDismiss={(id) => toasts.remove(id)} />
+	<ConfirmDialog />
 </div>

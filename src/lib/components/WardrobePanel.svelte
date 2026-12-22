@@ -23,6 +23,7 @@
 	import { groupByCategory } from '../utils/grouping';
 	import { moveItemToTarget } from '../utils/grouping';
 	import { newId } from '../utils/id';
+	import { requestConfirmation } from '../stores/confirm.svelte';
 	import AccessoryPicker from './AccessoryPicker.svelte';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import OutfitSlotPicker from './OutfitSlotPicker.svelte';
@@ -169,8 +170,13 @@
 		draftDescription = '';
 	}
 
-	function removeItem(id: string): void {
-		if (!window.confirm('确定删除这件衣物？此操作会立即保存，无法撤销。')) {
+	async function removeItem(id: string): Promise<void> {
+		const confirmed = await requestConfirmation({
+			title: '删除衣物',
+			message: '确定删除这件衣物？此操作会立即保存，无法撤销。',
+			confirmLabel: '删除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		rows = rows.filter((row) => row.id !== id);
@@ -352,7 +358,7 @@
 								/>
 								<button
 									class="btn btn-danger btn-small"
-									onclick={() => removeItem(row.id)}
+									onclick={() => void removeItem(row.id)}
 									aria-label="删除衣物">
 									<X size={13} />
 								</button>

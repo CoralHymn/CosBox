@@ -17,6 +17,7 @@
 	let { config, onAutoSaveConfig }: Props = $props();
 
 	let keyDrafts = $state<Record<string, string>>({});
+	let editingKeyId = $state<string | null>(null);
 	let saving = $state(false);
 
 	async function persist(patch: Partial<LlmConfig['webSearch']>): Promise<void> {
@@ -47,6 +48,7 @@
 		const apiKey = (keyDrafts[provider.id] ?? '').trim();
 		if (apiKey === '') return;
 		await persist({ apiKey, enabled: true, provider: provider.id });
+		editingKeyId = null;
 	}
 </script>
 
@@ -89,37 +91,39 @@
 					<h3>{provider.label}</h3>
 					<p>{provider.description}</p>
 					<div class="web-search-card-foot">
-						<span class="web-search-key-state">
-							{#if provider.keyless}
-								无需密钥即可使用
-							{:else}
-								<KeyRound size={12} /> 需要 API Key
-							{/if}
-						</span>
+						{#if provider.keyless}
+							<span class="web-search-key-state">无需密钥即可使用</span>
+						{:else if editingKeyId === provider.id}
+							<div class="web-search-key-inline">
+								<input
+									class="input"
+									type="password"
+									value={keyDrafts[provider.id] ?? ''}
+									placeholder="API Key"
+									aria-label={`${provider.label} API Key`}
+									oninput={(event) => (keyDrafts[provider.id] = event.currentTarget.value)}
+									onkeydown={(event) => {
+										if (event.key === 'Enter') void saveKey(provider);
+									}}
+								/>
+								<button type="button" class="btn btn-small" onclick={() => void saveKey(provider)}>保存</button>
+							</div>
+						{:else}
+							<button type="button" class="web-search-key-trigger" onclick={() => (editingKeyId = provider.id)}>
+								<KeyRound size={12} /> {config.webSearch.provider === provider.id && config.webSearch.apiKey ? 'API Key 已保存' : '需要 API Key'}
+							</button>
+						{/if}
 						{#if !selected}
 							<button
 								type="button"
 								class="btn btn-small"
-								disabled={saving || (provider.requiresApiKey && (keyDrafts[provider.id] ?? '').trim() === '')}
+								disabled={saving || (provider.requiresApiKey && (keyDrafts[provider.id] ?? '').trim() === '' && !(config.webSearch.provider === provider.id && config.webSearch.apiKey))}
 								onclick={() => chooseProvider(provider)}
 							>
 								使用
 							</button>
 						{/if}
 					</div>
-					{#if provider.requiresApiKey}
-						<div class="web-search-key-row">
-							<input
-								class="input"
-								type="password"
-								value={keyDrafts[provider.id] ?? ''}
-								placeholder="API Key"
-								aria-label={`${provider.label} API Key`}
-								oninput={(event) => (keyDrafts[provider.id] = event.currentTarget.value)}
-							/>
-							<button type="button" class="btn btn-small" onclick={() => void saveKey(provider)}>保存</button>
-						</div>
-					{/if}
 				</div>
 			{/each}
 		</div>
@@ -251,14 +255,33 @@
 		font-size: 10.5px;
 	}
 
-	.web-search-key-row {
-		display: flex;
-		gap: 6px;
-		margin-top: 10px;
+	.web-search-key-trigger {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0;
+		border: none;
+		background: transparent;
+		color: var(--text-3);
+		font-size: 10.5px;
+		cursor: pointer;
 	}
 
-	.web-search-key-row .input {
+	.web-search-key-trigger:hover {
+		color: var(--accent);
+	}
+
+	.web-search-key-inline {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		min-width: 0;
+		flex: 1;
+	}
+
+	.web-search-key-inline .input {
+		min-width: 0;
+		height: 30px;
 	}
 
 	@media (max-width: 900px) {

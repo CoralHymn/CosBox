@@ -74,6 +74,7 @@ export class OpenAiCompatibleClient implements LlmClient {
 				{
 					method: 'POST',
 					headers: {
+						...(config.headers ?? {}),
 						'Content-Type': 'application/json',
 						...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {})
 					},

@@ -10,6 +10,8 @@ export interface ModelEntry {
 	contextWindow?: number;
 	/** 单次回复输出预算（max_tokens）；缺省回退全局配置。 */
 	maxTokens?: number;
+	/** 是否在模型选择器中隐藏。 */
+	hidden?: boolean;
 }
 
 /**
@@ -57,6 +59,16 @@ export interface ModelService {
 	models: ModelEntry[];
 	notes?: string;
 	createdAt: number;
+	/** 是否启用该账号；停用后不出现在模型选择器中。 */
+	enabled?: boolean;
+	/** 自定义请求头（与 API Key 一样仅本地保存）。 */
+	headers?: Record<string, string>;
+	/** 提供商图标标识（设置页展示）。 */
+	icon?: string;
+	/** 自定义提供商显示名；预设提供商可留空。 */
+	providerName?: string;
+	/** 请求协议；当前运行时支持 OpenAI Chat Completions。 */
+	protocol?: 'openai-chat';
 }
 
 /** LLM 服务配置（demo = 内置离线演示，openai-compatible = 任意兼容端点）。 */
@@ -109,6 +121,8 @@ export interface LlmConfig {
 	agentModelEntryId?: string;
 	/** 网页搜索配置（发送消息时可带搜索注入结果）。 */
 	webSearch: WebSearchConfig;
+	/** 当前生效的自定义请求头（由绑定服务覆盖）。 */
+	headers?: Record<string, string>;
 }
 
 /** 工具调用角色（仅出现在 LLM 循环内，不会落成用户可见的快照）。 */

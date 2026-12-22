@@ -54,6 +54,11 @@ describe('normalizeModelEntry', () => {
 		expect(entry.model).toBe('kimi-k3');
 		expect(entry.contextWindow).toBe(128_000);
 		expect(entry.maxTokens).toBeUndefined();
+		expect(entry.hidden).toBeUndefined();
+	});
+
+	it('保留模型隐藏标记', () => {
+		expect(normalizeModelEntry({ model: 'hidden-model', hidden: true }).hidden).toBe(true);
 	});
 });
 
@@ -304,7 +309,7 @@ describe('ensureModelServiceBindings', () => {
 });
 
 describe('groupModelServicesByProvider', () => {
-	it('demo 与 custom 独立分组，其余账号按 providerId 合并', () => {
+	it('demo 独立分组，预设按 providerId 合并，自定义端点按账号独立分组', () => {
 		const deepseekMain = service({ id: 'ds-main', label: 'DeepSeek 主账号' });
 		const deepseekBackup = service({ id: 'ds-backup', label: 'DeepSeek 备用账号' });
 		const demo = service({
@@ -336,8 +341,8 @@ describe('groupModelServicesByProvider', () => {
 		expect(groups.map((group) => group.key)).toEqual([
 			'deepseek',
 			'demo',
-			'custom',
-			'private-gateway'
+			'custom:local',
+			'custom:unknown'
 		]);
 		expect(groups[0]).toMatchObject({
 			providerId: 'deepseek',
@@ -355,14 +360,14 @@ describe('groupModelServicesByProvider', () => {
 		});
 		expect(groups[2]).toMatchObject({
 			providerId: 'custom',
-			providerLabel: '自定义',
+			providerLabel: '本地网关',
 			services: [custom],
 			modelCount: 1,
 			activeServiceId: ''
 		});
 		expect(groups[3]).toMatchObject({
 			providerId: 'private-gateway',
-			providerLabel: '自定义',
+			providerLabel: '私有网关',
 			modelCount: 1
 		});
 	});
@@ -457,7 +462,7 @@ describe('deriveModelPickerOptions', () => {
 				serviceId: 'local',
 				entryId: 'local-model',
 				providerId: 'custom',
-				providerLabel: '自定义',
+				providerLabel: '本地网关',
 				accountLabel: '本地网关',
 				model: 'llama3',
 				contextWindow: BASE.modelContextWindow,

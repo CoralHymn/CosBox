@@ -3,6 +3,7 @@
 	import { chainToRoot, collectBranchPath, getChildrenMap } from '../core/snapshot';
 	import type { BranchSummary, SnapshotNode } from '../core/types';
 	import { formatDateTime } from '../utils/format';
+	import { requestConfirmation } from '../stores/confirm.svelte';
 
 	interface Props {
 		snapshots: SnapshotNode[];
@@ -127,12 +128,17 @@
 	}
 
 	/** 批量删除：确认后交给父级执行。 */
-	function deleteSelected(): void {
+	async function deleteSelected(): Promise<void> {
 		const ids = [...selectedBranches];
 		if (ids.length === 0) {
 			return;
 		}
-		if (!window.confirm(`确定删除选中的 ${ids.length} 个分支及其独有快照？此操作不可恢复。`)) {
+		const confirmed = await requestConfirmation({
+			title: '删除所选分支',
+			message: `确定删除选中的 ${ids.length} 个分支及其独有快照？此操作不可恢复。`,
+			confirmLabel: '删除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		onDeleteBranches(ids);
@@ -167,7 +173,7 @@
 				<button
 					class="btn btn-small btn-danger"
 					disabled={selectedBranches.size === 0}
-					onclick={deleteSelected}>删除所选（{selectedBranches.size}）</button
+					onclick={() => void deleteSelected()}>删除所选（{selectedBranches.size}）</button
 				>
 			</div>
 		{/if}

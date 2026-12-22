@@ -32,7 +32,8 @@ export function parseModelListResponse(data: unknown): FetchedModel[] {
 export async function fetchModelList(
 	baseUrl: string,
 	apiKey: string,
-	useProxy?: boolean
+	useProxy?: boolean,
+	headers?: Record<string, string>
 ): Promise<FetchedModel[]> {
 	const base = baseUrl.trim().replace(/\/+$/, '');
 	if (base === '') {
@@ -44,6 +45,7 @@ export async function fetchModelList(
 		response = await platformFetch(applyProxyPrefix(`${base}/models`, useProxy), {
 			method: 'GET',
 			headers: {
+				...(headers ?? {}),
 				Accept: 'application/json',
 				...(apiKey.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : {})
 			}
@@ -75,9 +77,10 @@ export async function fetchModelList(
 export async function testConnection(
 	baseUrl: string,
 	apiKey: string,
-	useProxy?: boolean
+	useProxy?: boolean,
+	headers?: Record<string, string>
 ): Promise<void> {
-	await fetchModelList(baseUrl, apiKey, useProxy);
+	await fetchModelList(baseUrl, apiKey, useProxy, headers);
 }
 
 /** 从模型条目中读取上下文窗口字段；缺失或非法返回 undefined。 */

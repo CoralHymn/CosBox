@@ -1,14 +1,5 @@
 <script lang="ts">
-	import {
-		Activity,
-		Globe,
-		LoaderCircle,
-		Plus,
-		Search,
-		Send,
-		SlidersHorizontal,
-		Square
-	} from '@lucide/svelte';
+	import { Globe, LoaderCircle, Plus, Search, Send, Square } from '@lucide/svelte';
 	import type { ClothingItem, LocationDef } from '../core/types';
 	import { getEditionRules } from '../platform/edition';
 	import { buildAutocompleteSuggestions } from '../utils/autocomplete';
@@ -50,8 +41,6 @@
 		onSend,
 		onStop,
 		mobile = false,
-		onOpenStateSheet,
-		onAdvanceTime,
 		onNotify,
 		modelOptions = [],
 		modelValue = '',
@@ -178,17 +167,6 @@
 		}
 	}
 
-	/** 移动端「+」菜单动作。 */
-	function openStateFromMenu(): void {
-		menuOpen = false;
-		onOpenStateSheet?.();
-	}
-
-	function advanceFromMenu(): void {
-		menuOpen = false;
-		void onAdvanceTime?.(30);
-	}
-
 	function toggleMobileSearch(): void {
 		if (!searchSupported) {
 			return;
@@ -218,14 +196,20 @@
 	<div class="mp-composer" bind:this={composerEl}>
 		{#if menuOpen}
 			<div class="mp-comp-menu" role="menu" aria-label="更多操作">
-				<button type="button" class="mp-menu-tile" role="menuitem" onclick={openStateFromMenu}>
-					<span class="ico-wrap"><SlidersHorizontal size={18} /></span>
-					<span>改状态</span>
-				</button>
-				<button type="button" class="mp-menu-tile" role="menuitem" onclick={advanceFromMenu}>
-					<span class="ico-wrap"><Activity size={18} /></span>
-					<span>+30分钟</span>
-				</button>
+				{#if modelOptions.length > 0}
+					<ModelPicker
+						options={modelOptions}
+						value={modelValue}
+						onSelect={(value) => {
+							onSelectModel?.(value);
+							menuOpen = false;
+						}}
+						disabled={disabled || busy}
+						mobile
+						menuMode
+						triggerLabel="切换模型"
+					/>
+				{/if}
 				<button
 					type="button"
 					class="mp-menu-tile"
@@ -260,17 +244,6 @@
 						{/if}
 					</button>
 				{/each}
-			</div>
-		{/if}
-		{#if modelOptions.length > 0}
-			<div class="mp-model-row">
-				<ModelPicker
-					options={modelOptions}
-					value={modelValue}
-					onSelect={(value) => onSelectModel?.(value)}
-					disabled={disabled || busy}
-					mobile
-				/>
 			</div>
 		{/if}
 		<div class="mp-comp-row">
@@ -365,14 +338,6 @@
 			}}></textarea>
 		<div class="composer-toolbar">
 			<div class="composer-tools-left">
-				{#if modelOptions.length > 0}
-					<ModelPicker
-						options={modelOptions}
-						value={modelValue}
-						onSelect={(value) => onSelectModel?.(value)}
-						disabled={disabled || busy}
-					/>
-				{/if}
 				<button
 					type="button"
 					class="composer-tool-btn"
@@ -416,6 +381,14 @@
 				<span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
 			</div>
 			<div class="composer-actions">
+				{#if modelOptions.length > 0}
+					<ModelPicker
+						options={modelOptions}
+						value={modelValue}
+						onSelect={(value) => onSelectModel?.(value)}
+						disabled={disabled || busy}
+					/>
+				{/if}
 				{#if busy}
 					<button
 						type="button"
@@ -443,11 +416,15 @@
 {/if}
 
 <style>
-	.mp-model-row {
-		display: flex;
-		align-items: center;
-		justify-content: flex-start;
-		margin: -2px 0 4px;
+	:global(.composer-actions .model-picker-trigger) {
+		background: transparent;
+		box-shadow: none;
+		color: var(--text-3);
+	}
+
+	:global(.composer-actions .model-picker-trigger:hover) {
+		background: var(--bg-hover);
+		color: var(--text-1);
 	}
 
 	.spin {

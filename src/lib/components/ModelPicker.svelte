@@ -18,9 +18,11 @@
 		onSelect: (value: string) => void;
 		disabled?: boolean;
 		mobile?: boolean;
+		triggerLabel?: string;
+		menuMode?: boolean;
 	}
 
-	let { options, value, onSelect, disabled = false, mobile = false }: Props = $props();
+	let { options, value, onSelect, disabled = false, mobile = false, triggerLabel, menuMode = false }: Props = $props();
 
 	let open = $state(false);
 	let query = $state('');
@@ -84,7 +86,7 @@
 	});
 </script>
 
-<div class="model-picker" class:mobile bind:this={rootEl}>
+<div class="model-picker" class:mobile class:menu-mode={menuMode} bind:this={rootEl}>
 	<button
 		type="button"
 		class="model-picker-trigger"
@@ -94,7 +96,7 @@
 		onclick={toggle}
 	>
 		<Layers size={mobile ? 15 : 13} />
-		<span class="model-picker-label">{current?.model ?? '选择模型'}</span>
+		<span class="model-picker-label">{triggerLabel ?? current?.model ?? '选择模型'}</span>
 		<ChevronDown size={12} />
 	</button>
 	{#if open}
@@ -315,5 +317,37 @@
 		right: auto;
 		bottom: calc(100% + 6px);
 		width: min(360px, calc(100vw - 24px));
+	}
+
+	.model-picker.menu-mode {
+		width: 100%;
+	}
+
+	.model-picker.menu-mode .model-picker-trigger {
+		width: 100%;
+		max-width: none;
+		height: auto;
+		min-height: 58px;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 4px;
+		padding: 8px;
+		border-radius: 10px;
+		background: transparent;
+		box-shadow: none;
+		color: var(--text-2);
+		font-size: 11px;
+	}
+
+	:global(.model-picker.menu-mode .model-picker-trigger svg:first-child) {
+		width: 18px;
+		height: 18px;
+	}
+
+	.model-picker.menu-mode .model-picker-popup {
+		left: 0;
+		right: 0;
+		width: 100%;
 	}
 </style>

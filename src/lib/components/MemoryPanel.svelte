@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
 	import { MEMORY_CATEGORIES, type ExtractedMemory, type MemoryEntry } from '../memory/types';
+	import { requestConfirmation } from '../stores/confirm.svelte';
 	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
@@ -83,7 +84,12 @@
 	}
 
 	async function removeEntry(entry: MemoryEntry): Promise<void> {
-		if (!window.confirm(`确定删除这条记忆？\n「${entry.content}」`)) {
+		const confirmed = await requestConfirmation({
+			title: '删除记忆',
+			message: `确定删除这条记忆？\n「${entry.content}」`,
+			confirmLabel: '删除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		await onRemove(entry.id);
@@ -320,7 +326,7 @@
 				</span>
 				<button
 					class="btn btn-danger btn-small"
-					onclick={() => removeEntry(entry)}
+					onclick={() => void removeEntry(entry)}
 					aria-label="删除记忆">
 					<X size={13} />
 				</button>

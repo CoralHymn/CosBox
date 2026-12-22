@@ -14,6 +14,7 @@
 		GeneratorKind
 	} from '../llm/generator';
 	import { newId } from '../utils/id';
+	import { requestConfirmation } from '../stores/confirm.svelte';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import PageHeader from './PageHeader.svelte';
 
@@ -84,8 +85,13 @@
 		});
 	}
 
-	function removeEntry(id: string): void {
-		if (!window.confirm('确定删除该日程条目？此操作会立即保存，无法撤销。')) {
+	async function removeEntry(id: string): Promise<void> {
+		const confirmed = await requestConfirmation({
+			title: '删除日程',
+			message: '确定删除该日程条目？此操作会立即保存，无法撤销。',
+			confirmLabel: '删除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		onConfig({
@@ -185,7 +191,7 @@
 					/>
 					<button
 						class="btn btn-danger btn-small"
-						onclick={() => removeEntry(entry.id)}
+						onclick={() => void removeEntry(entry.id)}
 						aria-label="删除条目">
 						<X size={13} />
 					</button>

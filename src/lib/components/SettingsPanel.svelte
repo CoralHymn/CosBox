@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
+	import { requestConfirmation } from '../stores/confirm.svelte';
 	import { findModelInfo } from '../llm/model-info';
 	import {
 		bindingValue,
-		AGENT_MODEL_LABEL,
 		groupModelServicesByProvider,
 		type ModelEntryDraft,
 		normalizeModelService,
@@ -43,6 +43,7 @@
 	import { checkMobileUpdate, downloadMobileUpdate } from '../platform/mobile-updater';
 	import ModelCombobox from './ModelCombobox.svelte';
 	import Icon from './Icon.svelte';
+	import { newId } from '../utils/id';
 
 	interface Props {
 		config: LlmConfig;
@@ -151,14 +152,20 @@
 	let decisionUseProxy = $state(false);
 	let decisionThreshold = $state(DEFAULT_DECISION_MODEL_CONFIG.threshold);
 	/** 服务编辑草稿（复用 provider/baseUrl/apiKey/model 等字段）。 */
-	let serviceEditorOpen = $state(false);
 	let editingServiceId = $state<string | null>(null);
-	let modelView = $state<'grid' | 'provider' | 'account'>('grid');
+	let modelView = $state<'connect' | 'grid' | 'provider' | 'account'>('grid');
+	let connectQuery = $state('');
 	let selectedProviderKey = $state('');
 	let modelProviderQuery = $state('');
 	let modelDetailQuery = $state('');
 	let serviceLabel = $state('');
 	let serviceNote = $state('');
+	let serviceProviderName = $state('');
+	let serviceIcon = $state('layers');
+	let serviceProtocol = $state<'openai-chat'>('openai-chat');
+	let serviceHeaders = $state<{ id: string; key: string; value: string }[]>([]);
+	let modelDiscoveryMode = $state<'auto' | 'manual'>('manual');
+	let customProviderId = $state('');
 	let serviceMaxTokens = $state<number | undefined>(undefined);
 	/** 编辑器里已加入的模型行（多选）。 */
 	let editorModels = $state<ModelEntryDraft[]>([]);
@@ -195,16 +202,6 @@
 	const modelCandidates = $derived(
 		availableModels.length > 0 ? availableModels : (currentPreset?.models ?? [])
 	);
-	/** 智能体分配下拉的扁平选项：每个服务下的每个模型一条（值 = 服务id::模型id）。 */
-	const roleOptions = $derived(
-		services.flatMap((service) =>
-			(service.models ?? []).map((entry) => ({
-				value: bindingValue(service.id, entry.id),
-				label: `${service.label} / ${entry.model}`
-			}))
-		)
-	);
-
 	const modelProviderGroups = $derived(
 		groupModelServicesByProvider({
 			...config,
@@ -219,6 +216,20 @@
 		return modelProviderGroups.filter((group) =>
 			`${group.providerLabel} ${group.providerId}`.toLowerCase().includes(q)
 		);
+	});
+	const connectableProviders = $derived.by(() => {
+		const q = connectQuery.trim().toLowerCase();
+		const items = [
+			{ id: 'demo', label: '演示模式', description: '内置离线演示', models: 1 },
+			...LLM_PROVIDER_PRESETS.map((preset) => ({
+				id: preset.id,
+				label: preset.label,
+				description: preset.notes ?? 'OpenAI 兼容服务',
+				models: preset.models.length
+			})),
+			{ id: CUSTOM_PROVIDER_ID, label: '自定义提供商', description: '自定义 Base URL 与协议', models: 0 }
+		];
+		return items.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(q));
 	});
 	const selectedModelProvider = $derived(
 		modelProviderGroups.find((group) => group.key === selectedProviderKey) ?? null
@@ -367,29 +378,13 @@
 		void persistTheme();
 	}
 
-	/** 切换服务商：选中预设时自动填充地址、通道与默认模型。 */
-	function selectProvider(id: string): void {
-		presetSelection = id;
-		if (id === 'demo' || id === CUSTOM_PROVIDER_ID) {
-			modelContextWindow = undefined;
-			useProxy = false;
-			// 演示服务不需要端点，预置一行模型即可直接保存（误删后能一键建回来）。
-			if (id === 'demo' && editingServiceId === null && editorModels.length === 0) {
-				editorModels = [{ model: 'demo' }];
-			}
-			return;
+	function serviceHeadersRecord(): Record<string, string> {
+		const headers: Record<string, string> = {};
+		for (const row of serviceHeaders) {
+			const key = row.key.trim();
+			if (key !== '') headers[key] = row.value.trim();
 		}
-		const preset = findProviderPreset(id);
-		if (!preset) {
-			presetSelection = CUSTOM_PROVIDER_ID;
-			modelContextWindow = undefined;
-			useProxy = false;
-			return;
-		}
-		baseUrl = preset.baseUrl;
-		useProxy = preset.useProxy === true;
-		model = preset.defaultModel;
-		modelContextWindow = findModelInfo(preset.defaultModel)?.contextWindow;
+		return headers;
 	}
 
 	/** 从当前表单构建完整配置草稿（保存、获取模型列表、连接测试共用）。 */
@@ -423,6 +418,7 @@
 			modelServices: services.map((service) => ({ ...service })),
 			agentModelId,
 			agentModelEntryId,
+			headers: serviceHeadersRecord(),
 			webSearch: { ...config.webSearch }
 		};
 	}
@@ -550,20 +546,43 @@
 	}
 
 	/** 打开新增表单，或回填某个服务进行编辑。 */
-	function openServiceEditor(service: ModelService | null): void {
+	function openServiceEditor(service: ModelService | null, presetId?: string): void {
 		editingServiceId = service?.id ?? null;
 		serviceLabel = service?.label ?? '';
 		serviceNote = service?.notes ?? '';
+		serviceProviderName = service?.providerName ?? '';
+		serviceIcon = service?.icon ?? 'layers';
+		serviceProtocol = service?.protocol ?? 'openai-chat';
+		serviceHeaders = Object.entries(service?.headers ?? {}).map(([key, value]) => ({
+			id: newId(),
+			key,
+			value
+		}));
+		modelDiscoveryMode = 'manual';
+		customProviderId = service && service.provider !== 'demo' && !findProviderPreset(service.providerId)
+			? service.providerId === CUSTOM_PROVIDER_ID
+				? ''
+				: service.providerId
+			: '';
 		editorModels = (service?.models ?? []).map((entry) => ({ ...entry }));
 		selectedFetchedModels = [];
 		if (service === null) {
-			presetSelection = CUSTOM_PROVIDER_ID;
-			baseUrl = '';
-			useProxy = false;
+			const requested = presetId ?? CUSTOM_PROVIDER_ID;
+			const preset = findProviderPreset(requested);
+			presetSelection = requested === 'demo' || preset !== undefined || requested === CUSTOM_PROVIDER_ID
+				? requested
+				: CUSTOM_PROVIDER_ID;
+			baseUrl = preset?.baseUrl ?? '';
+			useProxy = preset?.useProxy === true;
 			apiKey = '';
+			model = preset?.defaultModel ?? (requested === 'demo' ? 'demo' : '');
+			modelContextWindow = preset !== undefined ? findModelInfo(preset.defaultModel)?.contextWindow : undefined;
+			serviceMaxTokens = undefined;
+			editorModels = model !== ''
+				? [{ model, ...(modelContextWindow !== undefined ? { contextWindow: modelContextWindow } : {}) }]
+				: [];
 			model = '';
 			modelContextWindow = undefined;
-			serviceMaxTokens = undefined;
 		} else {
 			presetSelection =
 				service.provider === 'demo'
@@ -585,20 +604,22 @@
 				? CUSTOM_PROVIDER_ID
 				: service.provider === 'demo'
 					? 'demo'
-					: service.providerId;
+					: findProviderPreset(service.providerId)
+						? service.providerId
+						: `custom:${service.id}`;
 		modelView = 'account';
-		serviceEditorOpen = true;
 	}
 
 	/** 把「添加模型」草稿（model/窗口/Max）追加为一行。 */
 	function addEditorModel(): void {
-		if (model.trim() === '') {
+		const next = model.trim();
+		if (next === '' || editorModels.some((entry) => entry.model === next)) {
 			return;
 		}
 		editorModels = [
 			...editorModels,
 			{
-				model: model.trim(),
+				model: next,
 				...(modelContextWindow !== undefined ? { contextWindow: modelContextWindow } : {}),
 				...(serviceMaxTokens !== undefined ? { maxTokens: serviceMaxTokens } : {})
 			}
@@ -640,18 +661,27 @@
 		}
 		savingService = true;
 		try {
+			const existing = editingServiceId === null ? undefined : services.find((item) => item.id === editingServiceId);
 			const draft = {
 				id: editingServiceId ?? undefined,
 				label: serviceLabel,
 				provider: (presetSelection === 'demo'
 					? 'demo'
 					: 'openai-compatible') as ModelService['provider'],
-				providerId: presetSelection,
+				providerId: presetSelection === CUSTOM_PROVIDER_ID
+					? customProviderId.trim() || CUSTOM_PROVIDER_ID
+					: presetSelection,
 				baseUrl,
 				useProxy,
 				apiKey,
 				models: editorModels,
-				notes: serviceNote
+				notes: serviceNote,
+				createdAt: existing?.createdAt,
+				enabled: existing?.enabled !== false,
+				headers: serviceHeadersRecord(),
+				icon: serviceIcon,
+				providerName: serviceProviderName,
+				protocol: serviceProtocol
 			};
 			const normalized = normalizeModelService(draft);
 			if (editingServiceId === null) {
@@ -672,21 +702,26 @@
 				}
 			}
 			await persistModelConfig();
-			serviceEditorOpen = false;
 			editingServiceId = null;
-			modelView = selectedProviderKey ? 'provider' : 'grid';
+			selectedProviderKey = normalized.provider === 'demo'
+				? 'demo'
+				: findProviderPreset(normalized.providerId)
+					? normalized.providerId
+					: `custom:${normalized.id}`;
+			modelView = 'provider';
 		} finally {
 			savingService = false;
 		}
 	}
 
-	/** 删除服务；若智能体正指向它，改绑到剩余第一条服务。 */
+	/** 删除服务：先弹出应用内确认，再执行真实删除。 */
 	async function deleteService(service: ModelService): Promise<void> {
-		if (
-			!window.confirm(
-				`确定删除模型服务「${service.label}」？${service.apiKey ? '其 API Key 将一并移除。' : ''}`
-			)
-		) {
+		const confirmed = await requestConfirmation({
+			title: '移除模型服务',
+			message: `确定移除「${service.label}」？${service.apiKey ? 'API Key 将一并移除。' : ''}`,
+			confirmLabel: '移除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		const remaining = services.filter((item) => item.id !== service.id);
@@ -696,10 +731,39 @@
 			agentModelEntryId = remaining[0]?.models[0]?.id ?? '';
 		}
 		if (editingServiceId === service.id) {
-			serviceEditorOpen = false;
 			editingServiceId = null;
+			modelView = selectedProviderKey ? 'provider' : 'grid';
 		}
-		void persistModelConfig();
+		await persistModelConfig();
+	}
+
+	async function toggleServiceEnabled(service: ModelService): Promise<void> {
+		const enabled = service.enabled === false;
+		services = services.map((item) => item.id === service.id ? { ...item, enabled } : item);
+		if (!enabled && agentModelId === service.id) {
+			const next = services.find((item) => item.id !== service.id && item.enabled !== false && item.models.length > 0);
+			agentModelId = next?.id ?? '';
+			agentModelEntryId = next?.models[0]?.id ?? '';
+		}
+		await persistModelConfig();
+	}
+
+	async function toggleModelHidden(service: ModelService, entryId: string): Promise<void> {
+		const target = service.models.find((entry) => entry.id === entryId);
+		if (target === undefined) return;
+		const hidden = target.hidden !== true;
+		services = services.map((item) => item.id === service.id
+			? { ...item, models: item.models.map((entry) => entry.id === entryId ? { ...entry, hidden } : entry) }
+			: item);
+		if (hidden && agentModelId === service.id && agentModelEntryId === entryId) {
+			const next = services
+				.filter((item) => item.enabled !== false)
+				.flatMap((item) => item.models.filter((entry) => entry.hidden !== true).map((entry) => ({ service: item, entry })))
+				.find((item) => !(item.service.id === service.id && item.entry.id === entryId));
+			agentModelId = next?.service.id ?? '';
+			agentModelEntryId = next?.entry.id ?? '';
+		}
+		await persistModelConfig();
 	}
 
 	/** 智能体绑定：下拉值为 `服务id::模型条目id`。 */
@@ -711,22 +775,6 @@
 		agentModelId = parsed.serviceId;
 		agentModelEntryId = parsed.entryId;
 		void persistModelConfig();
-	}
-
-	/** 智能体当前绑定下拉值（`服务id::模型条目id`）。 */
-	function agentBindingValue(): string {
-		if (agentModelId === '' || agentModelEntryId === '') {
-			return '';
-		}
-		return bindingValue(agentModelId, agentModelEntryId);
-	}
-
-	/** 服务商展示名。 */
-	function providerLabelFor(service: ModelService): string {
-		if (service.provider === 'demo') {
-			return '演示模式';
-		}
-		return findProviderPreset(service.providerId)?.label ?? '自定义';
 	}
 
 	/** 模型服务管理区改动即时落库（静默保存，失败由父级提示）。 */
@@ -849,7 +897,29 @@
 	</p>
 
 	{#if show('model')}
-		{#if modelView === 'grid'}
+		{#if modelView === 'connect'}
+			<div class="model-providers-view" data-settings-item="model.services">
+				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}>‹ 提供商</button>
+				<div class="connect-provider-head">
+					<h2>连接提供商</h2>
+					<p>选择预设或自定义 OpenAI 兼容端点。</p>
+				</div>
+				<div class="search-box model-provider-search connect-search">
+					<Icon name="search" size={14} />
+					<input bind:value={connectQuery} placeholder="搜索提供商" aria-label="搜索提供商" />
+				</div>
+				<div class="model-provider-grid">
+					{#each connectableProviders as provider (provider.id)}
+						<button type="button" class="model-provider-card" onclick={() => openServiceEditor(null, provider.id)}>
+							<span class="provider-card-top"><span class="provider-card-icon"><Icon name="layers" size={20} /></span></span>
+							<strong class="provider-card-title">{provider.label}</strong>
+							<span class="provider-card-desc">{provider.description}</span>
+							<span class="provider-card-foot"><span>{provider.models > 0 ? `${provider.models} 个建议模型` : '手动配置模型'}</span><span>连接</span></span>
+						</button>
+					{/each}
+				</div>
+			</div>
+		{:else if modelView === 'grid'}
 			<div class="model-providers-view" data-settings-item="model.services">
 				<div class="model-providers-toolbar">
 					<div class="search-box model-provider-search">
@@ -858,7 +928,7 @@
 					</div>
 				</div>
 				<div class="model-provider-grid">
-					<button type="button" class="model-provider-card add-provider-card" onclick={() => openServiceEditor(null)}>
+					<button type="button" class="model-provider-card add-provider-card" onclick={() => (modelView = 'connect')}>
 						<span class="provider-add-icon">＋</span>
 						<strong>连接提供商</strong>
 						<small>API 密钥或自定义端点</small>
@@ -909,7 +979,7 @@
 							<p>{preset?.description ?? preset?.notes ?? 'OpenAI 兼容服务'}</p>
 						</div>
 					</div>
-					<button type="button" class="btn" onclick={() => openServiceEditor(null)}>＋ 添加账号</button>
+					<button type="button" class="btn" onclick={() => openServiceEditor(null, group.key === 'demo' ? 'demo' : (preset?.id ?? CUSTOM_PROVIDER_ID))}>＋ 添加账号</button>
 				</div>
 
 				<section class="provider-detail-section">
@@ -923,7 +993,9 @@
 									<small>{service.apiKey ? 'API 密钥已保存' : service.provider === 'demo' ? '内置离线演示' : '未填写 API 密钥'}</small>
 								</span>
 								{#if service.id === agentModelId}<span class="badge-pill ok">使用中</span>{/if}
+								{#if service.enabled === false}<span class="badge-pill">已停用</span>{/if}
 								<button type="button" class="btn btn-small" onclick={() => openServiceEditor(service)}>编辑</button>
+								<button type="button" class="btn btn-small" onclick={() => void toggleServiceEnabled(service)}>{service.enabled === false ? '启用' : '停用'}</button>
 								<button type="button" class="btn btn-small btn-danger" onclick={() => void deleteService(service)}>移除</button>
 							</div>
 						{/each}
@@ -952,331 +1024,155 @@
 								{:else}
 									<button type="button" class="btn btn-small" onclick={() => setAgentModel(bindingValue(service.id, entry.id))}>使用</button>
 								{/if}
+								<button type="button" class="btn btn-small" onclick={() => void toggleModelHidden(service, entry.id)}>{entry.hidden ? '显示' : '隐藏'}</button>
 							</div>
 						{/each}
 					</div>
 				</section>
 			</div>
 		{:else}
-			<div class="card" data-settings-item="model.services">
-		<h3 class="card-title">模型服务管理</h3>
-		<p class="muted" style="margin: 0 0 12px;">
-			把「服务商 + Key」保存为一个连接，下面挂多个可选模型（Key
-			只填一次）；再为「智能体」分配一个服务 + 模型，对话与地点/衣柜/日程生成共用同一模型。API Key
-			仅保存在本地，不会随工作区导出或同步到服务器。
-		</p>
-
-		<div class="field">
-			<span class="muted" style="display: block; margin-bottom: 4px;">
-				{AGENT_MODEL_LABEL}（对话与生成共用）
-			</span>
-			<div class="row-actions" style="flex-wrap: wrap; gap: 8px;">
-				<div class="field" style="flex: 1; min-width: 180px;">
-					<label for="role-agent" class="muted">{AGENT_MODEL_LABEL}</label>
-					<select
-						id="role-agent"
-						class="select"
-						value={agentBindingValue()}
-						onchange={(event) => setAgentModel((event.currentTarget as HTMLSelectElement).value)}
-					>
-						{#each roleOptions as option (option.value)}
-							<option value={option.value}>{option.label}</option>
-						{/each}
-					</select>
-				</div>
-			</div>
-		</div>
-
-		<div class="field">
-			<span class="muted" style="display: block; margin-bottom: 4px;">已保存的模型服务</span>
-			{#each services as service (service.id)}
-				<div class="service-row">
-					<div style="flex: 1; min-width: 0;">
-						<div class="row-actions" style="gap: 6px;">
-							<span class="service-name">{service.label}</span>
-							{#if agentModelId === service.id}
-								<span class="role-badge">{AGENT_MODEL_LABEL}</span>
-							{/if}
-						</div>
-						<p class="muted" style="margin: 3px 0 0; font-size: 12px;">
-							{providerLabelFor(service)} · 共 {service.models.length} 个模型
-						</p>
-						<div class="row-actions" style="gap: 4px; flex-wrap: wrap; margin-top: 4px;">
-							{#each service.models as entry (entry.id)}
-								<span
-									class="model-chip"
-									title="窗口 {entry.contextWindow ?? '未知'} · Max {entry.maxTokens ?? '全局'}"
-								>
-									{entry.model}
-									{#if entry.maxTokens !== undefined}
-										·{entry.maxTokens}{/if}
-								</span>
-							{/each}
-						</div>
+			<div class="card provider-editor-card" data-settings-item="model.services">
+				<button type="button" class="provider-back-btn" onclick={() => (modelView = modelProviderGroups.some((group) => group.key === selectedProviderKey) ? 'provider' : 'grid')}>‹ 返回</button>
+				<div class="provider-editor-head">
+					<div>
+						<h2>{editingServiceId === null ? '连接提供商' : '编辑提供商'}</h2>
+						<p>{presetSelection === CUSTOM_PROVIDER_ID ? '自定义 OpenAI 兼容端点' : (findProviderPreset(presetSelection)?.label ?? '演示模式')} · 用户配置</p>
 					</div>
-					<div class="row-actions" style="gap: 4px;">
-						<button class="btn btn-small" onclick={() => openServiceEditor(service)}>编辑</button>
-						<button
-							class="btn btn-danger btn-small"
-							onclick={() => deleteService(service)}
-							aria-label={`删除服务 ${service.label}`}
-						>
-							<X size={13} />
-						</button>
+					<div class="provider-editor-actions">
+						{#if presetSelection !== 'demo'}
+							<button type="button" class="btn" onclick={test} disabled={fetchingModels || testingConnection}>{testingConnection ? '测试中…' : '连接测试'}</button>
+						{/if}
+						<button type="button" class="btn btn-primary" onclick={saveService} disabled={savingService || editorModels.length === 0}>{savingService ? '保存中…' : '保存'}</button>
 					</div>
 				</div>
-			{:else}
-				<p class="empty-hint">还没有模型服务。点击下方「添加模型服务」创建第一个服务。</p>
-			{/each}
-		</div>
 
-		{#if serviceEditorOpen}
-			<div class="service-editor">
-				<h3 class="card-title" style="margin-top: 0;">
-					{editingServiceId === null ? '添加模型服务' : '编辑模型服务'}
-				</h3>
-				<div class="field">
-					<label for="svc-label">名称（便于区分，如「DeepSeek 主模型」）</label>
-					<input id="svc-label" class="input" bind:value={serviceLabel} placeholder="我的服务" />
-				</div>
-				<div class="field">
-					<label for="svc-provider">服务商</label>
-					<select
-						id="svc-provider"
-						class="select"
-						value={presetSelection}
-						onchange={(event) => selectProvider((event.currentTarget as HTMLSelectElement).value)}
-					>
-						<option value="demo">内置演示（离线）</option>
-						{#each LLM_PROVIDER_PRESETS as preset (preset.id)}
-							<option value={preset.id}>{preset.label}</option>
-						{/each}
-						<option value={CUSTOM_PROVIDER_ID}>自定义（OpenAI-compatible）</option>
-					</select>
-				</div>
-				{#if presetSelection !== 'demo'}
-					<div class="field">
-						<label for="svc-base-url">Base URL（OpenAI 兼容端点）</label>
-						<input
-							id="svc-base-url"
-							class="input"
-							bind:value={baseUrl}
-							placeholder="https://api.example.com/v1"
-						/>
+				<section class="provider-editor-section">
+					<div class="provider-section-head"><h3>基本信息</h3></div>
+					<div class="provider-editor-grid">
+						<label class="editor-field">
+							<span>提供商 ID</span>
+							<input id="svc-provider-id" class="input" value={customProviderId} disabled={presetSelection !== CUSTOM_PROVIDER_ID || editingServiceId !== null} placeholder="my-provider" oninput={(event) => (customProviderId = event.currentTarget.value)} />
+						</label>
+						<label class="editor-field">
+							<span>API 协议</span>
+							<select id="svc-protocol" class="select" bind:value={serviceProtocol} disabled={editingServiceId !== null}>
+								<option value="openai-chat">OpenAI Chat Completions</option>
+							</select>
+						</label>
+						<label class="editor-field">
+							<span>显示名称</span>
+							<input id="svc-provider-name" class="input" bind:value={serviceProviderName} placeholder="提供商显示名" />
+						</label>
+						<label class="editor-field">
+							<span>账号名称</span>
+							<input id="svc-label" class="input" bind:value={serviceLabel} placeholder="例如：DeepSeek 主账号" />
+						</label>
+						<label class="editor-field">
+							<span>图标</span>
+							<select id="svc-icon" class="select" bind:value={serviceIcon}>
+								<option value="layers">图层</option>
+								<option value="globe">地球</option>
+								<option value="brain">智能</option>
+								<option value="user">用户</option>
+								<option value="package">服务</option>
+							</select>
+						</label>
+						<label class="editor-field">
+							<span>Base URL</span>
+							<input id="svc-base-url" class="input" bind:value={baseUrl} placeholder="https://api.example.com/v1" />
+						</label>
+						<label class="editor-field editor-field-wide">
+							<span>API Key</span>
+							<input id="svc-api-key" class="input" type="password" bind:value={apiKey} placeholder={currentPreset?.requiresApiKey === false ? '本地服务通常无需 Key' : 'your-api-key'} />
+						</label>
 					</div>
 					{#if presetSelection === CUSTOM_PROVIDER_ID}
-						<div class="row-actions" style="margin-bottom: 10px;">
+						<label class="editor-checkbox">
 							<input id="svc-use-proxy" class="checkbox" type="checkbox" bind:checked={useProxy} />
-							<label for="svc-use-proxy" class="muted"
-								>通过内置软件通道转发（端点不允许浏览器 CORS 直连时勾选）</label
-							>
-						</div>
+							<span>通过内置软件通道转发</span>
+						</label>
 					{/if}
-					<div class="field">
-						<label for="svc-api-key">API Key</label>
-						<input
-							id="svc-api-key"
-							class="input"
-							type="password"
-							bind:value={apiKey}
-							placeholder={currentPreset?.requiresApiKey === false
-								? '本地服务通常无需 Key'
-								: 'your-api-key'}
-						/>
-					</div>
-					{#if currentPreset?.notes}
-						<p class="muted" style="margin-top: 2px;">{currentPreset.notes}</p>
-					{/if}
-				{/if}
-				<div class="field">
-					<span class="muted" style="display: block; margin-bottom: 4px;">
-						模型列表（一个服务商下可多选多个模型）
-					</span>
-					{#each editorModels as entry, index (index)}
-						<div class="model-row">
-							<input
-								class="input"
-								value={entry.model}
-								placeholder="模型 id"
-								onchange={(event) =>
-									updateEditorModel(index, {
-										model: (event.currentTarget as HTMLInputElement).value
-									})}
-								aria-label="模型 id"
-							/>
-							<input
-								class="input"
-								style="width: 110px;"
-								type="number"
-								value={entry.contextWindow ?? ''}
-								placeholder="窗口"
-								onchange={(event) =>
-									updateEditorModel(index, {
-										contextWindow:
-											Number((event.currentTarget as HTMLInputElement).value) > 0
-												? Math.floor(Number((event.currentTarget as HTMLInputElement).value))
-												: undefined
-									})}
-								aria-label="上下文窗口"
-							/>
-							<input
-								class="input"
-								style="width: 90px;"
-								type="number"
-								value={entry.maxTokens ?? ''}
-								placeholder="Max"
-								onchange={(event) =>
-									updateEditorModel(index, {
-										maxTokens:
-											Number((event.currentTarget as HTMLInputElement).value) > 0
-												? Math.floor(Number((event.currentTarget as HTMLInputElement).value))
-												: undefined
-									})}
-								aria-label="Max Tokens"
-							/>
-							<button
-								class="btn btn-danger btn-small"
-								onclick={() => removeEditorModel(index)}
-								aria-label="移除该模型"
-							>
-								<X size={13} />
-							</button>
+				</section>
+
+				<section class="provider-editor-section">
+					<div class="provider-section-head">
+						<h3>模型</h3>
+						<div class="segmented" role="group" aria-label="模型列表模式">
+							<button type="button" class="seg-btn" class:active={modelDiscoveryMode === 'auto'} onclick={() => (modelDiscoveryMode = 'auto')}>自动</button>
+							<button type="button" class="seg-btn" class:active={modelDiscoveryMode === 'manual'} onclick={() => (modelDiscoveryMode = 'manual')}>手动</button>
 						</div>
-					{/each}
-					<div class="model-row" style="margin-top: 6px;">
-						<ModelCombobox
-							value={model}
-							candidates={modelCandidates}
-							inputId="svc-model"
-							placeholder="输入/选择模型后加入"
-							onChange={onModelChange}
-						/>
-						<input
-							class="input"
-							style="width: 110px;"
-							type="number"
-							value={modelContextWindow ?? ''}
-							placeholder="窗口"
-							onchange={(event) =>
-								(modelContextWindow =
-									Number((event.currentTarget as HTMLInputElement).value) > 0
-										? Math.floor(Number((event.currentTarget as HTMLInputElement).value))
-										: undefined)}
-							aria-label="上下文窗口"
-						/>
-						<input
-							class="input"
-							style="width: 90px;"
-							type="number"
-							value={serviceMaxTokens ?? ''}
-							placeholder="Max"
-							onchange={(event) =>
-								(serviceMaxTokens =
-									Number((event.currentTarget as HTMLInputElement).value) > 0
-										? Math.floor(Number((event.currentTarget as HTMLInputElement).value))
-										: undefined)}
-							aria-label="Max Tokens"
-						/>
-						<button class="btn btn-small" onclick={addEditorModel} disabled={model.trim() === ''}>
-							＋ 加入
-						</button>
 					</div>
-				</div>
-				{#if presetSelection !== 'demo'}
-					<div class="row-actions" style="margin-bottom: 10px;">
-						<button
-							class="btn btn-small"
-							onclick={fetchModels}
-							disabled={fetchingModels || testingConnection}
-						>
-							{fetchingModels ? '获取中…' : '获取模型列表'}
-						</button>
-						<button
-							class="btn btn-small"
-							onclick={test}
-							disabled={fetchingModels || testingConnection}
-						>
-							{testingConnection ? '测试中…' : '连接测试'}
-						</button>
-					</div>
-					{#if availableModels.length > 0}
-						<div class="fetched-models">
-							<p class="muted" style="margin: 0 0 6px;">
-								已获取 {availableModels.length} 个模型，勾选后批量加入：
-							</p>
-							<div class="row-actions" style="gap: 4px; flex-wrap: wrap;">
-								{#each availableModels as fetched (fetched)}
-									<label class="row-actions" style="gap: 4px; font-size: 12px;">
-										<input
-											class="checkbox"
-											type="checkbox"
-											checked={selectedFetchedModels.includes(fetched)}
-											onchange={(event) => {
-												const checked = (event.currentTarget as HTMLInputElement).checked;
-												selectedFetchedModels = checked
-													? [...selectedFetchedModels, fetched]
-													: selectedFetchedModels.filter((id) => id !== fetched);
-											}}
-										/>
-										<span>{fetched}</span>
-									</label>
-								{/each}
+					{#if modelDiscoveryMode === 'auto' && presetSelection !== 'demo'}
+						<div class="model-discovery-box">
+							<button type="button" class="btn" onclick={fetchModels} disabled={fetchingModels || testingConnection}>{fetchingModels ? '获取中…' : '获取模型列表'}</button>
+							{#if availableModels.length > 0}
+								<div class="fetched-models">
+									<p class="muted">已获取 {availableModels.length} 个模型，勾选后导入。</p>
+									<div class="fetched-model-grid">
+										{#each availableModels as fetched (fetched)}
+											<label class="fetched-model-item">
+												<input class="checkbox" type="checkbox" checked={selectedFetchedModels.includes(fetched)} onchange={(event) => {
+												const checked = event.currentTarget.checked;
+												selectedFetchedModels = checked ? [...selectedFetchedModels, fetched] : selectedFetchedModels.filter((id) => id !== fetched);
+											}} />
+												<span>{fetched}</span>
+										</label>
+									{/each}
+								</div>
+								<button type="button" class="btn btn-small" onclick={addFetchedModels} disabled={selectedFetchedModels.length === 0}>导入所选（{selectedFetchedModels.length}）</button>
 							</div>
-							<button
-								class="btn btn-small"
-								style="margin-top: 6px;"
-								onclick={addFetchedModels}
-								disabled={selectedFetchedModels.length === 0}
-							>
-								添加所选（{selectedFetchedModels.length}）
-							</button>
-						</div>
+						{/if}
+					</div>
 					{/if}
-				{/if}
-				<div class="field">
-					<label for="svc-note">备注（可选）</label>
-					<input id="svc-note" class="input" bind:value={serviceNote} placeholder="用途说明" />
-				</div>
-				<div class="row-actions" style="gap: 6px;">
-					<button
-						class="btn btn-small"
-						onclick={saveService}
-						disabled={savingService || editorModels.length === 0}
-					>
-						{savingService ? '保存中…' : '保存服务'}
-					</button>
-					<button
-						class="btn btn-small"
-						onclick={() => {
-							serviceEditorOpen = false;
-							editingServiceId = null;
-							modelView = selectedProviderKey ? 'provider' : 'grid';
-						}}>取消</button
-					>
+					<div class="editor-model-list">
+						{#each editorModels as entry, index (index)}
+							<div class="editor-model-row">
+								<input class="input" value={entry.model} placeholder="模型 ID" aria-label="模型 ID" onchange={(event) => updateEditorModel(index, { model: event.currentTarget.value })} />
+								<input class="input" type="number" value={entry.contextWindow ?? ''} placeholder="上下文" aria-label="上下文窗口" onchange={(event) => updateEditorModel(index, { contextWindow: Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined })} />
+								<input class="input" type="number" value={entry.maxTokens ?? ''} placeholder="输出" aria-label="Max Tokens" onchange={(event) => updateEditorModel(index, { maxTokens: Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined })} />
+								<button type="button" class="btn btn-danger btn-small" onclick={() => removeEditorModel(index)} aria-label="移除模型"><X size={13} /></button>
+							</div>
+						{/each}
+					</div>
+					<div class="editor-model-add">
+						<ModelCombobox value={model} candidates={modelCandidates} inputId="svc-model" placeholder="输入或选择模型" onChange={onModelChange} />
+							<input class="input" type="number" value={modelContextWindow ?? ''} placeholder="上下文" aria-label="上下文窗口" onchange={(event) => (modelContextWindow = Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined)} />
+							<input class="input" type="number" value={serviceMaxTokens ?? ''} placeholder="输出" aria-label="Max Tokens" onchange={(event) => (serviceMaxTokens = Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined)} />
+							<button type="button" class="btn" onclick={addEditorModel} disabled={model.trim() === ''}>添加模型</button>
+					</div>
+				</section>
+
+				<section class="provider-editor-section">
+					<div class="provider-section-head">
+						<h3>请求头</h3>
+						<button type="button" class="btn btn-small" onclick={() => (serviceHeaders = [...serviceHeaders, { id: newId(), key: '', value: '' }])}>＋ 添加请求头</button>
+					</div>
+					<div class="editor-header-list">
+						{#each serviceHeaders as row (row.id)}
+							<div class="editor-header-row">
+								<input class="input" value={row.key} placeholder="请求头名称" aria-label="请求头名称" oninput={(event) => (serviceHeaders = serviceHeaders.map((item) => item.id === row.id ? { ...item, key: event.currentTarget.value } : item))} />
+								<input class="input" value={row.value} placeholder="请求头值" aria-label="请求头值" oninput={(event) => (serviceHeaders = serviceHeaders.map((item) => item.id === row.id ? { ...item, value: event.currentTarget.value } : item))} />
+								<button type="button" class="btn btn-danger btn-small" onclick={() => (serviceHeaders = serviceHeaders.filter((item) => item.id !== row.id))} aria-label="移除请求头"><X size={13} /></button>
+							</div>
+						{/each}
+					</div>
+				</section>
+
+				<section class="provider-editor-section">
+					<label class="editor-field editor-field-wide">
+						<span>备注</span>
+						<input id="svc-note" class="input" bind:value={serviceNote} placeholder="用途说明" />
+					</label>
+				</section>
+
+				<div class="provider-editor-footer">
+					<button type="button" class="btn" onclick={() => {
+									editingServiceId = null;
+						modelView = modelProviderGroups.some((group) => group.key === selectedProviderKey) ? 'provider' : 'grid';
+					}}>取消</button>
+					<button type="button" class="btn btn-primary" onclick={saveService} disabled={savingService || editorModels.length === 0}>{savingService ? '保存中…' : (editingServiceId === null ? '连接提供商' : '更新')}</button>
 				</div>
 			</div>
-		{:else}
-			<button class="btn btn-small" onclick={() => openServiceEditor(null)}>＋ 添加模型服务</button>
-		{/if}
-
-		<div class="field" style="margin-top: 14px;" data-settings-item="model.temperature">
-			<label for="llm-temperature">全局 Temperature（{temperature.toFixed(1)}）</label>
-			<input
-				id="llm-temperature"
-				type="range"
-				min="0"
-				max="2"
-				step="0.1"
-				bind:value={temperature}
-				style="width: 100%;"
-				onchange={() => void persistModelConfig()}
-			/>
-			<p class="muted" style="margin-top: 2px;" data-settings-item="model.max-tokens">
-				全局 Max Tokens（{maxTokens}）作为各服务未单独设置时的回退值；
-				压缩触发时同样按该服务的预算预留输出空间。
-			</p>
-		</div>
-	</div>
 	{/if}
 
 	{#if modelView === 'grid'}
@@ -1825,52 +1721,6 @@
 		font-size: 12px;
 		line-height: 1.5;
 	}
-	.service-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 8px 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.service-row:last-of-type {
-		border-bottom: none;
-	}
-	.service-name {
-		font-weight: 600;
-	}
-	.role-badge {
-		font-size: 11px;
-		padding: 1px 8px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--accent) 15%, transparent);
-		color: var(--accent);
-		border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-	}
-	.service-editor {
-		margin: 12px 0;
-		padding: 12px;
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		background: var(--panel-2);
-	}
-	.model-chip {
-		font-size: 11px;
-		padding: 1px 8px;
-		border-radius: 999px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		color: var(--text-dim);
-	}
-	.model-row {
-		display: flex;
-		gap: 6px;
-		align-items: center;
-		margin-bottom: 6px;
-	}
-	.model-row .input:first-child {
-		flex: 1;
-		min-width: 0;
-	}
 	.fetched-models {
 		border: 1px solid var(--border);
 		border-radius: 8px;
@@ -2197,6 +2047,193 @@
 		.provider-account-row,
 		.provider-model-row {
 			flex-wrap: wrap;
+		}
+	}
+
+	.connect-provider-head {
+		margin-bottom: 16px;
+	}
+
+	.connect-provider-head h2 {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 650;
+	}
+
+	.connect-provider-head p {
+		margin: 4px 0 0;
+		color: var(--text-3);
+		font-size: 12.5px;
+	}
+
+	.connect-search {
+		width: min(320px, 100%);
+		margin-bottom: 14px;
+	}
+
+	.provider-editor-card {
+		padding: 20px;
+	}
+
+	.provider-editor-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 16px;
+		margin-bottom: 24px;
+	}
+
+	.provider-editor-head h2 {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 650;
+	}
+
+	.provider-editor-head p {
+		margin: 4px 0 0;
+		color: var(--text-3);
+		font-size: 12px;
+	}
+
+	.provider-editor-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: none;
+	}
+
+	.provider-editor-section {
+		padding: 22px 0;
+		border-top: 1px solid var(--border-1);
+	}
+
+	.provider-editor-section:first-of-type {
+		padding-top: 0;
+		border-top: none;
+	}
+
+	.provider-editor-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+	}
+
+	.editor-field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+		color: var(--text-2);
+		font-size: 12px;
+	}
+
+	.editor-field-wide {
+		grid-column: 1 / -1;
+	}
+
+	.editor-checkbox {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 14px;
+		color: var(--text-2);
+		font-size: 12.5px;
+	}
+
+	.model-discovery-box {
+		margin-bottom: 14px;
+		padding: 12px;
+		border-radius: 12px;
+		background: var(--surface-canvas);
+		box-shadow: inset 0 0 0 0.5px var(--ring-light);
+	}
+
+	.fetched-models {
+		margin-top: 12px;
+	}
+
+	.fetched-model-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
+		margin: 8px 0 10px;
+	}
+
+	.fetched-model-item {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		min-width: 0;
+		padding: 7px 8px;
+		border-radius: 8px;
+		background: var(--surface-card);
+		color: var(--text-2);
+		font-size: 11.5px;
+	}
+
+	.fetched-model-item span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.editor-model-list {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.editor-model-row,
+	.editor-model-add,
+	.editor-header-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 110px 90px 32px;
+		gap: 8px;
+		align-items: center;
+	}
+
+	.editor-model-add {
+		margin-top: 10px;
+		padding-top: 10px;
+		border-top: 1px solid var(--border-1);
+	}
+
+	.editor-header-list {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.editor-header-row {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+	}
+
+	.provider-editor-footer {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		padding-top: 18px;
+		border-top: 1px solid var(--border-1);
+	}
+
+	@media (max-width: 760px) {
+		.provider-editor-head {
+			flex-direction: column;
+		}
+
+		.provider-editor-grid,
+		.fetched-model-grid {
+			grid-template-columns: 1fr;
+		}
+
+		.editor-model-row,
+		.editor-model-add {
+			grid-template-columns: minmax(0, 1fr) 90px 32px;
+		}
+
+		.editor-model-row .input:nth-child(2),
+		.editor-model-add .input:nth-child(2) {
+			display: none;
 		}
 	}
 </style>

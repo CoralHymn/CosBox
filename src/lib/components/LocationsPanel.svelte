@@ -10,6 +10,7 @@
 	import { groupByCategory } from '../utils/grouping';
 	import { moveItemToTarget } from '../utils/grouping';
 	import { newId } from '../utils/id';
+	import { requestConfirmation } from '../stores/confirm.svelte';
 	import { resolveLocationPlace } from '../core/state';
 	import AiGeneratorPanel from './AiGeneratorPanel.svelte';
 	import PageHeader from './PageHeader.svelte';
@@ -161,8 +162,13 @@
 		draftDescription = '';
 	}
 
-	function removePlace(id: string): void {
-		if (!window.confirm('确定删除该地点？此操作会立即保存，无法撤销。')) {
+	async function removePlace(id: string): Promise<void> {
+		const confirmed = await requestConfirmation({
+			title: '删除地点',
+			message: '确定删除该地点？此操作会立即保存，无法撤销。',
+			confirmLabel: '删除'
+		});
+		if (!confirmed) {
 			return;
 		}
 		rows = rows.filter((row) => row.id !== id);
@@ -336,7 +342,7 @@
 								/>
 								<button
 									class="btn btn-danger btn-small"
-									onclick={() => removePlace(row.id)}
+									onclick={() => void removePlace(row.id)}
 									aria-label="删除地点">
 									<X size={13} />
 								</button>

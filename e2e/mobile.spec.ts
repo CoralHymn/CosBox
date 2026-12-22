@@ -54,16 +54,17 @@ test('移动端：对话根 Tab、推送聊天页、底部 Sheet、输入条与�
 	await expect(page.locator('.messages .message-row').first()).toContainText('第一行');
 	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
-	// 「+」菜单：改状态打开底部 Sheet；+30分钟推进世界时间。
+	// 「+」菜单只保留模型切换与联网增强。
 	await page.getByRole('button', { name: '更多操作' }).click();
-	await expect(page.getByRole('menuitem', { name: '改状态' })).toBeVisible();
-	await expect(page.getByRole('menuitem', { name: '+30分钟' })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: '改状态' })).toHaveCount(0);
+	await expect(page.getByRole('menuitem', { name: '+30分钟' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: '切换模型' })).toBeVisible();
+	await page.getByRole('button', { name: '切换模型' }).click();
+	await expect(page.getByRole('dialog', { name: '切换模型' })).toBeVisible();
+	await page.keyboard.press('Escape');
 	await expect(page.getByRole('menuitem', { name: '联网增强' })).toBeVisible();
-	await page.getByRole('menuitem', { name: '+30分钟' }).click();
-	await expect(chatPage.locator('.mp-atmo')).toContainText('08:30');
 
-	await page.getByRole('button', { name: '更多操作' }).click();
-	await page.getByRole('menuitem', { name: '改状态' }).click();
+	await page.getByRole('button', { name: '实时状态' }).click();
 	const sheet = page.getByRole('dialog', { name: '状态检视器' });
 	await expect(sheet).toBeVisible();
 	for (const label of ['状态', '衣柜', '时间线', '上下文']) {

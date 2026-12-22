@@ -15,6 +15,7 @@ export interface ModelEntryDraft {
 	model: string;
 	contextWindow?: number;
 	maxTokens?: number;
+	hidden?: boolean;
 }
 
 /** 模型服务草稿：编辑表单的输入（id 缺省时新建）。 */
@@ -28,6 +29,12 @@ export interface ModelServiceDraft {
 	apiKey: string;
 	models: ModelEntryDraft[];
 	notes?: string;
+	createdAt?: number;
+	enabled?: boolean;
+	headers?: Record<string, string>;
+	icon?: string;
+	providerName?: string;
+	protocol?: 'openai-chat';
 }
 
 /** 模型选择器按服务商分组后的账号组。 */
@@ -66,7 +73,8 @@ export function normalizeModelEntry(draft: ModelEntryDraft): ModelEntry {
 			: {}),
 		...(draft.maxTokens !== undefined && draft.maxTokens > 0
 			? { maxTokens: Math.floor(draft.maxTokens) }
-			: {})
+			: {}),
+		...(draft.hidden === true ? { hidden: true } : {})
 	};
 }
 
@@ -116,7 +124,16 @@ export function normalizeModelService(draft: ModelServiceDraft): ModelService {
 		...(draft.notes !== undefined && draft.notes.trim() !== ''
 			? { notes: draft.notes.trim() }
 			: {}),
-		createdAt: now
+		createdAt: draft.createdAt ?? now,
+		enabled: draft.enabled !== false,
+		...(draft.headers !== undefined && Object.keys(draft.headers).length > 0
+			? { headers: { ...draft.headers } }
+			: {}),
+		...(draft.icon !== undefined && draft.icon.trim() !== '' ? { icon: draft.icon.trim() } : {}),
+		...(draft.providerName !== undefined && draft.providerName.trim() !== ''
+			? { providerName: draft.providerName.trim() }
+			: {}),
+		protocol: draft.protocol ?? 'openai-chat'
 	};
 }
 
@@ -133,23 +150,25 @@ export function findModelService(config: LlmConfig, id: string): ModelService | 
 }
 
 /** 服务商分组键：demo 不受配置中 providerId 为 custom 的影响。 */
-function providerGroupKey(service: Pick<ModelService, 'provider' | 'providerId'>): string {
-	return service.provider === 'demo' ? 'demo' : normalizeProviderId(service.providerId);
+function providerGroupKey(service: Pick<ModelService, 'id' | 'provider' | 'providerId'>): string {
+	if (service.provider === 'demo') return 'demo';
+	const providerId = normalizeProviderId(service.providerId);
+	return findProviderPreset(providerId) ? providerId : `custom:${service.id}`;
 }
 
 function normalizeProviderId(providerId: string): string {
 	return providerId.trim() || CUSTOM_PROVIDER_ID;
 }
 
-function modelProviderLabel(service: Pick<ModelService, 'provider' | 'providerId'>): string {
+function modelProviderLabel(service: Pick<ModelService, 'provider' | 'providerId' | 'providerName' | 'label'>): string {
 	if (service.provider === 'demo') {
 		return '演示模式';
 	}
 	const providerId = normalizeProviderId(service.providerId);
-	if (providerId === CUSTOM_PROVIDER_ID) {
-		return '自定义';
+	if (findProviderPreset(providerId)) {
+		return findProviderPreset(providerId)?.label ?? '自定义';
 	}
-	return findProviderPreset(providerId)?.label ?? '自定义';
+	return service.providerName?.trim() || service.label || '自定义';
 }
 
 /**
@@ -229,8 +248,12 @@ export function groupModelServicesByProvider(config: LlmConfig): ModelProviderGr
 /** 推导输入框模型选择器选项；每个服务下的每个模型条目对应一个选项。 */
 export function deriveModelPickerOptions(config: LlmConfig): ModelPickerOption[] {
 	const { services } = modelServicesForPicker(config);
-	return services.flatMap((service) =>
-		(service.models ?? []).map((entry) => ({
+	return services
+		.filter((service) => service.enabled !== false)
+		.flatMap((service) =>
+			(service.models ?? [])
+				.filter((entry) => entry.hidden !== true)
+				.map((entry) => ({
 			value: bindingValue(service.id, entry.id),
 			serviceId: service.id,
 			entryId: entry.id,
@@ -294,7 +317,8 @@ export function resolveServiceConfig(config: LlmConfig): LlmConfig {
 		apiKey: service.apiKey,
 		model: entry.model,
 		modelContextWindow: entry.contextWindow ?? config.modelContextWindow,
-		maxTokens: entry.maxTokens ?? config.maxTokens
+		maxTokens: entry.maxTokens ?? config.maxTokens,
+		headers: service.headers ?? config.headers
 	};
 }
 
