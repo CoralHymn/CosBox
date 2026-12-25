@@ -300,6 +300,18 @@ describe('getChildrenMap / getDepth / isBranchPoint / getBranchTips', () => {
 		expect(b1.type).toBe('message');
 	});
 
+	it('getBranchTips 仍拒绝缺失父节点与成环链', () => {
+		expect(() => getBranchTips([makeNode('orphan', 'missing', null, 1)])).toThrow(
+			'快照不存在：missing'
+		);
+		const cyclic = [
+			makeNode('a', 'b', null, 1),
+			makeNode('b', 'a', null, 2),
+			makeNode('tip', 'b', null, 3)
+		];
+		expect(() => getBranchTips(cyclic)).toThrow('快照链出现环');
+	});
+
 	it('空节点集合返回空 tip 列表', () => {
 		expect(getBranchTips([])).toEqual([]);
 	});

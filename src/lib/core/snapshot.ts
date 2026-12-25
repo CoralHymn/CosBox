@@ -183,9 +183,8 @@ export function validateSnapshotGraph(nodes: readonly SnapshotNode[], headId: st
 	}
 	const targetId =
 		headId ??
-		[...nodes]
-			.filter((node) => !children.has(node.id))
-			.sort((a, b) => b.timestamp - a.timestamp)[0]?.id;
+		[...nodes].filter((node) => !children.has(node.id)).sort((a, b) => b.timestamp - a.timestamp)[0]
+			?.id;
 	if (targetId === undefined) {
 		throw new SnapshotError('快照图没有可重建的分支末端');
 	}
@@ -222,9 +221,45 @@ export function getBranchTips(nodes: Iterable<SnapshotNode>): BranchSummary[] {
 	const list = sortNodes([...nodes]);
 	const children = getChildrenMap(list);
 	const tips = list.filter((node) => !children.has(node.id));
+	const byId = new Map(list.map((node) => [node.id, node]));
+	const depths = new Map<string, number>();
+
+	// 所有分支共享前缀，逐 tip 回溯会重复扫描同一批祖先（宽图下接近 O(N×T)）。
+	// 一次缓存每个节点的深度，同时保留链缺失/成环校验。
+	const depthOf = (tipId: string): number => {
+		const cached = depths.get(tipId);
+		if (cached !== undefined) return cached;
+		const path: string[] = [];
+		const visiting = new Set<string>();
+		let cursor = tipId;
+		while (!depths.has(cursor)) {
+			if (visiting.has(cursor)) {
+				throw new SnapshotError(`快照链出现环：${cursor}`);
+			}
+			visiting.add(cursor);
+			const node = byId.get(cursor);
+			if (!node) {
+				throw new SnapshotError(`快照不存在：${cursor}`);
+			}
+			path.push(cursor);
+			if (node.parentId === null) {
+				depths.set(cursor, 0);
+				path.pop();
+				break;
+			}
+			cursor = node.parentId;
+		}
+		let depth = depths.get(cursor) ?? 0;
+		for (let index = path.length - 1; index >= 0; index -= 1) {
+			depth += 1;
+			depths.set(path[index]!, depth);
+		}
+		return depths.get(tipId)!;
+	};
+
 	return tips.map((tip) => ({
 		tipId: tip.id,
-		depth: getDepth(new Map(list.map((n) => [n.id, n])), tip.id),
+		depth: depthOf(tip.id),
 		lastTimestamp: tip.timestamp,
 		desc: tip.metadata.desc,
 		type: tip.metadata.type

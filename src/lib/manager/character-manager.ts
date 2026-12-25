@@ -7,6 +7,7 @@ import {
 	createInitialState
 } from '../core/state';
 import {
+	chainToRoot,
 	collectBranchPath,
 	getBranchTips,
 	getChildrenMap,
@@ -140,6 +141,77 @@ export class CharacterManager {
 		return this.reload();
 	}
 
+	/** 把已落库的新节点合并进内存，避免每次追加都全表读取并重建。 */
+	private commitAppendedNode(node: SnapshotNode): void {
+		const last = this.snapshots[this.snapshots.length - 1];
+		if (
+			last === undefined ||
+			node.timestamp > last.timestamp ||
+			(node.timestamp === last.timestamp && node.id.localeCompare(last.id) >= 0)
+		) {
+			this.snapshots = [...this.snapshots, node];
+		} else {
+			// 导入数据可能带未来时间戳；保持与 sortNodes 一致的确定性顺序。
+			let low = 0;
+			let high = this.snapshots.length;
+			while (low < high) {
+				const middle = (low + high) >>> 1;
+				const candidate = this.snapshots[middle]!;
+				if (
+					candidate.timestamp < node.timestamp ||
+					(candidate.timestamp === node.timestamp && candidate.id.localeCompare(node.id) <= 0)
+				) {
+					low = middle + 1;
+				} else {
+					high = middle;
+				}
+			}
+			this.snapshots = [...this.snapshots.slice(0, low), node, ...this.snapshots.slice(low)];
+		}
+
+		// 追加入口均在 init 后调用，父节点必为当前 head。
+		const parentId = node.parentId!;
+		const parentBranch = this.branches.find((branch) => branch.tipId === parentId);
+		let depth = parentBranch?.depth;
+		if (depth === undefined) {
+			// checkout 到非 tip 后继续对话时，父节点不在分支摘要中，仅此情况回溯一次。
+			depth =
+				chainToRoot(new Map(this.snapshots.map((item) => [item.id, item])), parentId).length - 1;
+		}
+		this.branches = this.branches
+			.filter((branch) => branch.tipId !== parentId)
+			.concat({
+				tipId: node.id,
+				depth: depth + 1,
+				lastTimestamp: node.timestamp,
+				desc: node.metadata.desc,
+				type: node.metadata.type
+			})
+			.sort((a, b) => a.lastTimestamp - b.lastTimestamp || a.tipId.localeCompare(b.tipId));
+
+		const delta = node.delta;
+		if (delta !== null && delta.kind === 'message') {
+			this.conversation = [
+				...this.conversation,
+				{
+					id: node.id,
+					role: delta.role,
+					content: delta.content,
+					timestamp: node.timestamp,
+					...(delta.worldTime !== undefined ? { worldTime: delta.worldTime } : {}),
+					...(delta.thinking !== undefined && delta.thinking !== ''
+						? { thinking: delta.thinking }
+						: {}),
+					...(delta.segments !== undefined && delta.segments.length > 0
+						? { segments: delta.segments }
+						: {}),
+					...(delta.skipContext === true ? { skipContext: true } : {})
+				}
+			];
+		}
+		this.emit();
+	}
+
 	private async reload(): Promise<void> {
 		// 只读一次全表：分支与状态重建都是同一份数据的纯函数，
 		// 避免 getBranches / rebuildState 各自再全表读一次（大数据下启动翻倍减速）。
@@ -226,7 +298,7 @@ export class CharacterManager {
 		this.headId = node.id;
 		this.state = merged;
 		await this.persistHead();
-		await this.refresh();
+		this.commitAppendedNode(node);
 		return node;
 	}
 
@@ -265,14 +337,14 @@ export class CharacterManager {
 				...(options.thinking !== undefined && options.thinking.trim() !== ''
 					? { thinking: options.thinking.trim() }
 					: {}),
-				...(hasSegments ? { segments: options.segments } : {}),
+				...(hasSegments ? { segments: clonePlain(options.segments!) } : {}),
 				...(options.skipContext === true ? { skipContext: true } : {})
 			},
 			timestamp: this.now()
 		});
 		this.headId = node.id;
 		await this.persistHead();
-		await this.refresh();
+		this.commitAppendedNode(node);
 		return node;
 	}
 
@@ -484,7 +556,7 @@ export class CharacterManager {
 		});
 		this.headId = node.id;
 		await this.persistHead();
-		await this.refresh();
+		this.commitAppendedNode(node);
 		return node;
 	}
 

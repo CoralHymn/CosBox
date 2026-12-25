@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StateValidationError } from '../core/errors';
 import { createInitialState } from '../core/state';
 import type { ScheduleEntry, StatePatch } from '../core/types';
@@ -131,6 +131,58 @@ describe('CharacterManager', () => {
 		expect(manager.getConversation()[0]!.role).toBe('user');
 	});
 
+	it('追加状态、消息和检查点时不重复全表读取，并正确维护分支', async () => {
+		const manager = createManager();
+		await manager.init();
+		const rootId = manager.getHeadId()!;
+		const getAll = vi.spyOn(snapshots, 'getAll');
+		await manager.update({ outfit: { top: '毛衣' } }, { desc: '换装' });
+		await manager.addMessage('user', '你好');
+		await manager.addCheckpoint('检查点');
+		expect(getAll).not.toHaveBeenCalled();
+		expect(manager.getSnapshots()).toHaveLength(4);
+		expect(manager.getConversation().map((message) => message.content)).toEqual(['你好']);
+		expect(manager.getBranches()).toEqual([
+			expect.objectContaining({ tipId: manager.getHeadId(), depth: 3, type: 'checkpoint' })
+		]);
+
+		await manager.checkout(rootId);
+		getAll.mockClear();
+		await manager.addMessage('assistant', '从分支点继续');
+		expect(getAll).not.toHaveBeenCalled();
+		expect(manager.getBranches()).toHaveLength(2);
+		expect(manager.getBranches()).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ tipId: manager.getHeadId(), depth: 1 }),
+				expect.objectContaining({ depth: 3, type: 'checkpoint' })
+			])
+		);
+	});
+
+	it('导入数据含未来时间戳时，新快照仍按时间插入且会话遵循父链', async () => {
+		const first = createManager();
+		await first.init();
+		const future = await snapshots.addSnapshot({
+			parentId: first.getHeadId(),
+			metadata: { type: 'message', desc: '未来消息' },
+			delta: { kind: 'message', role: 'user', content: '未来' },
+			timestamp: 10_000
+		});
+		await kv.set('lastHeadId', future.id);
+		const manager = createManager();
+		await manager.init();
+		const appended = await manager.addMessage('assistant', '现在');
+		expect(manager.getSnapshots().map((node) => node.id)).toEqual([
+			first.getSnapshots()[0]!.id,
+			appended.id,
+			future.id
+		]);
+		expect(manager.getConversation().map((message) => message.content)).toEqual(['未来', '现在']);
+		expect(manager.getBranches()).toEqual([
+			expect.objectContaining({ tipId: appended.id, depth: 2 })
+		]);
+	});
+
 	it('addMessage 空内容抛错', async () => {
 		const manager = createManager();
 		await manager.init();
@@ -148,13 +200,13 @@ describe('CharacterManager', () => {
 	it('addMessage 带 segments 时保存分段并重建会话', async () => {
 		const manager = createManager();
 		await manager.init();
-		await manager.addMessage('assistant', '正文', {
-			segments: [
-				{ kind: 'thinking', content: '先想' },
-				{ kind: 'text', content: '正文' },
-				{ kind: 'tool', content: '已把上衣更换为「白色衬衫」', toolName: 'set_outfit' }
-			]
-		});
+		const segments = [
+			{ kind: 'thinking' as const, content: '先想' },
+			{ kind: 'text' as const, content: '正文' },
+			{ kind: 'tool' as const, content: '已把上衣更换为「白色衬衫」', toolName: 'set_outfit' }
+		];
+		await manager.addMessage('assistant', '正文', { segments });
+		segments[0]!.content = '外部修改';
 		const message = manager.getConversation()[0]!;
 		expect(message.content).toBe('正文');
 		expect(message.segments).toHaveLength(3);
