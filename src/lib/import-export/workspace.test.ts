@@ -42,6 +42,12 @@ function makeWorkspace(): WorkspaceData {
 			wardrobe: [{ id: 'c1', category: '常服', kind: 'top', name: '衬衫', description: 'x' }],
 			scheduleEntries: [{ id: 's1', day: 0, start: 480, end: 540, title: '晨会' }]
 		},
+		background: {
+			backgroundImage: 'data:image/png;base64,abc',
+			officialBackgroundId: '',
+			backgroundOpacity: 0.45,
+			backgroundBlur: 8
+		},
 		headId: 'root',
 		snapshots: [root],
 		workspaceName: '我的故事'
@@ -71,7 +77,7 @@ function goodFiles(): Record<string, string> {
 }
 
 describe('workspace', () => {
-	it('序列化 → 解析往返（含完整数据与 v2 记忆/名称）', () => {
+	it('序列化 → 解析往返（含完整数据与 v3 背景）', () => {
 		const data = makeWorkspace();
 		const parsed = parseWorkspace(serializeWorkspace(data));
 		expect(parsed).toEqual(data);
@@ -81,16 +87,26 @@ describe('workspace', () => {
 		const parsed = parseWorkspace(zipWith(goodFiles()));
 		expect(parsed.memories).toEqual([]);
 		expect(parsed.workspaceName).toBeUndefined();
+		expect(parsed.background).toBeUndefined();
 		expect(parsed.headId).toBeNull();
 	});
 
-	it('serializeWorkspace 兼容缺失 memories / workspaceName 字段', () => {
+	it('v2 文件兼容：无 background.json 时背景缺省', () => {
+		const files = goodFiles();
+		files['manifest.json'] = JSON.stringify({ app: 'cosbox', version: 2, exportedAt: 'x' });
+		const parsed = parseWorkspace(zipWith(files));
+		expect(parsed.background).toBeUndefined();
+	});
+
+	it('serializeWorkspace 兼容缺失 memories / workspaceName / background 字段', () => {
 		const data = makeWorkspace();
 		delete (data as Partial<WorkspaceData>).memories;
 		delete (data as Partial<WorkspaceData>).workspaceName;
+		delete (data as Partial<WorkspaceData>).background;
 		const parsed = parseWorkspace(serializeWorkspace(data));
 		expect(parsed.memories).toEqual([]);
 		expect(parsed.workspaceName).toBeUndefined();
+		expect(parsed.background).toBeUndefined();
 	});
 
 	it('headId 为 null 时往返', () => {
@@ -116,7 +132,7 @@ describe('workspace', () => {
 
 		expect(() =>
 			parseWorkspace(
-				zipWith({ ...goodFiles(), 'manifest.json': JSON.stringify({ app: 'cosbox', version: 3 }) })
+				zipWith({ ...goodFiles(), 'manifest.json': JSON.stringify({ app: 'cosbox', version: 4 }) })
 			)
 		).toThrow('不支持的工作区版本');
 	});
@@ -152,6 +168,12 @@ describe('workspace', () => {
 		const missing = { ...goodFiles() };
 		delete missing['config.json'];
 		expect(() => parseWorkspace(zipWith(missing))).toThrow('缺少 config.json');
+	});
+
+	it('background 存在但结构非法时拒绝解析', () => {
+		expect(() => parseWorkspace(zipWith({ ...goodFiles(), 'background.json': '[]' }))).toThrow(
+			'background.json 不是对象'
+		);
 	});
 
 	it('snapshots 缺失 / 缺 nodes / headId 非法', () => {

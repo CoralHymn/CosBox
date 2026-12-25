@@ -11,6 +11,11 @@ import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { parseWorkspace } from '../import-export/workspace';
 import { CharacterManager } from '../manager/character-manager';
+import {
+	DEFAULT_THEME_CONFIG,
+	DEFAULT_WORKSPACE_BACKGROUND,
+	type ThemeConfig
+} from '../theme/theme';
 import { WorkspaceService } from './workspace-service';
 import { WorkspaceRegistry } from './workspace-registry';
 
@@ -49,6 +54,12 @@ function makeWorkspaceData(): WorkspaceData {
 			}
 		],
 		config: {},
+		background: {
+			backgroundImage: 'data:image/png;base64,imported',
+			officialBackgroundId: '',
+			backgroundOpacity: 0.4,
+			backgroundBlur: 5
+		},
 		headId: 'msg',
 		snapshots: [root, msg],
 		workspaceName: '导入的故事'
@@ -97,6 +108,7 @@ describe('WorkspaceService', () => {
 					await scoped.set('settings.profile', data.profile);
 					await scoped.set('settings.developer', data.developerMode);
 					await scoped.set('config.overrides', data.config);
+					await scoped.set('settings.background', data.background);
 					await scoped.remove('context.usage');
 					if (data.headId === null) {
 						await scoped.remove('lastHeadId');
@@ -115,6 +127,38 @@ describe('WorkspaceService', () => {
 	afterEach(async () => {
 		vi.restoreAllMocks();
 		await db.close();
+	});
+
+	it('migrateWorkspaceBackgrounds：旧全局背景迁移到所有工作区且不覆盖已有背景', async () => {
+		await kv.set<ThemeConfig>('settings.theme', {
+			...DEFAULT_THEME_CONFIG,
+			backgroundImage: 'data:image/png;base64,legacy',
+			officialBackgroundId: 'hourglass',
+			backgroundOpacity: 0.3,
+			backgroundBlur: 4
+		});
+		const second = await registry.create('第二');
+		const existing = {
+			backgroundImage: '',
+			officialBackgroundId: 'dark-grid',
+			backgroundOpacity: 0.8,
+			backgroundBlur: 0
+		};
+		await kv.set('ws:default:settings.background', existing);
+
+		await service.migrateWorkspaceBackgrounds();
+
+		expect(await kv.get('ws:default:settings.background')).toEqual(existing);
+		expect(await kv.get(`ws:${second.id}:settings.background`)).toEqual({
+			backgroundImage: 'data:image/png;base64,legacy',
+			officialBackgroundId: 'hourglass',
+			backgroundOpacity: 0.3,
+			backgroundBlur: 4
+		});
+		await service.migrateWorkspaceBackgrounds();
+		expect(await kv.get(`ws:${second.id}:settings.background`)).toMatchObject({
+			officialBackgroundId: 'hourglass'
+		});
 	});
 
 	it('switchTo：切换工作区、重置 manager、空工作区自动建根、触发宿主重载', async () => {
@@ -150,6 +194,7 @@ describe('WorkspaceService', () => {
 		expect(await snapshots.count(meta.id)).toBe(1);
 		expect(manager.getConversation()).toEqual([]);
 		expect(await snapshots.count('default')).toBe(2);
+		expect(await kv.get(`ws:${meta.id}:settings.background`)).toEqual(DEFAULT_WORKSPACE_BACKGROUND);
 		expect(switchedCount).toBe(2);
 	});
 
@@ -171,6 +216,13 @@ describe('WorkspaceService', () => {
 			useCount: 0
 		});
 		await kv.set('ws:default:settings.profile', { name: '原角色', systemPrompt: null });
+		const background = {
+			backgroundImage: 'data:image/png;base64,source',
+			officialBackgroundId: '',
+			backgroundOpacity: 0.5,
+			backgroundBlur: 3
+		};
+		await kv.set('ws:default:settings.background', background);
 
 		const copy = await service.duplicateWorkspace('default', '副本');
 		expect(scope.get()).toBe(copy.id);
@@ -194,6 +246,7 @@ describe('WorkspaceService', () => {
 			name: '原角色',
 			systemPrompt: null
 		});
+		expect(await kv.get(`ws:${copy.id}:settings.background`)).toEqual(background);
 	});
 
 	it('duplicateWorkspace：名称冲突自动追加编号；源不存在时无副作用', async () => {
@@ -243,8 +296,18 @@ describe('WorkspaceService', () => {
 			systemPrompt: null
 		});
 		expect(await kv.get(`ws:${meta.id}:settings.developer`)).toBe(true);
+		expect(await kv.get(`ws:${meta.id}:settings.background`)).toEqual(
+			makeWorkspaceData().background
+		);
 		expect(manager.getConversation()).toHaveLength(1);
 		expect(switchedCount).toBe(1);
+	});
+
+	it('importAsNewWorkspace：旧文件缺少背景时使用默认背景', async () => {
+		const data = makeWorkspaceData();
+		delete data.background;
+		const meta = await service.importAsNewWorkspace(data);
+		expect(await kv.get(`ws:${meta.id}:settings.background`)).toEqual(DEFAULT_WORKSPACE_BACKGROUND);
 	});
 
 	it('importAsNewWorkspace 显式名称优先于 manifest 名称', async () => {
@@ -279,6 +342,7 @@ describe('WorkspaceService', () => {
 			systemPrompt: null
 		});
 		expect(await kv.get('ws:default:settings.developer')).toBe(true);
+		expect(await kv.get('ws:default:settings.background')).toEqual(makeWorkspaceData().background);
 	});
 
 	it('restoreCurrentWorkspace：任一步失败时回滚全部数据并保留原管理器状态', async () => {
@@ -323,11 +387,13 @@ describe('WorkspaceService', () => {
 		expect(data.profile.name).toBe('绫音');
 		expect(data.memories).toHaveLength(1);
 		expect(data.workspaceName).toBe('导入的故事');
+		expect(data.background).toEqual(makeWorkspaceData().background);
 		expect(data.headId).not.toBeNull();
 
 		const parsed = parseWorkspace(await service.exportWorkspace(current));
 		expect(parsed.memories).toHaveLength(1);
 		expect(parsed.workspaceName).toBe('导入的故事');
+		expect(parsed.background).toEqual(makeWorkspaceData().background);
 		expect(parsed.snapshots).toHaveLength(2);
 	});
 });

@@ -4,7 +4,14 @@ import { normalizeLlmConfig } from '../llm/providers';
 import { DEFAULT_LLM_CONFIG, type LlmConfig } from '../llm/types';
 import { defaultSystemPrompt } from '../context/pipeline';
 import { DEFAULT_SYNC_SETTINGS, type SyncSettings } from '../sync/types';
-import { DEFAULT_THEME_CONFIG, type ThemeConfig } from '../theme/theme';
+import {
+	DEFAULT_THEME_CONFIG,
+	normalizeWorkspaceBackground,
+	withWorkspaceBackground,
+	workspaceBackgroundFromTheme,
+	type ThemeConfig,
+	type WorkspaceBackground
+} from '../theme/theme';
 import type { KvStore } from '../db/repository';
 import type { ScopedKv } from '../db/scoped-kv';
 
@@ -26,13 +33,17 @@ export interface AppProfile {
 	stylePrompt?: string | null;
 }
 
-/** 应用级键：模型服务 / 同步设置 / 主题（不随工作区切换）。 */
+/** 应用级键：模型服务 / 同步设置 / 主题颜色（不随工作区切换）。 */
 const LLM_KEY = 'settings.llm';
 const SYNC_KEY = 'settings.sync';
 const THEME_KEY = 'settings.theme';
-/** 工作区级键（经 scopedKv 自动带 `ws:{id}:` 前缀）：角色档案与开发者开关。 */
+/** 工作区级键（经 scopedKv 自动带 `ws:{id}:` 前缀）。 */
 const PROFILE_KEY = 'settings.profile';
 const DEVELOPER_KEY = 'settings.developer';
+export const WORKSPACE_BACKGROUND_KEY = 'settings.background';
+
+/** 全局主题只持久化颜色与预设，背景单独保存在当前工作区。 */
+type ThemeAppearance = Pick<ThemeConfig, 'presetId' | 'colors'>;
 
 /** 默认角色档案：与内置角色「绫音」及默认系统提示模板一致。 */
 export const DEFAULT_PROFILE: AppProfile = {
@@ -57,9 +68,9 @@ export function normalizeProfile(profile: AppProfile): AppProfile {
 }
 
 /**
- * 设置 store：LLM 配置与角色档案的持久化封装。
- * LLM / 同步 / 主题是应用级设置（全局 kv）；
- * 角色档案与开发者开关是工作区级设置（作用域 kv），切换工作区后调用
+ * 设置 store：LLM 配置、角色档案与主题的持久化封装。
+ * LLM / 同步 / 主题颜色是应用级设置（全局 kv）；
+ * 角色档案、开发者开关与背景是工作区级设置（作用域 kv），切换工作区后调用
  * `reloadWorkspaceScoped()` 重读。
  */
 export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
@@ -67,6 +78,10 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 	let profile = $state<AppProfile>({ ...DEFAULT_PROFILE });
 	let developerMode = $state(false);
 	let sync = $state<SyncSettings>({ ...DEFAULT_SYNC_SETTINGS });
+	let themeAppearance = $state<ThemeAppearance>({
+		presetId: DEFAULT_THEME_CONFIG.presetId,
+		colors: {}
+	});
 	let theme = $state<ThemeConfig>({ ...DEFAULT_THEME_CONFIG });
 	let loaded = $state(false);
 	const listeners = new SvelteSet<() => void>();
@@ -79,13 +94,15 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 
 	/** 从 kv 加载设置；首次使用默认值。 */
 	async function load(): Promise<void> {
-		const [savedConfig, savedProfile, savedDeveloper, savedSync, savedTheme] = await Promise.all([
-			kv.get<LlmConfig>(LLM_KEY),
-			scopedKv.get<AppProfile>(PROFILE_KEY),
-			scopedKv.get<boolean>(DEVELOPER_KEY),
-			kv.get<SyncSettings>(SYNC_KEY),
-			kv.get<ThemeConfig>(THEME_KEY)
-		]);
+		const [savedConfig, savedProfile, savedDeveloper, savedSync, savedTheme, savedBackground] =
+			await Promise.all([
+				kv.get<LlmConfig>(LLM_KEY),
+				scopedKv.get<AppProfile>(PROFILE_KEY),
+				scopedKv.get<boolean>(DEVELOPER_KEY),
+				kv.get<SyncSettings>(SYNC_KEY),
+				kv.get<ThemeConfig>(THEME_KEY),
+				scopedKv.get<WorkspaceBackground>(WORKSPACE_BACKGROUND_KEY)
+			]);
 		if (savedConfig) {
 			const normalized = normalizeLlmConfig(savedConfig);
 			// 老存档迁移：无模型服务列表时用主配置生成「默认模型」服务并绑定三个角色；
@@ -103,20 +120,31 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 		if (savedSync) {
 			sync = { ...DEFAULT_SYNC_SETTINGS, ...savedSync };
 		}
-		if (savedTheme) {
-			theme = { ...DEFAULT_THEME_CONFIG, ...savedTheme };
-		}
+		themeAppearance = {
+			presetId: savedTheme?.presetId ?? DEFAULT_THEME_CONFIG.presetId,
+			colors: { ...(savedTheme?.colors ?? {}) }
+		};
+		theme = withWorkspaceBackground(
+			themeAppearance,
+			savedBackground ?? workspaceBackgroundFromTheme(savedTheme)
+		);
 		loaded = true;
 	}
 
-	/** 切换工作区后重读工作区级设置（档案与开发者开关）。 */
+	/** 切换工作区后重读工作区级设置（档案、开发者开关与背景）。 */
 	async function reloadWorkspaceScoped(): Promise<void> {
-		const [savedProfile, savedDeveloper] = await Promise.all([
+		const [savedProfile, savedDeveloper, savedBackground, savedTheme] = await Promise.all([
 			scopedKv.get<AppProfile>(PROFILE_KEY),
-			scopedKv.get<boolean>(DEVELOPER_KEY)
+			scopedKv.get<boolean>(DEVELOPER_KEY),
+			scopedKv.get<WorkspaceBackground>(WORKSPACE_BACKGROUND_KEY),
+			kv.get<ThemeConfig>(THEME_KEY)
 		]);
 		profile = savedProfile ? normalizeProfile(savedProfile) : { ...DEFAULT_PROFILE };
 		developerMode = savedDeveloper === true;
+		theme = withWorkspaceBackground(
+			themeAppearance,
+			savedBackground ?? workspaceBackgroundFromTheme(savedTheme)
+		);
 		emit();
 	}
 
@@ -158,18 +186,19 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 		emit();
 	}
 
-	/** 保存主题（颜色/背景图/透明度），修改即时生效。 */
+	/** 保存主题：颜色全局生效，背景写入当前工作区。 */
 	async function saveTheme(next: ThemeConfig): Promise<void> {
-		const plain: ThemeConfig = {
+		const appearance: ThemeAppearance = {
 			presetId: next.presetId,
-			colors: { ...next.colors },
-			backgroundImage: next.backgroundImage,
-			officialBackgroundId: next.officialBackgroundId,
-			backgroundOpacity: next.backgroundOpacity,
-			backgroundBlur: next.backgroundBlur
+			colors: { ...next.colors }
 		};
-		theme = plain;
-		await kv.set(THEME_KEY, plain);
+		const background = normalizeWorkspaceBackground(next);
+		themeAppearance = appearance;
+		theme = { ...appearance, ...background };
+		await Promise.all([
+			kv.set(THEME_KEY, appearance),
+			scopedKv.set(WORKSPACE_BACKGROUND_KEY, background)
+		]);
 		emit();
 	}
 

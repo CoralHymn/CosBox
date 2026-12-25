@@ -7,7 +7,18 @@ import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { serializeWorkspace } from '../import-export/workspace';
 import type { CharacterManager } from '../manager/character-manager';
-import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
+import {
+	DEFAULT_PROFILE,
+	WORKSPACE_BACKGROUND_KEY,
+	type AppProfile
+} from '../stores/settings.svelte';
+import {
+	DEFAULT_WORKSPACE_BACKGROUND,
+	normalizeWorkspaceBackground,
+	workspaceBackgroundFromTheme,
+	type ThemeConfig,
+	type WorkspaceBackground
+} from '../theme/theme';
 import { newId } from '../utils/id';
 import type { WorkspaceMeta } from './types';
 import { WorkspaceRegistry } from './workspace-registry';
@@ -16,7 +27,8 @@ import { WorkspaceRegistry } from './workspace-registry';
 const COPYABLE_SCOPED_KEYS = [
 	'settings.profile',
 	'settings.developer',
-	'config.overrides'
+	'config.overrides',
+	WORKSPACE_BACKGROUND_KEY
 ] as const;
 
 /** 工作区服务依赖：注册表、scope、各仓储与角色管理器。 */
@@ -42,6 +54,23 @@ export interface WorkspaceServiceDeps {
 export class WorkspaceService {
 	constructor(private readonly deps: WorkspaceServiceDeps) {}
 
+	/**
+	 * 首启迁移：把旧版全局主题背景复制到每个尚无工作区背景的工作区。
+	 * 已存在的工作区背景不覆盖；重复执行不会改变数据。
+	 */
+	async migrateWorkspaceBackgrounds(): Promise<void> {
+		const legacyTheme = await this.deps.kv.get<ThemeConfig>('settings.theme');
+		const fallback = workspaceBackgroundFromTheme(legacyTheme);
+		await Promise.all(
+			this.deps.registry.getWorkspaces().map(async (meta) => {
+				const scoped = createWorkspaceKv(this.deps.kv, meta.id);
+				if ((await scoped.get<WorkspaceBackground>(WORKSPACE_BACKGROUND_KEY)) === undefined) {
+					await scoped.set(WORKSPACE_BACKGROUND_KEY, fallback);
+				}
+			})
+		);
+	}
+
 	/** 进入/切换工作区：先落 current，再切 scope、重置 manager，最后触发宿主重载。 */
 	async switchTo(id: string): Promise<void> {
 		if (this.deps.registry.getById(id) === undefined) {
@@ -62,6 +91,10 @@ export class WorkspaceService {
 	async createWorkspace(name: string): Promise<WorkspaceMeta> {
 		const meta = await this.deps.registry.create(name);
 		try {
+			await createWorkspaceKv(this.deps.kv, meta.id).set(
+				WORKSPACE_BACKGROUND_KEY,
+				DEFAULT_WORKSPACE_BACKGROUND
+			);
 			await this.switchTo(meta.id);
 			return meta;
 		} catch (err) {
@@ -166,6 +199,10 @@ export class WorkspaceService {
 			await targetKv.set('settings.profile', data.profile);
 			await targetKv.set('settings.developer', data.developerMode);
 			await targetKv.set('config.overrides', data.config);
+			await targetKv.set(
+				WORKSPACE_BACKGROUND_KEY,
+				normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
+			);
 			if (data.headId !== null) {
 				await targetKv.set('lastHeadId', idMap.get(data.headId) ?? data.headId);
 			}
@@ -189,6 +226,10 @@ export class WorkspaceService {
 		const profile = (await scoped.get<AppProfile>('settings.profile')) ?? { ...DEFAULT_PROFILE };
 		const developerMode = (await scoped.get<boolean>('settings.developer')) ?? false;
 		const config = (await scoped.get<ConfigOverrides>('config.overrides')) ?? {};
+		const background = normalizeWorkspaceBackground(
+			(await scoped.get<WorkspaceBackground>(WORKSPACE_BACKGROUND_KEY)) ??
+				DEFAULT_WORKSPACE_BACKGROUND
+		);
 		const headId = (await scoped.get<string>('lastHeadId')) ?? null;
 		const meta = this.deps.registry.getById(workspaceId);
 		return {
@@ -197,6 +238,7 @@ export class WorkspaceService {
 			worldInfo,
 			memories,
 			config,
+			background,
 			headId,
 			snapshots,
 			...(meta !== undefined ? { workspaceName: meta.name } : {})

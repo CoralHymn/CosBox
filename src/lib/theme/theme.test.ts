@@ -5,6 +5,7 @@ import {
 	clampOpacity,
 	DEFAULT_THEME_COLORS,
 	DEFAULT_THEME_CONFIG,
+	DEFAULT_WORKSPACE_BACKGROUND,
 	findOfficialBackground,
 	findThemePreset,
 	getEffectiveBackgroundUrl,
@@ -12,6 +13,9 @@ import {
 	resolveThemeCss,
 	THEME_PRESETS,
 	themeFromPreset,
+	normalizeWorkspaceBackground,
+	withWorkspaceBackground,
+	workspaceBackgroundFromTheme,
 	type ThemeColorKey,
 	type ThemeConfig
 } from './theme';
@@ -54,6 +58,12 @@ describe('THEME_PRESETS', () => {
 	});
 
 	it('首次使用默认启用低多边形星球背景', () => {
+		expect(DEFAULT_WORKSPACE_BACKGROUND).toEqual({
+			backgroundImage: '',
+			officialBackgroundId: 'lowpoly-planet',
+			backgroundOpacity: 1,
+			backgroundBlur: 0
+		});
 		expect(DEFAULT_THEME_CONFIG.officialBackgroundId).toBe('lowpoly-planet');
 		expect(findOfficialBackground(DEFAULT_THEME_CONFIG.officialBackgroundId)?.label).toBe(
 			'低多边形星球'
@@ -135,6 +145,47 @@ describe('themeFromPreset', () => {
 	it('未知预设回退空颜色（不炸）', () => {
 		const result = themeFromPreset('ghost');
 		expect(result.colors).toEqual({});
+	});
+});
+
+describe('工作区背景', () => {
+	it('从旧版全局主题提取背景并规范化范围', () => {
+		expect(
+			workspaceBackgroundFromTheme({
+				...DEFAULT_THEME_CONFIG,
+				backgroundImage: 'data:image/png;base64,legacy',
+				officialBackgroundId: '',
+				backgroundOpacity: 2,
+				backgroundBlur: -4
+			})
+		).toEqual({
+			backgroundImage: 'data:image/png;base64,legacy',
+			officialBackgroundId: '',
+			backgroundOpacity: 1,
+			backgroundBlur: 0
+		});
+	});
+
+	it('旧背景缺字段时使用默认值，不丢失已有上传图', () => {
+		expect(normalizeWorkspaceBackground({ backgroundImage: 'data:image/png;base64,abc' })).toEqual({
+			backgroundImage: 'data:image/png;base64,abc',
+			officialBackgroundId: '',
+			backgroundOpacity: 1,
+			backgroundBlur: 0
+		});
+	});
+
+	it('合并全局颜色与工作区背景', () => {
+		const result = withWorkspaceBackground(
+			{ presetId: 'claude', colors: { bg: '#faf9f5' } },
+			{ officialBackgroundId: 'hourglass', backgroundOpacity: 0.4 }
+		);
+		expect(result).toMatchObject({
+			presetId: 'claude',
+			colors: { bg: '#faf9f5' },
+			officialBackgroundId: 'hourglass',
+			backgroundOpacity: 0.4
+		});
 	});
 });
 
@@ -239,9 +290,9 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 		expect(
 			getEffectiveBackgroundUrl({ ...DEFAULT_THEME_CONFIG, officialBackgroundId: 'ghost' })
 		).toBe('');
-		expect(resolveThemeCss({ ...DEFAULT_THEME_CONFIG, officialBackgroundId: 'ghost' })[
-			'--bg-app-header'
-		]).toBeUndefined();
+		expect(
+			resolveThemeCss({ ...DEFAULT_THEME_CONFIG, officialBackgroundId: 'ghost' })['--bg-app-header']
+		).toBeUndefined();
 	});
 
 	it('无 document 环境下 applyThemeToDocument 安全跳过（node 测试环境）', () => {

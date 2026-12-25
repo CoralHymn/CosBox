@@ -1,5 +1,126 @@
-import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROFILE, normalizeProfile, type AppProfile } from './settings.svelte';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { KvRepository } from '../db/kv-repo';
+import { CosBoxDatabase } from '../db/schema';
+import { createScopeKv } from '../db/scoped-kv';
+import { WorkspaceScope } from '../db/workspace-scope';
+import { DEFAULT_THEME_CONFIG, type ThemeConfig } from '../theme/theme';
+import {
+	createSettingsStore,
+	DEFAULT_PROFILE,
+	normalizeProfile,
+	type AppProfile
+} from './settings.svelte';
+
+describe('工作区背景设置', () => {
+	let db: CosBoxDatabase;
+	let kv: KvRepository;
+	let scope: WorkspaceScope;
+
+	beforeEach(async () => {
+		db = new CosBoxDatabase(`test-settings-bg-${Math.random().toString(36).slice(2)}`);
+		kv = new KvRepository(db);
+		scope = new WorkspaceScope();
+	});
+
+	afterEach(async () => {
+		await db.close();
+	});
+
+	it('两个工作区背景互不影响，重新加载后恢复', async () => {
+		await kv.set<ThemeConfig>('settings.theme', {
+			...DEFAULT_THEME_CONFIG,
+			colors: { bg: '#101010' },
+			backgroundImage: '',
+			officialBackgroundId: 'hourglass',
+			backgroundOpacity: 0.3,
+			backgroundBlur: 4
+		});
+		await kv.set('ws:a:settings.background', {
+			backgroundImage: '',
+			officialBackgroundId: 'dark-grid',
+			backgroundOpacity: 0.7,
+			backgroundBlur: 2
+		});
+		await kv.set('ws:b:settings.background', {
+			backgroundImage: '',
+			officialBackgroundId: 'red-spiral',
+			backgroundOpacity: 0.2,
+			backgroundBlur: 0
+		});
+
+		scope.set('a');
+		const settings = createSettingsStore(kv, createScopeKv(kv, scope));
+		await settings.load();
+		expect(settings.theme).toMatchObject({
+			officialBackgroundId: 'dark-grid',
+			backgroundOpacity: 0.7,
+			backgroundBlur: 2
+		});
+
+		await settings.saveTheme({
+			...settings.theme,
+			backgroundImage: 'data:image/png;base64,a',
+			officialBackgroundId: '',
+			backgroundOpacity: 0.9
+		});
+		expect(await kv.get('ws:b:settings.background')).toMatchObject({
+			officialBackgroundId: 'red-spiral',
+			backgroundOpacity: 0.2
+		});
+		expect(await kv.get('settings.theme')).toEqual({
+			presetId: DEFAULT_THEME_CONFIG.presetId,
+			colors: { bg: '#101010' }
+		});
+
+		scope.set('b');
+		await settings.reloadWorkspaceScoped();
+		expect(settings.theme).toMatchObject({
+			officialBackgroundId: 'red-spiral',
+			backgroundOpacity: 0.2,
+			backgroundBlur: 0
+		});
+		await settings.saveTheme({
+			...settings.theme,
+			officialBackgroundId: 'dino-skeleton',
+			backgroundOpacity: 0.6
+		});
+
+		scope.set('a');
+		await settings.reloadWorkspaceScoped();
+		expect(settings.theme).toMatchObject({
+			backgroundImage: 'data:image/png;base64,a',
+			officialBackgroundId: '',
+			backgroundOpacity: 0.9
+		});
+
+		const reloaded = createSettingsStore(kv, createScopeKv(kv, scope));
+		await reloaded.load();
+		expect(reloaded.theme).toMatchObject({
+			backgroundImage: 'data:image/png;base64,a',
+			officialBackgroundId: '',
+			backgroundOpacity: 0.9
+		});
+	});
+
+	it('旧版全局主题背景在工作区背景缺失时继续生效', async () => {
+		await kv.set<ThemeConfig>('settings.theme', {
+			...DEFAULT_THEME_CONFIG,
+			backgroundImage: 'data:image/png;base64,legacy',
+			officialBackgroundId: 'hourglass',
+			backgroundOpacity: 0.35,
+			backgroundBlur: 6
+		});
+		scope.set('default');
+		const settings = createSettingsStore(kv, createScopeKv(kv, scope));
+		await settings.load();
+		expect(settings.theme).toMatchObject({
+			backgroundImage: 'data:image/png;base64,legacy',
+			officialBackgroundId: 'hourglass',
+			backgroundOpacity: 0.35,
+			backgroundBlur: 6
+		});
+	});
+});
 
 describe('normalizeProfile', () => {
 	it('老存档缺少扩展提示词时补齐为 null', () => {

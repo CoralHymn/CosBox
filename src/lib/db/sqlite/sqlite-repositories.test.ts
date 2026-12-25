@@ -117,6 +117,12 @@ describe('SQLite repositories', () => {
 			worldInfo: [{ id: 'w1', keys: ['x'], content: 'c', enabled: true, priority: 1 }],
 			memories: [],
 			config: {},
+			background: {
+				backgroundImage: '',
+				officialBackgroundId: 'hourglass',
+				backgroundOpacity: 0.5,
+				backgroundBlur: 2
+			},
 			headId: 'root',
 			snapshots: [root]
 		};
@@ -124,6 +130,7 @@ describe('SQLite repositories', () => {
 		await kv.set('ws:ws-a:settings.profile', { name: '旧角色', systemPrompt: null });
 		await client.batch(restoreStatements(data, 'ws-a'));
 		expect(await kv.get('ws:ws-a:settings.profile')).toEqual(data.profile);
+		expect(await kv.get('ws:ws-a:settings.background')).toEqual(data.background);
 		expect(await new SqliteSnapshotRepository(client, scope).count()).toBe(1);
 
 		await expect(

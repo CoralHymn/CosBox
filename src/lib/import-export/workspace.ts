@@ -1,14 +1,16 @@
 import type { ConfigOverrides, SnapshotNode, WorldInfoEntry } from '../core/types';
 import type { MemoryEntry } from '../memory/types';
 import type { AppProfile } from '../stores/settings.svelte';
+import type { WorkspaceBackground } from '../theme/theme';
 import { zipEntries, unzipEntries, type ZipEntry } from '../utils/zip';
 
 /**
  * 工作区文件版本。
  * v1：manifest/profile/developer/world-info/config/snapshots（无记忆、无工作区名）。
  * v2：新增 memories.json 与 manifest.workspaceName；解析兼容 v1。
+ * v3：新增 background.json（工作区背景）；解析兼容 v1/v2。
  */
-export const WORKSPACE_VERSION = 2;
+export const WORKSPACE_VERSION = 3;
 /** .cbox 文件内的应用标识。 */
 export const WORKSPACE_APP = 'cosbox';
 
@@ -20,6 +22,8 @@ export interface WorkspaceData {
 	/** 长期记忆（v1 文件解析时补空数组）。 */
 	memories: MemoryEntry[];
 	config: ConfigOverrides;
+	/** 工作区背景；v1/v2 文件缺失时由导入方使用默认值。 */
+	background?: WorkspaceBackground;
 	headId: string | null;
 	snapshots: SnapshotNode[];
 	/** 导出时的工作区名称（导入为新工作区时作为默认名）。 */
@@ -50,6 +54,12 @@ export function serializeWorkspace(data: WorkspaceData): Uint8Array {
 			data: encodeText(JSON.stringify({ headId: data.headId, nodes: data.snapshots }))
 		}
 	];
+	if (data.background !== undefined) {
+		entries.push({
+			name: 'background.json',
+			data: encodeText(JSON.stringify(data.background))
+		});
+	}
 	return zipEntries(entries);
 }
 
@@ -60,7 +70,7 @@ export function parseWorkspace(bytes: Uint8Array): WorkspaceData {
 	if (manifest.app !== WORKSPACE_APP) {
 		throw new Error('不是 CosBox 工作区文件');
 	}
-	if (manifest.version !== WORKSPACE_VERSION && manifest.version !== 1) {
+	if (manifest.version !== WORKSPACE_VERSION && manifest.version !== 1 && manifest.version !== 2) {
 		throw new Error(`不支持的工作区版本：${String(manifest.version)}`);
 	}
 	const profile = readJsonObject(
@@ -82,6 +92,13 @@ export function parseWorkspace(bytes: Uint8Array): WorkspaceData {
 		files.get('config.json'),
 		'config.json'
 	) as unknown as ConfigOverrides;
+	const background =
+		files.get('background.json') === undefined
+			? undefined
+			: (readJsonObject(
+					files.get('background.json'),
+					'background.json'
+				) as unknown as WorkspaceBackground);
 	const snapshotsFile = readJsonObject(files.get('snapshots.json'), 'snapshots.json');
 	if (!Array.isArray(snapshotsFile.nodes)) {
 		throw new Error('snapshots.json 缺少 nodes 数组');
@@ -103,6 +120,7 @@ export function parseWorkspace(bytes: Uint8Array): WorkspaceData {
 		worldInfo,
 		memories,
 		config,
+		...(background !== undefined ? { background } : {}),
 		headId,
 		snapshots: snapshotsFile.nodes as SnapshotNode[],
 		...(workspaceName !== undefined ? { workspaceName } : {})

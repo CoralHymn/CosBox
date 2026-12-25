@@ -6,6 +6,8 @@ import { getDb } from '../db/schema';
 import { createWorkspaceKv } from '../db/scoped-kv';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
+import { WORKSPACE_BACKGROUND_KEY } from '../stores/settings.svelte';
+import { DEFAULT_WORKSPACE_BACKGROUND, normalizeWorkspaceBackground } from '../theme/theme';
 import type { AppStorage } from './storage-provider';
 
 /** Web 后端：保持现有 Dexie schema 与事务语义。 */
@@ -35,6 +37,10 @@ export async function openDexieStorage(scope: WorkspaceScope): Promise<AppStorag
 				await scoped.set('settings.profile', data.profile);
 				await scoped.set('settings.developer', data.developerMode);
 				await scoped.set('config.overrides', data.config);
+				await scoped.set(
+					WORKSPACE_BACKGROUND_KEY,
+					normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
+				);
 				await scoped.remove('context.usage');
 				if (data.headId === null) {
 					await scoped.remove('lastHeadId');

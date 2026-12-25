@@ -23,12 +23,8 @@ export type ThemeColorKey =
 	| 'warn'
 	| 'err';
 
-/** 主题配置：预设 id + 颜色覆盖 + 背景图。 */
-export interface ThemeConfig {
-	/** 当前预设 id：'default' | 'claude' | 'discord' | 'verge' | 'light' | 'custom'。 */
-	presetId: string;
-	/** 已应用的颜色值（键与 ThemeColorKey 一致，值为 CSS 颜色）。 */
-	colors: Partial<Record<ThemeColorKey, string>>;
+/** 工作区背景：随工作区独立保存，不随全局主题颜色一起切换。 */
+export interface WorkspaceBackground {
 	/** 自定义背景图 data URL（base64）；空串表示未上传自定义背景图。 */
 	backgroundImage: string;
 	/** 官方背景图 id（OFFICIAL_BACKGROUNDS 中的一项）；空串表示未选择官方背景。 */
@@ -37,6 +33,14 @@ export interface ThemeConfig {
 	backgroundOpacity: number;
 	/** 背景图磨砂（模糊）程度，0-50 px；0 = 清晰。 */
 	backgroundBlur: number;
+}
+
+/** 主题配置：预设 id + 颜色覆盖 + 当前工作区背景。 */
+export interface ThemeConfig extends WorkspaceBackground {
+	/** 当前预设 id：'default' | 'claude' | 'discord' | 'verge' | 'light' | 'custom'。 */
+	presetId: string;
+	/** 已应用的颜色值（键与 ThemeColorKey 一致，值为 CSS 颜色）。 */
+	colors: Partial<Record<ThemeColorKey, string>>;
 }
 
 /** 主题预设：一组完整颜色 + 展示名。 */
@@ -252,15 +256,58 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
 	}
 ];
 
-/** 默认主题配置：The Verge 酸薄荷 + 低多边形星球背景（首次使用即启用）。 */
-export const DEFAULT_THEME_CONFIG: ThemeConfig = {
-	presetId: 'verge',
-	colors: {},
+/** 新工作区的默认背景：低多边形星球。 */
+export const DEFAULT_WORKSPACE_BACKGROUND: WorkspaceBackground = {
 	backgroundImage: '',
 	officialBackgroundId: 'lowpoly-planet',
 	backgroundOpacity: 1,
 	backgroundBlur: 0
 };
+
+/** 默认主题配置：The Verge 酸薄荷 + 低多边形星球背景（首次使用即启用）。 */
+export const DEFAULT_THEME_CONFIG: ThemeConfig = {
+	presetId: 'verge',
+	colors: {},
+	...DEFAULT_WORKSPACE_BACKGROUND
+};
+
+/** 从旧版全局主题中提取背景字段，用于首启迁移与缺省值兜底。 */
+export function workspaceBackgroundFromTheme(
+	theme: Partial<ThemeConfig> | undefined
+): WorkspaceBackground {
+	return normalizeWorkspaceBackground(theme ?? DEFAULT_THEME_CONFIG);
+}
+
+/** 规范化持久化的背景配置，补齐旧数据缺失字段并限制透明度/磨砂范围。 */
+export function normalizeWorkspaceBackground(
+	background: Partial<WorkspaceBackground> | undefined
+): WorkspaceBackground {
+	const backgroundImage =
+		typeof background?.backgroundImage === 'string' ? background.backgroundImage : '';
+	return {
+		backgroundImage,
+		officialBackgroundId:
+			typeof background?.officialBackgroundId === 'string'
+				? background.officialBackgroundId
+				: backgroundImage !== ''
+					? ''
+					: DEFAULT_WORKSPACE_BACKGROUND.officialBackgroundId,
+		backgroundOpacity: clampOpacity(background?.backgroundOpacity ?? 1),
+		backgroundBlur: clampBlur(background?.backgroundBlur ?? 0)
+	};
+}
+
+/** 把工作区背景合并到全局主题颜色，供设置面板与页面渲染使用。 */
+export function withWorkspaceBackground(
+	theme: Pick<ThemeConfig, 'presetId' | 'colors'>,
+	background: Partial<WorkspaceBackground> | undefined
+): ThemeConfig {
+	return {
+		presetId: theme.presetId,
+		colors: { ...theme.colors },
+		...normalizeWorkspaceBackground(background)
+	};
+}
 
 /** 按预设 id 查找预设；不存在返回 undefined。 */
 export function findThemePreset(id: string): ThemePreset | undefined {

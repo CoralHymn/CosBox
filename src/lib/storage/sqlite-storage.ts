@@ -1,6 +1,8 @@
 import { getDb, type CosBoxDatabase } from '../db/schema';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
+import { WORKSPACE_BACKGROUND_KEY } from '../stores/settings.svelte';
+import { DEFAULT_WORKSPACE_BACKGROUND, normalizeWorkspaceBackground } from '../theme/theme';
 import {
 	SqliteKvRepository,
 	SqliteMemoryRepository,
@@ -282,7 +284,11 @@ export function restoreStatements(data: WorkspaceData, workspaceId: string): Sql
 	const kvValues: Array<[string, unknown]> = [
 		[`${prefix}settings.profile`, data.profile],
 		[`${prefix}settings.developer`, data.developerMode],
-		[`${prefix}config.overrides`, data.config]
+		[`${prefix}config.overrides`, data.config],
+		[
+			`${prefix}${WORKSPACE_BACKGROUND_KEY}`,
+			normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
+		]
 	];
 	for (const [key, value] of kvValues) {
 		statements.push({

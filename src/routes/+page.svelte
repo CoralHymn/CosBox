@@ -1323,6 +1323,7 @@
 				refreshWorkspaceList();
 			}
 			workspaces.subscribe(refreshWorkspaceList);
+			await workspaceService.migrateWorkspaceBackgrounds();
 			await settings.load();
 			await metrics.load();
 			await syncService.load();
