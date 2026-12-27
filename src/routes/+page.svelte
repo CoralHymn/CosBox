@@ -3280,7 +3280,7 @@
 	</div>
 {/snippet}
 
-<div class="app" class:titlebar-mode={tauriDesktop}>
+<div class="app" class:titlebar-mode={tauriDesktop} class:settings-open={settingsOpen && !isMobile}>
 	{#if demoFeaturesEnabled && showDemoIntro}
 		<DemoIntro onStart={handleDemoIntroStart} onSkip={handleDemoIntroSkip} />
 	{/if}

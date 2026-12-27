@@ -1,5 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { APP_URL, enterDefaultWorkspace } from './utils';
+
+async function backgroundAlpha(page: Page, selector: string): Promise<number> {
+	return page.locator(selector).evaluate((el) => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 1;
+		canvas.height = 1;
+		const context = canvas.getContext('2d');
+		if (context === null) return 0;
+		context.fillStyle = getComputedStyle(el).backgroundColor;
+		context.fillRect(0, 0, 1, 1);
+		return context.getImageData(0, 0, 1, 1).data[3]! / 255;
+	});
+}
 
 // 注入 Tauri 桌面环境标识：isTauri() 为 true，UA 不含 Android → 自定义标题栏模式。
 test.beforeEach(async ({ page }) => {
@@ -82,14 +95,52 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 		page.locator('.workspace-sidebar .ws-side-item.active .ws-side-title')
 	).toHaveText('默认工作区');
 
-	// 设置悬浮窗从标题栏下沿开始覆盖主工作区，不遮挡窗口控制；
-	// 右上角工作区入口打开真实管理弹层。
+	// 设置遮罩覆盖标题栏与主工作区，窗口控制仍位于遮罩之上。
+	const bodyBoxBeforeSettings = await page.locator('.body').boundingBox();
+	const titlebarBoxBeforeSettings = await titlebar.boundingBox();
 	await page.locator('.app-rail [data-primary="settings"]').click();
 	const settings = page.getByRole('dialog', { name: '设置' });
 	await expect(settings).toBeVisible();
 	const settingsOverlayBox = await page.locator('.settings-overlay').boundingBox();
+	const settingsBox = await settings.boundingBox();
 	expect(settingsOverlayBox).not.toBeNull();
-	expect(Math.round(settingsOverlayBox!.y)).toBe(48);
+	expect(settingsBox).not.toBeNull();
+	expect(Math.round(settingsOverlayBox!.y)).toBe(0);
+	expect(Math.round(settingsBox!.y)).toBe(
+		Math.round(titlebarBoxBeforeSettings!.y + titlebarBoxBeforeSettings!.height + 18)
+	);
+	expect(await page.locator('.body').boundingBox()).toEqual(bodyBoxBeforeSettings);
+	expect(await titlebar.boundingBox()).toEqual(titlebarBoxBeforeSettings);
+	expect(
+		await page.evaluate(() => {
+			const titlebarPoint = document.elementFromPoint(12, 24);
+			return Boolean(titlebarPoint?.closest('.settings-overlay'));
+		})
+	).toBe(true);
+	expect(await backgroundAlpha(page, '.settings-overlay')).toBeGreaterThan(0);
+	await expect(page.locator('.titlebar-controls')).toHaveCSS('z-index', '110');
+	const minimize = page.getByRole('button', { name: '最小化' });
+	await expect(minimize).toBeVisible();
+	await minimize.evaluate((el) => {
+		el.addEventListener('click', () => el.setAttribute('data-clicked', 'true'), { once: true });
+	});
+	await minimize.click();
+	await expect(minimize).toHaveAttribute('data-clicked', 'true');
+
+	// 关闭设置后标题栏恢复原有层级与背景，页面几何保持不变。
+	await settings.locator('.sm-close-btn').click();
+	await expect(page.locator('.settings-overlay')).toHaveCount(0);
+	await expect(titlebar).toHaveCSS('z-index', '40');
+	await expect(titlebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	expect(
+		await page.evaluate(() => Boolean(document.elementFromPoint(12, 24)?.closest('.titlebar')))
+	).toBe(true);
+	expect(await page.locator('.body').boundingBox()).toEqual(bodyBoxBeforeSettings);
+	expect(await titlebar.boundingBox()).toEqual(titlebarBoxBeforeSettings);
+
+	// 右上角工作区入口打开真实管理弹层。
+	await page.locator('.app-rail [data-primary="settings"]').click();
+	await expect(settings).toBeVisible();
 	const wsChip = settings.locator('.sm-topbar .sm-ws-chip');
 	await expect(wsChip).toContainText('默认工作区');
 	await expect(settings.locator('.sm-sidebar .sm-ws-chip')).toHaveCount(0);
@@ -118,6 +169,32 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	await expect(page.locator('.titlebar-ws')).toContainText('默认工作区');
 	await expect(page.locator('.titlebar-ws')).not.toContainText('第二');
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+	test(`Tauri 桌面：${colorScheme === 'light' ? '浅色' : '深色'}主题下设置遮罩覆盖顶栏并在关闭后恢复`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		await page.goto(APP_URL);
+		await enterDefaultWorkspace(page);
+		await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+
+		await page.locator('.app-rail [data-primary="settings"]').click();
+		await expect(page.locator('.settings-overlay')).toBeVisible();
+		expect(
+			await page.evaluate(() =>
+				Boolean(document.elementFromPoint(12, 24)?.closest('.settings-overlay'))
+			)
+		).toBe(true);
+		expect(await backgroundAlpha(page, '.settings-overlay')).toBeGreaterThan(0);
+
+		await page.locator('.settings-modal .sm-close-btn').click();
+		await expect(page.locator('.settings-overlay')).toHaveCount(0);
+		expect(
+			await page.evaluate(() => Boolean(document.elementFromPoint(12, 24)?.closest('.titlebar')))
+		).toBe(true);
+	});
+}
 
 test('Tauri 桌面：窄窗口标题栏保持背景融合且窗口控制可达', async ({ page }) => {
 	await page.setViewportSize({ width: 800, height: 700 });

@@ -888,7 +888,7 @@ button.world-switcher:hover {
 
 .settings-overlay {
 	position: fixed;
-	top: var(--chrome-top, 0px);
+	top: 0;
 	right: 0;
 	bottom: 0;
 	left: 0;
@@ -896,7 +896,8 @@ button.world-switcher:hover {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 18px;
+	/* 遮罩覆盖标题栏，同时保持设置浮层原有的可用区域与位置。 */
+	padding: calc(var(--chrome-top, 0px) + 18px) 18px 18px;
 	background: var(--overlay);
 	backdrop-filter: blur(8px);
 	-webkit-backdrop-filter: blur(8px);
@@ -2794,7 +2795,7 @@ button.world-switcher:hover {
 	}
 
 	.settings-overlay {
-		padding: 10px;
+		padding: calc(var(--chrome-top, 0px) + 10px) 10px 10px;
 	}
 
 	.sm-sidebar {
@@ -2813,6 +2814,16 @@ button.world-switcher:hover {
 	z-index: 40;
 	background: transparent;
 	border-bottom: none;
+}
+
+/* 设置遮罩覆盖标题栏时，仅将窗口控制提升到遮罩之上。 */
+.app.settings-open .titlebar {
+	z-index: auto;
+}
+
+.app.settings-open .titlebar-controls {
+	position: relative;
+	z-index: 110;
 }
 
 .titlebar-ws {
