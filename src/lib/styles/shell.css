@@ -740,6 +740,7 @@ button.world-switcher:hover {
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
+	padding: var(--space-2) var(--space-3);
 }
 
 .inspector-tabs {
@@ -787,7 +788,7 @@ button.world-switcher:hover {
 	min-height: 0;
 	overflow-y: auto;
 	overflow-x: hidden;
-	padding: 12px 2px 4px;
+	padding: var(--space-2) 0 var(--space-1);
 	display: flex;
 	flex-direction: column;
 	gap: 10px;

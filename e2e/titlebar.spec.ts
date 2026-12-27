@@ -22,6 +22,8 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	expect(titlebarBox!.height).toBe(48);
 	await expect(titlebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 	await expect(titlebar).toHaveCSS('border-bottom-width', '0px');
+	await expect(titlebar).toHaveCSS('padding-right', '8px');
+	await expect(page.locator('.titlebar-controls')).toHaveCSS('margin-left', '12px');
 	await expect(page.getByRole('button', { name: '最小化' })).toHaveCSS('width', '44px');
 	await expect(page.locator('.titlebar-brand')).toBeVisible();
 	await expect(page.getByRole('button', { name: '最小化' })).toBeVisible();
@@ -46,6 +48,9 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	await sidebarToggle.click();
 	await expect(page.locator('.workspace-sidebar')).not.toHaveClass(/collapsed/);
 	await expect(inspectorToggle).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('.inspector-inner')).toHaveCSS('padding-left', '12px');
+	await expect(page.locator('.inspector-inner')).toHaveCSS('padding-right', '12px');
+	await expect(page.locator('.inspector-body')).toHaveCSS('padding-right', '0px');
 	await inspectorToggle.click();
 	await expect(inspectorToggle).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.locator('.inspector')).not.toHaveClass(/open/);

@@ -1655,7 +1655,7 @@ button:disabled {
 	align-items: center;
 	gap: 8px;
 	height: 48px;
-	padding: 0 0 0 12px;
+	padding: 0 var(--space-2) 0 12px;
 	background: transparent;
 	border-bottom: none;
 	user-select: none;
@@ -1761,7 +1761,7 @@ button:disabled {
 .titlebar-controls {
 	display: flex;
 	height: 100%;
-	margin-left: 4px;
+	margin-left: var(--space-3);
 }
 
 .titlebar-control {
