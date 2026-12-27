@@ -61,6 +61,13 @@ pub fn run() {
       updater::check_update_from
     ])
     .setup(|app| {
+      // Windows 平台配置与主配置的 windows 数组合并可能恢复原生边框，
+      // 在窗口创建后再次强制关闭装饰，确保只保留前端自定义标题栏。
+      #[cfg(desktop)]
+      if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_decorations(false);
+        let _ = window.set_title("CosBox");
+      }
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()

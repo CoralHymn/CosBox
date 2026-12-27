@@ -52,6 +52,9 @@ test('移动端：对话根 Tab、推送聊天页、底部 Sheet、输入条与�
 	await expect(page.locator('.messages .message-row')).toHaveCount(0);
 	await page.getByRole('button', { name: '发送' }).click();
 	await expect(page.locator('.messages .message-row').first()).toContainText('第一行');
+	await expect(page.locator('.message-row.user').first().locator('.msg-avatar')).toHaveCount(0);
+	await expect(page.locator('.message-row.user').first().locator('.msg-sender')).toBeVisible();
+	await expect(page.locator('.message-row.assistant').first().locator('.msg-sender')).toBeVisible();
 	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	// 「+」菜单只保留模型切换与联网增强。
@@ -150,7 +153,7 @@ test('移动端：设置根 Tab 原生分组列表与独立详情页', async ({ 
 	// 设置项级搜索与空态。
 	const search = settingsPage.getByPlaceholder('搜索设置');
 	await search.fill('主题');
-	await expect(settingsPage.getByRole('option', { name: /主题预设/ })).toBeVisible();
+	await expect(settingsPage.getByRole('option', { name: /主题目录/ })).toBeVisible();
 	await expect(settingsPage.locator('.mp-set-row').first()).toContainText('模型服务');
 	await search.fill('不存在xyz');
 	await expect(settingsPage.getByText('没有匹配的设置项')).toBeVisible();

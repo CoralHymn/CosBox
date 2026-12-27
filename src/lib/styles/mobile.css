@@ -619,22 +619,15 @@
 
 .mobile-chat-layout .message-row {
 	max-width: 88%;
-	gap: 8px;
 }
 
 .mobile-chat-layout .message-row .msg-col {
-	max-width: calc(100% - 40px);
-}
-
-.mobile-chat-layout .msg-avatar {
-	width: 32px;
-	height: 32px;
-	border-radius: 10px;
-	font-size: 12px;
+	max-width: 100%;
 }
 
 .mobile-chat-layout .message-row .msg-head {
-	display: none;
+	display: flex;
+	margin-bottom: 4px;
 }
 
 .mobile-chat-layout .message-row .message {

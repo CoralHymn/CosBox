@@ -35,24 +35,41 @@ export async function applyWindowAppearance(
 	const root = document.documentElement;
 	if (!isDesktopRuntime()) {
 		root.classList.remove('window-transparent');
+		root.dataset.windowTransparency = 'false';
 		return;
 	}
 	try {
 		const { getCurrentWindow, Effect } = await import('@tauri-apps/api/window');
 		const win = getCurrentWindow();
 		if (theme.windowTransparency === true) {
-			root.classList.add('window-transparent');
-			await win.setBackgroundColor(hexToRgba(resolved.colors.bg, 0));
+			const backdrop = document.querySelector<HTMLElement>('.theme-backdrop');
+			const opacity = Number.parseFloat(backdrop?.style.opacity || '1');
+			const tintOpacity = resolved.variant === 'dark' ? 0.68 : 0.9;
+			backdrop?.style.setProperty(
+				'--window-backdrop-opacity',
+				String(Number.isFinite(opacity) ? opacity * tintOpacity : tintOpacity)
+			);
 			await win.setEffects({
 				effects: [Effect.Acrylic],
-				color: hexToRgba(resolved.colors.bg, 180)
+				color: hexToRgba(resolved.colors.bg, 190)
 			});
+			await win.setBackgroundColor(hexToRgba(resolved.colors.bg, 0));
+			root.classList.add('window-transparent');
+			root.dataset.windowTransparency = 'true';
 		} else {
 			root.classList.remove('window-transparent');
+			root.dataset.windowTransparency = 'false';
+			document
+				.querySelector<HTMLElement>('.theme-backdrop')
+				?.style.removeProperty('--window-backdrop-opacity');
 			await win.clearEffects();
 			await win.setBackgroundColor(hexToRgba(resolved.colors.bg, 255));
 		}
 	} catch {
 		root.classList.remove('window-transparent');
+		root.dataset.windowTransparency = 'false';
+		document
+			.querySelector<HTMLElement>('.theme-backdrop')
+			?.style.removeProperty('--window-backdrop-opacity');
 	}
 }

@@ -44,8 +44,6 @@
 	const senderLabel = $derived(
 		message.role === 'assistant' ? assistantName.trim() || '角色' : roleLabel[message.role]
 	);
-	/** 头像文字：用户「我」，AI 取角色名首字。 */
-	const avatarText = $derived(message.role === 'user' ? '我' : ([...senderLabel][0] ?? '角'));
 
 	/**
 	 * 双层展示（对齐主流 agent 的「活动流 + 最终答案」）：
@@ -183,9 +181,6 @@
 </script>
 
 <div class="message-row {message.role}">
-	{#if message.role !== 'system'}
-		<span class="msg-avatar {message.role}" aria-hidden="true">{avatarText}</span>
-	{/if}
 	<div class="msg-col">
 		{#if message.role !== 'system'}
 			<div class="msg-head">
@@ -443,7 +438,6 @@
 		position: relative;
 		display: flex;
 		align-items: flex-start;
-		gap: 10px;
 		width: 100%;
 		max-width: min(780px, 90%);
 	}
@@ -459,40 +453,12 @@
 		justify-content: center;
 		max-width: 92%;
 	}
-	.msg-avatar {
-		width: 34px;
-		height: 34px;
-		flex: none;
-		margin-top: 2px;
-		border-radius: 12px;
-		display: grid;
-		place-items: center;
-		font-size: 13px;
-		font-weight: 700;
-		user-select: none;
-		overflow: hidden;
-	}
-	.msg-avatar.user {
-		background: var(--surface-popover);
-		box-shadow: inset 0 0 0 0.5px var(--ring-light);
-		color: var(--text-2);
-		font-size: 12px;
-	}
-	.msg-avatar.assistant {
-		background: linear-gradient(
-			135deg,
-			var(--accent),
-			color-mix(in srgb, var(--accent) 58%, #000)
-		);
-		color: var(--on-accent);
-		box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 24%, transparent);
-	}
 	.msg-col {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		min-width: 0;
-		max-width: calc(100% - 44px);
+		max-width: 100%;
 	}
 	.message-row.user .msg-col {
 		align-items: flex-end;

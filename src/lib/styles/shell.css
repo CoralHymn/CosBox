@@ -138,7 +138,7 @@
 	display: grid;
 	grid-template-columns: 60px var(--sidebar-width, 268px) minmax(0, 1fr) var(--inspector-width, 326px);
 	gap: var(--space-2);
-	padding: var(--space-2);
+	padding: var(--space-1) var(--space-2) var(--space-2);
 	min-height: 0;
 	min-width: 0;
 	height: 100%;
@@ -575,7 +575,7 @@ button.world-switcher:hover {
 }
 
 .topbar {
-	height: 48px;
+	height: 40px;
 	flex: none;
 	display: flex;
 	align-items: center;
@@ -2064,20 +2064,6 @@ button.world-switcher:hover {
 	border-bottom: 1px solid var(--border-1);
 }
 
-.character-avatar {
-	width: 62px;
-	height: 62px;
-	flex: none;
-	display: grid;
-	place-items: center;
-	border-radius: 18px;
-	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 58%, #000));
-	color: var(--on-accent);
-	font-size: 26px;
-	font-weight: 800;
-	box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
 .character-hero-text {
 	min-width: 0;
 	display: flex;
@@ -2953,13 +2939,6 @@ button.world-switcher:hover {
 	.character-profile-card,
 	.character-state-card {
 		padding: 13px;
-	}
-
-	.character-avatar {
-		width: 52px;
-		height: 52px;
-		font-size: 22px;
-		border-radius: 15px;
 	}
 
 	.character-prompt-row {

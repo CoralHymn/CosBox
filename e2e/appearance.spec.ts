@@ -41,6 +41,48 @@ test('外观设置提供完整主题目录、搜索、实时切换与持久化',
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
+test('透明窗口开关调用 Tauri 效果并同步页面透明样式', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await page.evaluate(() => {
+		const target = window as unknown as {
+			__tauriWindowCalls?: { command: string; args?: unknown }[];
+			__TAURI_INTERNALS__?: unknown;
+		};
+		target.__tauriWindowCalls = [];
+		target.__TAURI_INTERNALS__ = {
+			metadata: { currentWindow: { label: 'main' } },
+			invoke: async (command: string, args?: unknown) => {
+				target.__tauriWindowCalls?.push({ command, args });
+				return null;
+			}
+		};
+	});
+	await openSettings(page, 'theme');
+
+	const settings = page.getByRole('dialog', { name: '设置' });
+	const toggle = settings.getByRole('checkbox', { name: '窗口透明效果' });
+	await toggle.check();
+	await expect(page.locator('html')).toHaveClass(/window-transparent/);
+	await expect(page.locator('html')).toHaveAttribute('data-window-transparency', 'true');
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					(
+						window as unknown as {
+							__tauriWindowCalls?: { command: string }[];
+						}
+					).__tauriWindowCalls?.map((call) => call.command) ?? []
+			)
+		)
+		.toContain('plugin:window|set_effects');
+
+	await toggle.uncheck();
+	await expect(page.locator('html')).not.toHaveClass(/window-transparent/);
+	await expect(page.locator('html')).toHaveAttribute('data-window-transparency', 'false');
+});
+
 test('桌面窗口控制位置与样式实时生效并持久化', async ({ page }) => {
 	await page.addInitScript('window.__TAURI_INTERNALS__ = {};');
 	await page.goto(APP_URL);

@@ -530,7 +530,7 @@
 	}
 
 	.mode-card.selected {
-		background: var(--surface-background);
+		background: var(--bg-app-surface, var(--surface-card));
 		color: var(--text-1);
 		box-shadow: var(--shadow-button);
 	}
@@ -589,7 +589,7 @@
 
 	.variant-tabs button.active,
 	.chip-group button.active {
-		background: var(--surface-elevated);
+		background: var(--bg-app-surface-2, var(--surface-popover));
 		color: var(--text-1);
 		box-shadow: var(--shadow-button);
 	}
@@ -603,7 +603,7 @@
 		padding: 0 10px;
 		border: 1px solid var(--border-1);
 		border-radius: 9px;
-		background: var(--surface-elevated);
+		background: var(--bg-app-surface-2, var(--surface-popover));
 		color: var(--text-3);
 	}
 
@@ -743,7 +743,7 @@
 		overflow: hidden;
 		border: 2px solid transparent;
 		border-radius: 10px;
-		background: var(--surface-elevated);
+		background: var(--bg-app-surface-2, var(--surface-popover));
 		color: var(--text-2);
 		font-size: 11px;
 		text-align: left;
@@ -870,7 +870,7 @@
 		border: 1px solid var(--border-1);
 		border-radius: 7px;
 		outline: none;
-		background: var(--surface-elevated);
+		background: var(--bg-app-surface-2, var(--surface-popover));
 		color: var(--text-1);
 		font-size: 11px;
 	}

@@ -1852,6 +1852,14 @@ html.window-transparent {
 	background: transparent;
 }
 
+html.window-transparent .app {
+	background: transparent;
+}
+
+html.window-transparent .theme-backdrop {
+	opacity: var(--window-backdrop-opacity, 0.68) !important;
+}
+
 /* ===== 内联 SVG 图标（Icon.svelte）对齐 ===== */
 
 .icon {

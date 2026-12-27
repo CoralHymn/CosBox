@@ -27,7 +27,6 @@
 	}: Props = $props();
 
 	const displayName = $derived(profile.name.trim() || '未命名角色');
-	const avatarText = $derived([...displayName][0] ?? '角');
 
 	const promptRows = $derived([
 		{ label: '系统提示词', value: profile.systemPrompt?.trim() ?? '', fallback: '内置默认模板' },
@@ -60,7 +59,6 @@
 	<div class="character-grid">
 		<section class="card character-profile-card">
 			<div class="character-hero">
-				<span class="character-avatar" aria-hidden="true">{avatarText}</span>
 				<div class="character-hero-text">
 					<h3>{displayName}</h3>
 					<p class="muted">当前工作区的单角色档案 · 跟随工作区隔离保存</p>

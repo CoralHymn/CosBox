@@ -564,11 +564,13 @@ test('提示词与设置：五段提示词独立编辑，角色名保存不回�
 	await expect(promptModal).not.toBeVisible();
 });
 
-test('设置：主题预设即时生效并持久化，背景图透明度可调', async ({ page }) => {
+test('设置：OpenChamber 主题即时生效并持久化，背景图透明度可调', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'theme');
 
+	const settings = page.getByRole('dialog', { name: '设置' });
 	const bgVar = () =>
 		page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
 	const accentVar = () =>
@@ -576,28 +578,22 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 			getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
 		);
 
-	// 默认主题（The Verge 酸薄荷）
-	await expect(page.locator('#theme-preset')).toContainText('The Verge 酸薄荷');
-	await expect.poll(bgVar).toBe('#131313');
-	// 原有预设全部保留，并新增原型浅色。
-	await page.locator('#theme-preset').click();
-	const presetLabels = (await page.getByRole('option').allTextContents()).map((label) => label.trim());
-	expect(presetLabels).toEqual(
-		expect.arrayContaining([
-			'CosBox 深色（旧默认）',
-			'Claude 暖奶油',
-			'Discord 深靛蓝',
-			'The Verge 酸薄荷',
-			'浅色',
-			'自定义…'
-		])
+	// 默认跟随系统，当前系统为深色时使用 OpenChamber Dark。
+	await expect(settings.getByRole('radio', { name: '跟随系统' })).toHaveAttribute(
+		'aria-checked',
+		'true'
 	);
-	await page.keyboard.press('Escape');
+	await expect(settings.getByRole('option', { name: 'OpenChamber', exact: true })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await expect.poll(bgVar).toBe('#120f0e');
+	await expect.poll(accentVar).toBe('#da7c47');
 
-	// 原型浅色：即时应用浅色调色板与浅色外观 token。
-	await chooseSelect(page, '#theme-preset', '浅色');
-	await expect.poll(bgVar).toBe('#f4f5f8');
-	await expect.poll(accentVar).toBe('#6366f1');
+	// 浅色模式即时应用 OpenChamber Light 的 surface / primary token。
+	await settings.getByRole('radio', { name: '浅色' }).click();
+	await expect.poll(bgVar).toBe('#fdfcfa');
+	await expect.poll(accentVar).toBe('#b35017');
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.dataset.theme))
 		.toBe('light');
@@ -605,38 +601,42 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 		.poll(() =>
 			page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text').trim())
 		)
-		.toBe('#111827');
-	// 浅色预设不带深色官方背景图，确保主界面真正呈现原型浅色画布。
-	await expect
-		.poll(() =>
-			page.evaluate(() => getComputedStyle(document.querySelector('.theme-backdrop')!).backgroundImage)
-		)
-		.toBe('none');
+		.toBe('#262521');
 
-	// 切换到 Discord 预设：即时应用并退出浅色外观。
-	await chooseSelect(page, '#theme-preset', 'Discord 深靛蓝');
-	await expect.poll(bgVar).toBe('#0a0d3a');
-	await expect.poll(accentVar).toBe('#5865f2');
-	await expect
-		.poll(() => page.evaluate(() => document.documentElement.dataset.theme ?? ''))
-		.toBe('');
+	// 主题目录支持实时切换：选择 Catppuccin Light 后立即更新 token。
+	await settings.getByRole('textbox', { name: '搜索主题' }).fill('Catppuccin');
+	await expect(settings.getByRole('option')).toHaveCount(1);
+	await settings.getByRole('option', { name: 'Catppuccin' }).click();
+	await expect.poll(bgVar).toBe('#eff1f5');
+	await expect.poll(accentVar).toBe('#7130c7');
 
-	// 刷新后主题持久化
+	// 刷新后颜色模式与主题选择均持久化。
 	await page.reload();
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'theme');
-	await expect(page.locator('#theme-preset')).toContainText('Discord 深靛蓝');
-	await expect.poll(bgVar).toBe('#0a0d3a');
+	await expect(settings.getByRole('radio', { name: '浅色' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+	await expect(settings.getByRole('option', { name: 'Catppuccin' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await expect.poll(bgVar).toBe('#eff1f5');
 
-	// 恢复默认主题
-	await page.getByRole('button', { name: '恢复默认主题' }).click();
-	await expect.poll(bgVar).toBe('#131313');
+	// 恢复默认主题：回到跟随系统与 OpenChamber 浅色/深色主题。
+	await settings.getByRole('button', { name: '恢复默认主题' }).click();
+	await expect(settings.getByRole('radio', { name: '跟随系统' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+	await expect.poll(bgVar).toBe('#120f0e');
 
 	// 背景图：上传后由 theme-backdrop 图层承载（JS 直接设置，不走 CSS 变量）
 	const svg =
 		"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='#ff0000'/></svg>";
-	await page
-		.locator('#theme-bg-file')
+	await settings
+		.locator('input[type="file"]')
 		.setInputFiles({ name: 'bg.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg, 'utf8') });
 	await expect
 		.poll(() =>
@@ -653,7 +653,10 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 	await expect
 		.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.body')!).backgroundColor))
 		.toBe('rgba(0, 0, 0, 0)');
-	for (const selector of ['.header', '.stage', '.workspace-sidebar', '.app-rail']) {
+	await expect
+		.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.header')!).backgroundColor))
+		.toBe('rgba(0, 0, 0, 0)');
+	for (const selector of ['.stage', '.workspace-sidebar', '.app-rail']) {
 		await expect
 			.poll(() =>
 				page.evaluate((sel) => {
@@ -669,25 +672,27 @@ test('设置：主题预设即时生效并持久化，背景图透明度可调',
 	await expect
 		.poll(() =>
 			page.evaluate(() => {
-				const color = getComputedStyle(document.querySelector('.card')!).backgroundColor;
+				const color = getComputedStyle(document.querySelector('.mode-card.selected')!).backgroundColor;
 				const match = color.match(/rgba\([^)]*,\s*([\d.]+)\)/);
 				const alpha = match ? Number(match[1]) : color === 'transparent' ? 0 : 1;
-				return alpha >= 0.9 && alpha < 1;
+				return alpha >= 0.9;
 			})
 		)
 		.toBe(true);
 	// 透明度滑杆存在且可调
-	await expect(page.locator('#theme-bg-opacity')).toBeVisible();
-	await page.locator('#theme-bg-opacity').fill('50');
+	const opacity = settings.getByRole('slider', { name: /背景图透明度/ });
+	await expect(opacity).toBeVisible();
+	await opacity.fill('50');
 	await expect
 		.poll(() =>
 			page.evaluate(() => getComputedStyle(document.querySelector('.theme-backdrop')!).opacity)
 		)
 		.toBe('0.5');
 	// 磨砂程度滑杆存在且可调（默认 0 = 清晰）
-	await expect(page.locator('#theme-bg-blur')).toBeVisible();
-	await expect(page.locator('#theme-bg-blur')).toHaveValue('0');
-	await page.locator('#theme-bg-blur').fill('20');
+	const blur = settings.getByRole('slider', { name: /磨砂程度/ });
+	await expect(blur).toBeVisible();
+	await expect(blur).toHaveValue('0');
+	await blur.fill('20');
 	await expect
 		.poll(() =>
 			page.evaluate(() => document.querySelector<HTMLElement>('.theme-backdrop')!.style.filter)
@@ -1545,6 +1550,7 @@ test('角色入口：单角色档案展示真实档案与状态摘要，并直�
 	await openTab(page, 'character');
 	await expect(page.getByRole('heading', { name: '角色档案' })).toBeVisible();
 	await expect(page.getByText('绫音').first()).toBeVisible();
+	await expect(page.locator('.character-avatar')).toHaveCount(0);
 	// 不虚构多角色库 / 会话数量。
 	await expect(page.getByText('角色库')).toHaveCount(0);
 	await expect(page.getByText(/个会话/)).toHaveCount(0);
@@ -1577,7 +1583,7 @@ test('角色入口：单角色档案展示真实档案与状态摘要，并直�
 	await expect(page.locator('.inspector')).toHaveCount(0);
 });
 
-test('对话工作台：头像/发送者/时间与快捷命令按钮', async ({ page }) => {
+test('对话工作台：无头像，保留发送者/时间与快捷命令按钮', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await expect(page.locator('.empty-chat-title')).toHaveText('开始一段新的故事吧');
@@ -1592,9 +1598,9 @@ test('对话工作台：头像/发送者/时间与快捷命令按钮', async ({ 
 
 	const userRow = page.locator('.message-row.user').first();
 	const assistantRow = page.locator('.message-row.assistant').first();
-	await expect(userRow.locator('.msg-avatar')).toHaveText('我');
+	await expect(userRow.locator('.msg-avatar')).toHaveCount(0);
 	await expect(userRow.locator('.msg-sender')).toHaveText('你');
-	await expect(assistantRow.locator('.msg-avatar')).toHaveText('绫');
+	await expect(assistantRow.locator('.msg-avatar')).toHaveCount(0);
 	await expect(assistantRow.locator('.msg-sender')).toHaveText('绫音');
 	await expect(assistantRow.locator('.msg-time')).toBeVisible();
 });
@@ -1632,7 +1638,8 @@ test('命令面板：Ctrl+K 打开、键盘选择执行真实动作，与设置�
 	const settings = page.getByRole('dialog', { name: '设置' });
 	await expect(settings).toBeVisible();
 	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toHaveClass(/active/);
-	await expect(page.locator('#theme-preset')).toBeVisible();
+	await expect(settings.locator('.appearance-page')).toBeVisible();
+	await expect(settings.getByRole('radiogroup', { name: '颜色模式' })).toBeVisible();
 
 	// 设置打开时 Ctrl+K 打开命令面板并关闭设置；ESC 关闭命令面板。
 	await page.keyboard.press('Control+k');
@@ -1673,7 +1680,7 @@ test('设置浮层：分组搜索、空态、焦点循环与 ESC 层级', async 
 	await expect(search).toBeFocused();
 
 	await search.fill('主题');
-	await expect(settings.getByRole('option', { name: /主题预设/ })).toBeVisible();
+	await expect(settings.getByRole('option', { name: /主题目录/ })).toBeVisible();
 	await expect(settings.locator('.settings-nav-btn[data-section="model"]')).toBeVisible();
 	await search.press('Enter');
 	await expect(settings.locator('.settings-nav-btn[data-section="theme"]')).toHaveClass(/active/);
