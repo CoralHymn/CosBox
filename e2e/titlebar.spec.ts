@@ -15,10 +15,14 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	await expect(page.locator('.home')).toHaveCount(0);
 	await expect(page.locator('.ws-enter')).toHaveCount(0);
 
-	// 标题栏：40px，只含品牌、侧栏开关、当前工作区展示、状态信息、窗口控制。
-	const titlebarBox = await page.locator('.titlebar').boundingBox();
+	// 标题栏：48px，与页面共享背景，只含品牌、侧栏开关、当前工作区展示、状态信息、窗口控制。
+	const titlebar = page.locator('.titlebar');
+	const titlebarBox = await titlebar.boundingBox();
 	expect(titlebarBox).not.toBeNull();
-	expect(titlebarBox!.height).toBe(40);
+	expect(titlebarBox!.height).toBe(48);
+	await expect(titlebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(titlebar).toHaveCSS('border-bottom-width', '0px');
+	await expect(page.getByRole('button', { name: '最小化' })).toHaveCSS('width', '44px');
 	await expect(page.locator('.titlebar-brand')).toBeVisible();
 	await expect(page.getByRole('button', { name: '最小化' })).toBeVisible();
 	await expect(page.getByRole('button', { name: '最大化/还原' })).toBeVisible();
@@ -48,8 +52,8 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	await inspectorToggle.click();
 	await expect(page.locator('.inspector')).toHaveClass(/open/);
 
-	// 标题栏模式不再渲染 Web 54px 顶栏；状态 chips 并入标题栏，
-	// 内容区占满剩余空间（回归护栏：曾被压成 54px 细条）。
+	// 标题栏模式不再渲染 Web 顶栏；状态 chips 并入标题栏，
+	// 内容区占满剩余空间（回归护栏：曾被压成细条）。
 	await expect(page.locator('.header')).toHaveCount(0);
 	await expect(page.locator('.titlebar').locator('.chip').first()).toContainText('周一 08:00');
 	await expect(page.locator('.titlebar').getByText('演示模式')).toBeVisible();
@@ -80,7 +84,7 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	await expect(settings).toBeVisible();
 	const settingsOverlayBox = await page.locator('.settings-overlay').boundingBox();
 	expect(settingsOverlayBox).not.toBeNull();
-	expect(Math.round(settingsOverlayBox!.y)).toBe(40);
+	expect(Math.round(settingsOverlayBox!.y)).toBe(48);
 	const wsChip = settings.locator('.sm-topbar .sm-ws-chip');
 	await expect(wsChip).toContainText('默认工作区');
 	await expect(settings.locator('.sm-sidebar .sm-ws-chip')).toHaveCount(0);
@@ -108,6 +112,21 @@ test('Tauri 桌面：标题栏承载工作区展示、状态与左右栏开关�
 	await sidebarList.locator('.ws-side-item').filter({ hasText: '默认工作区' }).click();
 	await expect(page.locator('.titlebar-ws')).toContainText('默认工作区');
 	await expect(page.locator('.titlebar-ws')).not.toContainText('第二');
+});
+
+test('Tauri 桌面：窄窗口标题栏保持背景融合且窗口控制可达', async ({ page }) => {
+	await page.setViewportSize({ width: 800, height: 700 });
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+
+	const titlebar = page.locator('.titlebar');
+	await expect(titlebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(page.locator('.titlebar-ws')).toBeVisible();
+	const closeBox = await page.getByRole('button', { name: '关闭' }).boundingBox();
+	expect(closeBox).not.toBeNull();
+	expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(800);
+	await expect(page.getByRole('button', { name: '最小化' })).toBeVisible();
+	await expect(page.getByRole('button', { name: '最大化/还原' })).toBeVisible();
 });
 
 test('Tauri 桌面不初始化 Web 示例剧本；已有示例工作区只作为普通工作区展示', async ({

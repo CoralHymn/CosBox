@@ -32,6 +32,7 @@ export default ts.config(
 			'coverage/',
 			'playwright-report/',
 			'test-results/',
+			'tmp/',
 			'src-tauri/target/',
 			'src-tauri/gen/'
 		]

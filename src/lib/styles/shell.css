@@ -109,15 +109,15 @@
 /* ---------- 应用外壳 ---------- */
 
 .app {
-	--chrome-top: 54px;
+	--chrome-top: 48px;
 	display: grid;
-	grid-template-rows: 54px minmax(0, 1fr);
+	grid-template-rows: 48px minmax(0, 1fr);
 	height: 100dvh;
 }
 
 .app.titlebar-mode {
-	--chrome-top: 40px;
-	grid-template-rows: 40px minmax(0, 1fr);
+	--chrome-top: 48px;
+	grid-template-rows: 48px minmax(0, 1fr);
 }
 
 .app.titlebar-mode .body.landing {
@@ -125,10 +125,10 @@
 }
 
 .header {
-	height: 54px;
-	gap: 14px;
-	padding: 0 18px;
-	background: var(--bg-app-header, transparent);
+	height: 48px;
+	gap: 12px;
+	padding: 0 12px 0 10px;
+	background: transparent;
 	border-bottom: none;
 	z-index: 5;
 }
@@ -575,13 +575,13 @@ button.world-switcher:hover {
 }
 
 .topbar {
-	height: 58px;
+	height: 48px;
 	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 10px;
-	padding: 0 18px;
+	padding: 0 12px 0 16px;
 	background: transparent;
 	border-bottom: none;
 }
@@ -601,8 +601,8 @@ button.world-switcher:hover {
 }
 
 .topbar-title {
-	font-size: 14.5px;
-	font-weight: 650;
+	font-size: 14px;
+	font-weight: 500;
 	color: var(--text-1);
 	white-space: nowrap;
 	overflow: hidden;
@@ -610,7 +610,7 @@ button.world-switcher:hover {
 }
 
 .topbar-sub {
-	font-size: 11.5px;
+	font-size: 10.5px;
 	color: var(--text-3);
 	white-space: nowrap;
 	overflow: hidden;
@@ -2864,20 +2864,15 @@ button.world-switcher:hover {
 	flex: none;
 	position: relative;
 	z-index: 40;
-	background: var(--bg-app-header, var(--bg-elevated));
-	border-bottom: 1px solid var(--border);
+	background: transparent;
+	border-bottom: none;
 }
 
 .titlebar-ws {
-	background: var(--accent-soft);
-	border: 1px solid var(--border-1);
+	background: transparent;
+	border: none;
 	color: var(--text-1);
-	border-radius: 8px;
 	cursor: default;
-}
-
-.titlebar-ws:hover {
-	border-color: var(--border-1);
 }
 
 .titlebar-exit {
@@ -2887,7 +2882,7 @@ button.world-switcher:hover {
 }
 
 .titlebar-control:hover {
-	background: var(--panel);
+	background: var(--bg-hover);
 }
 
 .header-icon {
@@ -2899,13 +2894,13 @@ button.world-switcher:hover {
 }
 
 .titlebar-toggle {
-	width: 32px;
+	width: 28px;
 	height: 28px;
 	flex: none;
 	display: grid;
 	place-items: center;
 	border: none;
-	border-radius: 7px;
+	border-radius: 6px;
 	background: transparent;
 	color: var(--text-2);
 	cursor: pointer;

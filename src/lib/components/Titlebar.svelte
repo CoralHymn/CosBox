@@ -61,7 +61,7 @@
 	}
 </script>
 
-<!-- 自定义标题栏（仅 Tauri 桌面版渲染）：替换系统标题栏，类似 VSCode。
+<!-- 自定义标题栏（仅 Tauri 桌面版渲染）：与页面共享背景的无边界窗口栏。
      工作区切换唯一位于左侧工作区侧栏；这里只展示当前工作区，不提供下拉或切换。 -->
 <div class="titlebar" data-tauri-drag-region>
 	<div class="titlebar-brand" data-tauri-drag-region>
