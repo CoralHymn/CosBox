@@ -185,7 +185,6 @@
 			{#if filtered.length === 0}
 				<div class="cmd-empty" role="status">
 					<span class="cmd-empty-title">没有匹配的命令</span>
-					<span class="cmd-empty-sub">换个关键词试试，例如「工作区」「主题」「时间线」。</span>
 				</div>
 			{:else}
 				{#each filtered as item, index (item.id)}

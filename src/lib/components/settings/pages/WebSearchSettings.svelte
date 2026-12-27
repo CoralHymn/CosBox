@@ -53,7 +53,7 @@
 </script>
 
 <SettingsPageLayout title="网页搜索">
-	<SettingsSection title="搜索提供商" description="选择搜索来源。免密钥提供商可直接使用。">
+	<SettingsSection title="搜索提供商">
 		<div class="web-search-mode">
 			<div class="segmented" role="group" aria-label="网页搜索开关">
 				<button
@@ -73,9 +73,6 @@
 					开启
 				</button>
 			</div>
-			<span class="web-search-status">
-				{config.webSearch.enabled ? '已开启' : '已关闭'}
-			</span>
 		</div>
 
 		<div class="web-search-grid">
@@ -92,7 +89,7 @@
 					<p>{provider.description}</p>
 					<div class="web-search-card-foot">
 						{#if provider.keyless}
-							<span class="web-search-key-state">无需密钥即可使用</span>
+							<span class="web-search-key-state">免 Key</span>
 						{:else if editingKeyId === provider.id}
 							<div class="web-search-key-inline">
 								<input
@@ -156,11 +153,6 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-bottom: 16px;
-	}
-
-	.web-search-status {
-		color: var(--text-3);
-		font-size: 12px;
 	}
 
 	.segmented {

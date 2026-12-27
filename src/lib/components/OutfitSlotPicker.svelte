@@ -59,7 +59,7 @@
 	{#if customMode || (value !== '' && selectedItem === null)}
 		<div style="display: flex; gap: 6px; margin-top: 6px;">
 			<input id={customId} class="input" bind:value={customText} placeholder="自定义名称" />
-			<button class="btn btn-small" onclick={commitCustom}>确定</button>
+			<button class="btn btn-small" onclick={commitCustom}>使用自定义名称</button>
 		</div>
 	{/if}
 	{#if selectedItem !== null && selectedItem.description !== ''}

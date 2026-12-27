@@ -52,7 +52,6 @@
 <div class="panel character-panel">
 	<PageHeader
 		title="角色档案"
-		subtitle="当前工作区只维护这一位角色。提示词与角色卡导入导出在二级导航中维护，其余能力从下方进入各自完整面板。"
 		badge={workspaceName}
 	/>
 
@@ -61,7 +60,6 @@
 			<div class="character-hero">
 				<div class="character-hero-text">
 					<h3>{displayName}</h3>
-					<p class="muted">当前工作区的单角色档案 · 跟随工作区隔离保存</p>
 					<div class="character-badges">
 						<span class="badge-pill accent">{attributeEntries.length} 项属性</span>
 						<span class="badge-pill">{characterState.outfit.wardrobe.length} 件衣柜</span>
@@ -87,7 +85,6 @@
 			<div class="character-section-head">
 				<div>
 					<h3 class="card-title">当前状态摘要</h3>
-					<p class="muted">来自当前工作区真实状态；修改请进入「状态」编辑，变更会生成快照。</p>
 				</div>
 			</div>
 			<div class="character-state-preview">
@@ -99,21 +96,18 @@
 					<span class="character-capability-ico"><Icon name="shirt" size={15} /></span>
 					<span>
 						<strong>衣柜</strong>
-						<small>维护真实衣柜条目与当前穿着</small>
 					</span>
 				</button>
 				<button class="character-capability" aria-label="日程" onclick={onOpenSchedule}>
 					<span class="character-capability-ico"><Icon name="calendar-days" size={15} /></span>
 					<span>
 						<strong>日程</strong>
-						<small>时间推进与周期性日程表</small>
 					</span>
 				</button>
 				<button class="character-capability" aria-label="时间线" onclick={onOpenTimeline}>
 					<span class="character-capability-ico"><Icon name="git-branch" size={15} /></span>
 					<span>
 						<strong>时间线</strong>
-						<small>查看快照、分支与回退</small>
 					</span>
 				</button>
 			</div>

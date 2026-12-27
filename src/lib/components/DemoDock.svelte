@@ -72,14 +72,13 @@
 					<span class="play" aria-hidden="true">▶</span>自动演示（约 35 秒）
 				</button>
 			{/if}
-			<span class="tip">点一句试试，状态会跟着变</span>
 		</div>
 	{:else}
 		<div class="finish">
-			<p class="finish-title">剧本走完，时间线上已经留下了每一步</p>
+			<p class="finish-title">演示完成</p>
 			<div class="actions">
 				<button class="primary" onclick={model.onVersions}>
-					<span>看时间线 / 回到换装前</span>
+					<span>查看时间线</span>
 					<span aria-hidden="true">→</span>
 				</button>
 				<button class="auto" onclick={model.onOwnStory}>写我自己的故事</button>
@@ -305,11 +304,6 @@
 		background: var(--err);
 		animation: blink 1s steps(2, end) infinite;
 	}
-	.tip {
-		color: var(--text-faint);
-		font-size: 11px;
-	}
-
 	.finish-title {
 		margin: 11px 0 0;
 		color: var(--text);
@@ -423,9 +417,6 @@
 		.dock {
 			margin: 0 10px 8px;
 			padding: 12px 12px 11px;
-		}
-		.tip {
-			display: none;
 		}
 		.chip {
 			padding: 7px 11px;

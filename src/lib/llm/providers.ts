@@ -51,8 +51,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://api.anthropic.com/v1',
 		defaultModel: 'claude-sonnet-4-6',
 		models: ['claude-sonnet-4-6', 'claude-opus-4-7', 'claude-haiku-4-5'],
-		requiresApiKey: true,
-		notes: '通过 Anthropic 的 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'google',
@@ -60,8 +59,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
 		defaultModel: 'gemini-2.5-flash',
 		models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash', 'gemini-3-pro'],
-		requiresApiKey: true,
-		notes: '通过 Google 官方 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'baidu',
@@ -69,8 +67,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://qianfan.baidubce.com/v2',
 		defaultModel: 'ernie-5.0-8k',
 		models: ['ernie-5.0-8k', 'ernie-4.0-8k', 'ernie-lite-8k', 'ernie-speed-128k'],
-		requiresApiKey: true,
-		notes: '通过千帆 v2 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'tencent',
@@ -78,8 +75,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
 		defaultModel: 'hunyuan-turbo',
 		models: ['hunyuan-turbo', 'hunyuan-standard', 'hunyuan-lite'],
-		requiresApiKey: true,
-		notes: '通过腾讯云 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'yi',
@@ -87,8 +83,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://api.lingyiwanwu.com/v1',
 		defaultModel: 'yi-large',
 		models: ['yi-large', 'yi-medium'],
-		requiresApiKey: true,
-		notes: '通过零一万物 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'deepseek',
@@ -120,8 +115,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
 		defaultModel: 'glm-5.2',
 		models: ['glm-5.2', 'glm-5.1', 'glm-5', 'glm-5-turbo', 'glm-4.7', 'glm-4.5-air'],
-		requiresApiKey: true,
-		notes: '通过 GLM Coding Plan 专属 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'qwen',
@@ -129,8 +123,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
 		defaultModel: 'qwen-max',
 		models: ['qwen-max', 'qwen-plus', 'qwen-turbo', 'qwen3-flagship'],
-		requiresApiKey: true,
-		notes: '通过阿里云百炼 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'minimax',
@@ -138,8 +131,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		baseUrl: 'https://api.minimax.io/v1',
 		defaultModel: 'MiniMax-M3',
 		models: ['MiniMax-M3', 'MiniMax-M2.7', 'MiniMax-M2.5', 'MiniMax-M2.1', 'MiniMax-M2'],
-		requiresApiKey: true,
-		notes: '通过 MiniMax 国际 OpenAI 兼容端点接入'
+		requiresApiKey: true
 	},
 	{
 		id: 'mistral',

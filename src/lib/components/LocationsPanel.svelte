@@ -218,7 +218,6 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="地点"
-		subtitle="地点库是 AI 认知中的全部地点（可按大类收纳，如「学校 > 食堂」）；当前所在地独立于日程。"
 		badge={`${places.length} 个地点`}
 	/>
 
@@ -283,15 +282,10 @@
 				class:active={sortingEnabled}
 				onclick={() => (sortingEnabled = !sortingEnabled)}
 			>
-				编辑排序
+				调整顺序
 			</button>
 		</div>
-		{#if sortingEnabled}
-			<p class="muted" style="margin: 0 0 6px;">拖动条目行可调整分类内的顺序。</p>
-		{/if}
-		{#if groups.length === 0}
-			<p class="empty-hint">还没有地点，先添加一个吧</p>
-		{:else}
+		{#if groups.length > 0}
 			{#each groups as group (group.category)}
 				<div class="group">
 					<button class="group-header" onclick={() => toggle(group.category)}>
@@ -390,9 +384,9 @@
 		</div>
 		<div class="row-actions">
 			<button class="btn btn-primary" onclick={addPlace}>添加地点</button>
-			<button class="btn" onclick={() => (aiOpen = true)}>AI地点</button>
-			<button class="btn" onclick={exportConfig}>导出</button>
-			<button class="btn" onclick={() => importInput?.click()}>导入</button>
+			<button class="btn" onclick={() => (aiOpen = true)}>AI 生成地点</button>
+			<button class="btn" onclick={exportConfig}>导出地点</button>
+			<button class="btn" onclick={() => importInput?.click()}>导入地点</button>
 			<input
 				bind:this={importInput}
 				type="file"

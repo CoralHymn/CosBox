@@ -69,7 +69,6 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="提示词"
-		subtitle="五段提示词会在每次对话时按「系统 → 人物 → 用户认知 → 世界观 → 风格」的顺序组装进系统消息；留空的段落不会注入。修改后点击保存，立即对下一次对话生效。"
 		badge={profile.name.trim() || '未命名角色'}
 	>
 		{#snippet actions()}
@@ -85,9 +84,6 @@
 
 	<div class="card prompt-card">
 		<h3 class="card-title">系统提示词（{rules.promptRuleLabel}）</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			{rules.promptRuleHint}
-		</p>
 		<div class="field">
 			<textarea
 				id="prompt-system"
@@ -99,9 +95,6 @@
 
 	<div class="card prompt-card">
 		<h3 class="card-title">人物提示词</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			这是 AI 扮演的角色提示词：身份、年龄、性格与说话方式。
-		</p>
 		<div class="field">
 			<textarea
 				id="prompt-character"
@@ -113,7 +106,6 @@
 
 	<div class="card prompt-card">
 		<h3 class="card-title">用户提示词</h3>
-		<p class="muted" style="margin: 0 0 10px;">这是 AI 对用户的看法：关系、称呼与相处方式。</p>
 		<div class="field">
 			<textarea
 				id="prompt-user"
@@ -125,7 +117,6 @@
 
 	<div class="card prompt-card">
 		<h3 class="card-title">世界观提示词</h3>
-		<p class="muted" style="margin: 0 0 10px;">字面意思：故事发生在怎样的世界里。</p>
 		<div class="field">
 			<textarea
 				id="prompt-world"
@@ -137,9 +128,6 @@
 
 	<div class="card prompt-card">
 		<h3 class="card-title">风格提示词</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			期望的文风，例如鲁迅的白描与冷峻，或余华的冷静克制笔触。
-		</p>
 		<div class="field">
 			<textarea
 				id="prompt-style"

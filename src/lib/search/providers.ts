@@ -24,7 +24,7 @@ export const WEB_SEARCH_PROVIDER_PRESETS: WebSearchProviderPreset[] = [
 	{
 		id: 'tavily',
 		label: 'Tavily',
-		description: 'AI 搜索，可按 Key 或免 Key 使用',
+		description: 'AI 搜索',
 		requiresApiKey: false,
 		transport: 'http',
 		keyless: true
@@ -32,7 +32,7 @@ export const WEB_SEARCH_PROVIDER_PRESETS: WebSearchProviderPreset[] = [
 	{
 		id: 'firecrawl',
 		label: 'Firecrawl',
-		description: '网页搜索与抓取，支持免 Key 搜索',
+		description: '网页搜索与抓取',
 		requiresApiKey: false,
 		transport: 'http',
 		keyless: true
@@ -40,7 +40,7 @@ export const WEB_SEARCH_PROVIDER_PRESETS: WebSearchProviderPreset[] = [
 	{
 		id: 'exa',
 		label: 'Exa',
-		description: '通过 MCP 提供语义网页搜索',
+		description: '语义网页搜索',
 		requiresApiKey: false,
 		transport: 'mcp',
 		keyless: true
@@ -48,7 +48,7 @@ export const WEB_SEARCH_PROVIDER_PRESETS: WebSearchProviderPreset[] = [
 	{
 		id: 'parallel',
 		label: 'Parallel',
-		description: '通过 MCP 提供免费网页搜索',
+		description: '免费网页搜索',
 		requiresApiKey: false,
 		transport: 'mcp',
 		keyless: true
@@ -56,7 +56,7 @@ export const WEB_SEARCH_PROVIDER_PRESETS: WebSearchProviderPreset[] = [
 	{
 		id: 'tinyfish',
 		label: 'TinyFish',
-		description: '通过 MCP 提供网页搜索',
+		description: '网页搜索',
 		requiresApiKey: false,
 		transport: 'mcp',
 		keyless: true

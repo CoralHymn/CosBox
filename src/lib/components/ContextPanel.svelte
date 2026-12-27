@@ -79,19 +79,19 @@
 	);
 	const statusText = $derived.by(() => {
 		if (compaction !== null) {
-			return `已压缩：早期对话已总结为摘要，最近 ${keptRecent} 条完整保留。`;
+			return `已压缩，保留最近 ${keptRecent} 条`;
 		}
 		if (autoCompact === false) {
-			return '已关闭自动压缩：完整发送全部历史。';
+			return '自动压缩已关闭';
 		}
-		return `未达触发阈值（${Math.round(compactThreshold * 100)}%），完整发送全部历史。`;
+		return `未压缩（阈值 ${Math.round(compactThreshold * 100)}%）`;
 	});
 </script>
 
 <div class="context-panel">
 	<p class="card-title">上下文用量（估算）</p>
 	{#if context === null && restored === null}
-		<p class="muted" style="margin: 0;">发送一条消息后显示本次请求的 token 用量与费用。</p>
+		<p class="muted" style="margin: 0;">暂无用量</p>
 	{:else}
 		<div class="ctx-row">
 			<span class="k">上下文长度</span>
@@ -126,8 +126,7 @@
 			</button>
 		</div>
 		<p class="muted" style="margin: 8px 0 0;">
-			压缩由模型生成延续摘要（保留角色关系、关键事件等细节），只影响发送给 AI 的内容，
-			聊天记录与快照不受影响。
+			不修改聊天记录与快照。
 		</p>
 	{/if}
 </div>

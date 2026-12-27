@@ -62,9 +62,6 @@
 
 <div class="panel wardrobe-schedule-panel">
 	<h2 class="panel-title">衣柜日程</h2>
-	<p class="panel-sub">
-		只读查看当前穿着、真实衣柜预设与日程安排；换装与维护请前往主界面「角色 → 状态」或「世界 → 衣柜」。
-	</p>
 
 	<div class="card">
 		<div class="ws-card-head">
@@ -101,11 +98,8 @@
 	<div class="card">
 		<div class="ws-card-head">
 			<h3 class="card-title">衣柜预设</h3>
-			<span class="badge-pill">只读</span>
 		</div>
-		{#if visibleWardrobe.length === 0}
-			<p class="empty-hint">衣柜里还没有可用衣物，可在「世界 → 衣柜」添加。</p>
-		{:else}
+		{#if visibleWardrobe.length > 0}
 			{#each slotGroups as group (group.key)}
 				<div class="ws-quick-group">
 					<div class="ws-quick-label">{group.label}</div>
@@ -152,12 +146,7 @@
 			</h3>
 			<span class="muted">{shownEntries.length} 项</span>
 		</div>
-		{#if shownEntries.length === 0}
-			<p class="empty-hint">暂无日程安排。</p>
-		{:else}
-			{#if usingFallbackSchedule}
-				<p class="muted ws-schedule-note">今日暂无安排，展示完整日程表。</p>
-			{/if}
+		{#if shownEntries.length > 0}
 			<div class="ws-schedule-list">
 				{#each shownEntries as entry (entry.id)}
 					{@const loc = placeName(entry.locationId)}
@@ -271,11 +260,6 @@
 		border-color: var(--accent);
 		color: var(--accent);
 		font-weight: 600;
-	}
-
-	.ws-schedule-note {
-		margin: -4px 0 8px;
-		font-size: 11.5px;
 	}
 
 	.ws-schedule-list {

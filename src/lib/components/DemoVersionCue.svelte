@@ -26,12 +26,7 @@
 	<div class="cue-glow" aria-hidden="true"></div>
 	<div class="cue-body">
 		<p class="eyebrow">{rolledBack ? '时间线已回退' : '这就是版本树'}</p>
-		<h3>{rolledBack ? '已经回到换装前' : '刚才的每一步，都在这条时间线上'}</h3>
-		<p>
-			{rolledBack
-				? '聊天、地点、时间和穿着一起退回了。版本页不是只读历史，任意节点都可以切过去。'
-				: '消息与状态变更都是节点。回到「换装前」试试——聊天会缩短，状态也会跟着退回去。'}
-		</p>
+		<h3>{rolledBack ? '已经回到换装前' : '版本时间线'}</h3>
 		<div class="cue-actions">
 			{#if !rolledBack && canRollback}
 				<button class="primary" onclick={onRollback}>
@@ -44,10 +39,10 @@
 		</div>
 		<div class="cue-end">
 			<p class="privacy">
-				本演示页没有后端，不收集对话、状态或 Key；数据只存在你的浏览器里。
+				不收集对话、状态或 Key。
 			</p>
 			<div class="cue-end-actions">
-				<button class="primary" onclick={onGoSettings}>去设置里填自己的 Key</button>
+				<button class="primary" onclick={onGoSettings}>填写 API Key</button>
 				<button class="link" onclick={onHidePreview}>不再显示预览</button>
 			</div>
 		</div>

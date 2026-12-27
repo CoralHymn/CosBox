@@ -110,7 +110,7 @@
 			class="titlebar-toggle"
 			class:active={inspectorOpen}
 			type="button"
-			title="开关右侧状态检视器"
+			title="切换右侧状态检视器"
 			aria-label="切换检视器"
 			aria-pressed={inspectorOpen}
 			onclick={onToggleInspector}

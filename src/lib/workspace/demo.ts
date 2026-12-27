@@ -41,7 +41,7 @@ export interface DemoTourStep {
 	target: string;
 	kicker: string;
 	title: string;
-	text: string;
+	text?: string;
 }
 
 /** 演示 Dock 的完整视图模型（由宿主组装，组件只负责展示）。 */

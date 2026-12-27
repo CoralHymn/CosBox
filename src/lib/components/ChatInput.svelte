@@ -216,7 +216,7 @@
 					class:active={search}
 					role="menuitem"
 					disabled={!searchSupported}
-					title={searchSupported ? '联网增强' : '需先在设置中配置网络搜索'}
+					title="联网增强"
 					onclick={toggleMobileSearch}
 				>
 					<span class="ico-wrap"><Globe size={18} /></span>
@@ -364,7 +364,7 @@
 						type="button"
 						class="composer-tool-btn"
 						class:active={search}
-						title="发送时附带网络搜索"
+						title="网络搜索"
 						onclick={toggleSearch}
 						disabled={searching}
 						aria-pressed={search}

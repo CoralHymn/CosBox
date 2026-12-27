@@ -321,7 +321,6 @@
 						<Icon name="message-circle" size={22} />
 					</span>
 					<p class="empty-chat-title">开始一段新的故事吧</p>
-					<p class="muted">每一次消息与状态变更都会记录为快照，可随时回到任意时刻。</p>
 				</div>
 			</div>
 		{:else}
@@ -382,7 +381,7 @@
 						{#if streamingSegments !== null}，记录中{/if}）
 					</button>
 				{/if}
-				<button class="btn btn-small" onclick={openPreview}> 开发者：预览输入框提示词 </button>
+				<button class="btn btn-small" onclick={openPreview}> 预览提示词 </button>
 			</div>
 			{#if modal !== null}
 				<div

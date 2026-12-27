@@ -67,8 +67,8 @@
 		<button
 			type="button"
 			class="mp-icon-btn"
-			title="新建对话"
-			aria-label="新建对话"
+			title="新建工作区"
+			aria-label="新建工作区"
 			onclick={onNew}
 		>
 			<Icon name="plus" size={20} />

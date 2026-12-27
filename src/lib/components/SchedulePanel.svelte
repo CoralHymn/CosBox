@@ -121,7 +121,6 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="日程与时间"
-		subtitle="推进时间会自动生成状态快照；日程会注入 LLM 上下文。"
 		badge={`${schedule.entries.length} 条日程`}
 	/>
 
@@ -142,9 +141,7 @@
 
 	<div class="card">
 		<h3 class="card-title">日程表</h3>
-		{#if schedule.entries.length === 0}
-			<p class="empty-hint">暂无日程条目</p>
-		{:else}
+		{#if schedule.entries.length > 0}
 			{#each sortedEntries as entry (entry.id)}
 				<div class="list-row">
 					<Select
@@ -218,7 +215,7 @@
 			</div>
 		</div>
 		<div class="field">
-			<label for="entry-location">地点 id（可选）</label>
+			<label for="entry-location">地点（可选）</label>
 			<input
 				id="entry-location"
 				class="input"
@@ -227,10 +224,10 @@
 			/>
 		</div>
 		<div class="row-actions">
-			<button class="btn btn-primary" onclick={addEntry}>添加条目</button>
-			<button class="btn" onclick={() => (aiOpen = true)}>AI条目</button>
-			<button class="btn" onclick={exportConfig}>导出</button>
-			<button class="btn" onclick={() => importInput?.click()}>导入</button>
+			<button class="btn btn-primary" onclick={addEntry}>添加日程</button>
+			<button class="btn" onclick={() => (aiOpen = true)}>AI 生成日程</button>
+			<button class="btn" onclick={exportConfig}>导出日程</button>
+			<button class="btn" onclick={() => importInput?.click()}>导入日程</button>
 			<input
 				bind:this={importInput}
 				type="file"

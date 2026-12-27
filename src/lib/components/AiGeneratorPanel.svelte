@@ -179,12 +179,8 @@
 					onclick={run}
 					disabled={generating || requirements.trim() === ''}
 				>
-					{generating ? '生成中…' : '生成'}
+					{generating ? '生成中…' : `生成${kind === 'locations' ? '地点' : kind === 'wardrobe' ? '衣物' : '日程'}`}
 				</button>
-				<p class="muted">
-					生成内容会先经 review_generation
-					工具审查（格式、遗漏与世界观一致性），你可以勾选需要的部分后一键导入。
-				</p>
 			</div>
 
 			{#if errorText !== ''}
@@ -216,9 +212,9 @@
 				</div>
 				<div class="row-actions" style="margin-top: 12px;">
 					<button class="btn btn-small" onclick={selectAll}>全选</button>
-					<button class="btn btn-small" onclick={selectNone}>全不选</button>
+					<button class="btn btn-small" onclick={selectNone}>取消全选</button>
 					<button class="btn btn-primary" onclick={importSelected} disabled={checkedCount === 0}>
-						一键导入（{checkedCount}）
+						导入所选（{checkedCount}）
 					</button>
 				</div>
 			{/if}

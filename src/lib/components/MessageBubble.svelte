@@ -383,7 +383,7 @@
 					{#if canRetry && onRetry !== undefined}
 						<button
 							class="icon-btn"
-							title="重新生成：回溯到本条消息并重新生成回复"
+							title="重新生成"
 							aria-label="重新生成"
 							onclick={() => onRetry(message.id)}
 						>
@@ -406,7 +406,7 @@
 					{#if canConfirm && onConfirmState !== undefined}
 						<button
 							class="icon-btn"
-							title="决策模型判断本轮是否需要更新状态，需要则补执行工具"
+							title="补执行状态"
 							aria-label="决策模型状态补执行"
 							onclick={() => onConfirmState(message.id)}
 						>

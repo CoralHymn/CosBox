@@ -24,7 +24,6 @@
 		DEFAULT_THEME_CONFIG,
 		OFFICIAL_BACKGROUNDS,
 		THEME_PRESETS,
-		findOfficialBackground,
 		findThemePreset,
 		type ThemeColorKey,
 		type ThemeConfig
@@ -224,7 +223,7 @@
 			...LLM_PROVIDER_PRESETS.map((preset) => ({
 				id: preset.id,
 				label: preset.label,
-				description: preset.notes ?? 'OpenAI 兼容服务',
+				description: preset.notes ?? '模型服务',
 				models: preset.models.length
 			})),
 			{ id: CUSTOM_PROVIDER_ID, label: '自定义提供商', description: '自定义 Base URL 与协议', models: 0 }
@@ -881,9 +880,6 @@
 
 <div class="panel">
 	<h2 class="panel-title">设置</h2>
-	<p class="panel-sub">
-		LLM 接入与角色档案。内置演示模式开箱即用；切换到任一主流服务商预设会自动填充兼容端点与常用模型。
-	</p>
 
 	{#if show('model')}
 		{#if modelView === 'connect'}
@@ -891,8 +887,7 @@
 				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}>‹ 提供商</button>
 				<div class="connect-provider-head">
 					<h2>连接提供商</h2>
-					<p>选择预设或自定义 OpenAI 兼容端点。</p>
-				</div>
+					</div>
 				<div class="search-box model-provider-search connect-search">
 					<Icon name="search" size={14} />
 					<input bind:value={connectQuery} placeholder="搜索提供商" aria-label="搜索提供商" />
@@ -938,7 +933,7 @@
 								<span class="badge-pill">已连接</span>
 							</span>
 							<strong class="provider-card-title">{group.providerLabel}</strong>
-							<span class="provider-card-desc">{preset?.description ?? preset?.notes ?? 'OpenAI 兼容服务'}</span>
+							<span class="provider-card-desc">{preset?.description ?? preset?.notes ?? '模型服务'}</span>
 							<span class="provider-card-foot">
 								<span>{group.services.length} 个账号</span>
 								<span>{group.modelCount} 个模型</span>
@@ -960,7 +955,7 @@
 						<span class="provider-card-icon"><Icon name="layers" size={22} /></span>
 						<div>
 							<h2>{group.providerLabel}</h2>
-							<p>{preset?.description ?? preset?.notes ?? 'OpenAI 兼容服务'}</p>
+							<p>{preset?.description ?? preset?.notes ?? '模型服务'}</p>
 						</div>
 					</div>
 					<button type="button" class="btn" onclick={() => openServiceEditor(null, group.key === 'demo' ? 'demo' : (preset?.id ?? CUSTOM_PROVIDER_ID))}>＋ 添加账号</button>
@@ -1180,10 +1175,6 @@
 	{#if modelView === 'grid'}
 	<div class="card" data-settings-item="model.decision">
 		<h3 class="card-title">决策模型</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			状态同步判断交给专业决策模型 TypeSafe Jev（System One）：只返回校准概率，不生成文本，也不消耗
-			LLM token。密钥只保存在本地。
-		</p>
 		<div class="field">
 			<label for="decision-base-url">System One 端点</label>
 			<input
@@ -1198,7 +1189,7 @@
 			<Checkbox
 				id="decision-use-proxy"
 				checked={decisionUseProxy}
-				label="通过内置软件通道转发（浏览器直连被 CORS 拦截时勾选）"
+				label="通过内置转发（CORS 受限时）"
 				onChange={(checked) => {
 					decisionUseProxy = checked;
 					void persistModelConfig();
@@ -1240,13 +1231,8 @@
 				style="width: 100%;"
 				onchange={() => void persistModelConfig()}
 			/>
-			<p class="muted" style="margin-top: 2px;">
-				决策模型判定「需要同步」的概率达到阈值时，才进入状态补执行。
-			</p>
 		</div>
-		<p class="muted" style="margin: 0;">
-			在 console.typesafe.ai 创建 Key；未配置 Key 或请求失败时按保守策略补执行，不会吞掉状态变更。
-		</p>
+		<p class="muted" style="margin: 0;">未配置 Key 或请求失败时仍会补执行状态。</p>
 	</div>
 	{/if}
 	{/if}
@@ -1255,13 +1241,13 @@
 	<div class="card">
 		<h3 class="card-title">AI 行为</h3>
 		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.stream">
-			<Checkbox id="stream-enabled" checked={stream} label="流式输出（边生成边显示回复）" onChange={(checked) => (stream = checked)} />
+			<Checkbox id="stream-enabled" checked={stream} label="流式输出" onChange={(checked) => (stream = checked)} />
 		</div>
 		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.state-tools">
 			<Checkbox
 				id="ai-tools-enabled"
 				checked={allowAiStateTools}
-				label="允许 AI 自主修改状态（地点 / 时间 / 穿着 / 属性）"
+				label="允许 AI 修改状态"
 				onChange={(checked) => (allowAiStateTools = checked)}
 			/>
 		</div>
@@ -1270,7 +1256,7 @@
 				id="decision-confirm"
 				checked={decisionConfirm}
 				disabled={!allowAiStateTools}
-				label="决策模型补执行（AI 未调用工具时，由 Jev 判断并补执行状态变更）"
+				label="决策模型补执行"
 				onChange={(checked) => (decisionConfirm = checked)}
 			/>
 		</div>
@@ -1279,15 +1265,10 @@
 				id="text-tool-fallback"
 				checked={textToolFallback}
 				disabled={!allowAiStateTools}
-				label="文本形式工具调用双通道（结构化调用缺失时解析文本形式调用兜底；取消勾选则强制只走 JSON）"
+				label="解析文本形式工具调用"
 				onChange={(checked) => (textToolFallback = checked)}
 			/>
 		</div>
-		<p class="muted" style="margin: 0;">
-			开启后，AI
-			可在剧情中自行调用工具更新状态并生成快照，你可以在版本页回溯；关闭则保持纯文本回复。
-			需要补执行时由决策模型判断，执行仍由智能体完成。
-		</p>
 	</div>
 	{/if}
 
@@ -1298,7 +1279,7 @@
 			<Checkbox
 				id="memory-enabled"
 				checked={memoryEnabled}
-				label="启用记忆召回（按关键词与重要度把相关记忆注入上下文）"
+				label="启用记忆召回"
 				onChange={(checked) => (memoryEnabled = checked)}
 			/>
 		</div>
@@ -1307,7 +1288,7 @@
 				id="memory-auto-extract"
 				checked={memoryAutoExtract}
 				disabled={!memoryEnabled}
-				label="每次回复后自动提取新记忆（消耗少量 token，可在「记忆」页审核导入）"
+				label="每次回复后提取新记忆（消耗 token）"
 				onChange={(checked) => (memoryAutoExtract = checked)}
 			/>
 		</div>
@@ -1324,10 +1305,6 @@
 				style="width: 100%;"
 			/>
 		</div>
-		<p class="muted" style="margin: 0;">
-			上下文压缩只会保留摘要，长期记忆能把「值得记住的事实」从对话中抽取并持久化，
-			下次请求时自动召回，避免压缩后丢失角色关系、偏好与重要约定。可在「记忆」页手动增删、置顶与编辑。
-		</p>
 	</div>
 
 	<div class="card" data-settings-item="memory.compact">
@@ -1336,7 +1313,7 @@
 			<Checkbox
 				id="auto-compact-enabled"
 				checked={autoCompact}
-				label="自动压缩（接近上限时总结早期对话）"
+				label="自动压缩"
 				onChange={(checked) => (autoCompact = checked)}
 			/>
 		</div>
@@ -1353,20 +1330,12 @@
 				style="width: 100%;"
 			/>
 		</div>
-		<p class="muted" style="margin: 0;">
-			与 opencode / Chatbox 一致：当估算用量（含输出预算）达到阈值时，由模型把早期对话总结成
-			延续摘要（保留角色关系、关键事件等细节），最近 20 条消息原样保留；
-			聊天记录与快照不受影响，可随时在对话页侧栏「立即压缩」。
-		</p>
 	</div>
 	{/if}
 
 	{#if show('theme')}
 	<div class="card" data-settings-item="theme.preset">
 		<h3 class="card-title">主题</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			高度自定义外观：预设、背景图与透明度、颜色变量。修改即时生效并自动保存。
-		</p>
 		<div class="field">
 			<label for="theme-preset">预设</label>
 			<Select
@@ -1378,14 +1347,10 @@
 				]}
 				onChange={selectThemePreset}
 			/>
-			<p class="muted" style="margin-top: 2px;">
-				{findThemePreset(themePresetId)?.description ?? '已进入自定义模式：改动任何颜色即生效。'}
-			</p>
 		</div>
 
 		<fieldset class="field official-bg-fieldset">
 			<legend>官方背景</legend>
-			<p class="muted" style="margin: 0 0 8px;">内置预设背景，点选即时生效；与自定义上传互斥。</p>
 			<div class="official-bg-grid">
 				{#each OFFICIAL_BACKGROUNDS as bg (bg.id)}
 					<button
@@ -1427,14 +1392,6 @@
 				/>
 			</div>
 			{#if themeBackground !== '' || officialBackgroundId !== ''}
-				<p class="muted" style="margin: 4px 0 0;">
-					{#if officialBackgroundId !== ''}
-						已启用官方背景「{findOfficialBackground(officialBackgroundId)?.label ??
-							officialBackgroundId}」，透明度与磨砂可继续调整。
-					{:else}
-						已启用自定义背景图（建议使用压缩后的图片，base64 会随设置持久化）。
-					{/if}
-				</p>
 				<div class="field">
 					<label for="theme-bg-opacity">背景图透明度：{Math.round(themeOpacity * 100)}%</label>
 					<input
@@ -1502,9 +1459,6 @@
 	{#if show('profile')}
 	<div class="card">
 		<h3 class="card-title">角色档案</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			角色名用于状态摘要与默认提示词；系统提示词等已移到「提示词」标签页。
-		</p>
 		<div class="field">
 			<label for="profile-name">角色名</label>
 			<input id="profile-name" class="input" bind:value={profileName} />
@@ -1517,9 +1471,6 @@
 		<div class="row-actions" style="margin-bottom: 10px;">
 			<Checkbox id="dev-mode-enabled" checked={devMode} label="开发者模式" onChange={(checked) => (devMode = checked)} />
 		</div>
-		<p class="muted" style="margin: 0;">
-			开启后，在对话页可展开查看最近一次实际发送给 AI 的完整提示词（系统消息 + 全部消息）。
-		</p>
 	</div>
 	{/if}
 
@@ -1527,8 +1478,7 @@
 	<div class="card" data-settings-item="data.import">
 		<h3 class="card-title">工作区</h3>
 		<p class="muted" style="margin: 0 0 10px;">
-			导出全部数据（对话快照、地点库/衣柜/日程、世界书、角色档案等）， 以 .cbox
-			压缩包保存；导入会整体恢复。不含模型配置，API Key 不会泄露。
+			导入会覆盖当前工作区，无法撤销。不含模型配置与 API Key。
 		</p>
 		<div class="row-actions">
 			<button class="btn" onclick={onExportWorkspace}>导出工作区</button>
@@ -1546,8 +1496,7 @@
 	<div class="card" data-settings-item="data.sync">
 		<h3 class="card-title">数据同步</h3>
 		<p class="muted" style="margin: 0 0 10px;">
-			连接你自己的远程服务器，实时同步快照、地点库/衣柜/日程、世界书与角色档案 （不含模型配置，API
-			Key 不会上传）。服务器地址与密钥由服务器端一键安装脚本生成。
+			不同步模型配置与 API Key。
 		</p>
 		{#if syncConflict && syncEnabled}
 			<div class="sync-conflict" role="alert">
@@ -1555,10 +1504,10 @@
 				<span>自动同步已暂停。选择保留一端后才会继续，未选择前不会覆盖任何数据。</span>
 				<div class="row-actions">
 					<button class="btn" onclick={() => void resolveSyncConflict('local')} disabled={syncBusy}>
-						保留本地
+						用本地覆盖远端
 					</button>
 					<button class="btn" onclick={() => void resolveSyncConflict('remote')} disabled={syncBusy}>
-						保留远端
+						用远端覆盖本地
 					</button>
 				</div>
 			</div>
@@ -1597,20 +1546,15 @@
 	{#if show('about')}
 	<div class="card">
 		<h3 class="card-title">开源协议声明</h3>
-		<p class="muted" style="margin: 0 0 12px;">
-			列出 CosBox 直接依赖与参考过的开源项目及对应许可证。
-		</p>
 		<button class="btn" onclick={() => (showCredits = true)}>查看开源协议声明</button>
 	</div>
 
 	<div class="card">
 		<h3 class="card-title">关于</h3>
 		<p class="muted" style="margin: 0 0 10px;">
-			CosBox v{APP_VERSION}（测试版）。{isDesktopTauri()
-				? '更新检查地址：GitHub / CNB Release'
-				: isAndroidTauri()
-					? 'Android 更新包从 GitHub / CNB Release 下载'
-					: 'Web 版不支持自动更新，请使用桌面版或 Android 端。'}
+			CosBox v{APP_VERSION}（测试版）。{isDesktopTauri() || isAndroidTauri()
+				? ''
+				: 'Web 版不支持自动更新，请使用桌面版或 Android 端。'}
 		</p>
 		{#if isDesktopTauri() || isAndroidTauri()}
 			<div class="row-actions">
@@ -1653,10 +1597,6 @@
 					<button class="btn btn-small" onclick={() => (showCredits = false)}>关闭</button>
 				</div>
 				<div class="prompt-modal-body">
-					<p class="muted" style="margin: 0 0 12px;">
-						CosBox 基于以下开源项目构建，并在设计与实现中参考了它们的做法。
-						各项目完整许可证文本以其官方仓库为准。
-					</p>
 					{#each getCreditGroups() as group (group.label)}
 						{#if group.items.length > 0}
 							<h4 class="credit-group-title">{group.label}</h4>
@@ -2065,12 +2005,6 @@
 		margin: 0;
 		font-size: 18px;
 		font-weight: 650;
-	}
-
-	.connect-provider-head p {
-		margin: 4px 0 0;
-		color: var(--text-3);
-		font-size: 12.5px;
 	}
 
 	.connect-search {

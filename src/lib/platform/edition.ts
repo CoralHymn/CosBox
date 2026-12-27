@@ -72,7 +72,7 @@ export const EDITION_RULES: Record<Edition, EditionRules> = {
 		promptRuleLabel: PROMPT_RULE_LABEL,
 		promptRuleHint:
 			'这里写下希望 AI 遵守的叙事规则，例如回复长短、互动边界与表达风格。留空时使用内置默认模板（角色身份 + 当前状态约束）。',
-		contentNotice: '全年龄提示：本作内容以校园日常与成长叙事为主，不含成人向描写。',
+		contentNotice: '全年龄版，不含成人向描写。',
 		hiddenKeywords: ['内衣', '内裤']
 	},
 	desktop: {

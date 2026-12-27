@@ -86,9 +86,7 @@
 			<span>关系与属性</span>
 			<span class="muted">{attributeEntries.length} 项</span>
 		</div>
-		{#if attributeEntries.length === 0}
-			<p class="empty-hint">暂无属性。</p>
-		{:else}
+		{#if attributeEntries.length > 0}
 			{#each attributeEntries as [key, value] (key)}
 				{@const numeric = numericValue(value)}
 				{#if numeric !== null}
@@ -111,7 +109,7 @@
 		{/if}
 	</section>
 
-	<p class="insp-readonly-note">只读检视 · 编辑请前往主界面「角色 → 状态」</p>
+	<p class="insp-readonly-note">只读检视</p>
 </div>
 
 <style>

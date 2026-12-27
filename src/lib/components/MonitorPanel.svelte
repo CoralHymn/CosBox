@@ -74,7 +74,7 @@
 
 	const latencySeries = $derived<ChartSeries[]>([
 		{
-			label: '响应耗时（秒，含补调/状态确认后处理）',
+			label: '响应耗时（秒）',
 			color: 'var(--warn)',
 			points: turns.map((turn) => turn.latencyMs / 1000)
 		}
@@ -103,7 +103,6 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="监控"
-		subtitle="记录工具调用、补调重试与文本兜底等运行指标。「文本兜底」相关计数若持续飙升，说明模型在主流程偷懒不发结构化 tool_calls，可到「设置 → AI 行为」关闭「文本形式工具调用双通道」强制只走 JSON。"
 		badge={`${turns.length} 轮样本`}
 	>
 		{#snippet actions()}
@@ -113,9 +112,7 @@
 
 	<div class="card">
 		<h3 class="card-title">累计计数</h3>
-		{#if counterList.length === 0}
-			<p class="muted">还没有产生任何指标事件。</p>
-		{:else}
+		{#if counterList.length > 0}
 			<div class="counter-grid">
 				{#each counterList as [name, value] (name)}
 					<div class="counter-item" class:counter-alert={name.includes('text_fallback')}>
@@ -144,9 +141,7 @@
 
 	<div class="card">
 		<h3 class="card-title">最近事件</h3>
-		{#if recentEvents.length === 0}
-			<p class="muted">暂无事件。</p>
-		{:else}
+		{#if recentEvents.length > 0}
 			<ul class="event-list">
 				{#each recentEvents as event, i (`${event.t}-${i}`)}
 					<li>

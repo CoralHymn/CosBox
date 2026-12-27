@@ -100,7 +100,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		id: 'theme.preset',
 		section: 'theme',
 		title: '主题目录',
-		description: 'OpenChamber 完整主题集合与实时搜索',
+		description: '主题选择与搜索',
 		keywords: ['主题', '配色', '背景', '预设', 'OpenChamber', '搜索']
 	},
 	{

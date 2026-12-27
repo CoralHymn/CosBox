@@ -33,7 +33,7 @@ async function addDeepSeekService(page: Page): Promise<void> {
 
 test('首访展示作品介绍并直接进入示例剧本', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByText('一个会记住角色此刻处境的叙事引擎')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'CosBox' })).toBeVisible();
 	await page.getByRole('button', { name: '开始 3 分钟体验' }).click();
 	await expect(page.getByRole('dialog', { name: '功能导览' })).toBeVisible();
 	await page.getByRole('button', { name: '跳过导览' }).click();
@@ -134,7 +134,7 @@ test('状态编辑生成快照并在预览中反映', async ({ page }) => {
 	await openTab(page, 'state');
 	await chooseSelect(page, '#outfit-top', '自定义…');
 	await page.locator('#outfit-top-custom').fill('红色风衣');
-	await page.getByRole('button', { name: '确定' }).click();
+	await page.getByRole('button', { name: '使用自定义名称' }).click();
 
 	await openTab(page, 'chat');
 	await expect(page.getByText('红色风衣')).toBeVisible();
@@ -362,7 +362,7 @@ test('日程：条目编辑属于配置，不生成版本快照', async ({ page 
 	await page.locator('#entry-title').fill('晚自习');
 	await page.locator('#entry-start').fill('19:00');
 	await page.locator('#entry-end').fill('20:30');
-	await page.getByRole('button', { name: '添加条目' }).click();
+	await page.getByRole('button', { name: '添加日程' }).click();
 	await expect(page.locator('.list-row')).toHaveCount(4);
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/1 快照/);
 });
@@ -1026,7 +1026,7 @@ test('开发者预览：展示输入框内容点击发送将发送给 AI 的完�
 
 	// 输入但未发送：预览应包含待发送的用户消息与完整系统提示，且不产生聊天记录
 	await page.getByPlaceholder(/输入消息/).fill('早上好，我们什么时候去食堂？');
-	await page.getByRole('button', { name: '开发者：预览输入框提示词' }).click();
+	await page.getByRole('button', { name: '预览提示词' }).click();
 	const previewModal = page.locator('.prompt-modal');
 	await expect(previewModal).toBeVisible();
 	await expect(previewModal.getByText('【当前状态】').first()).toBeVisible();
@@ -1039,7 +1039,7 @@ test('开发者预览：展示输入框内容点击发送将发送给 AI 的完�
 
 	// 斜杠命令预览：提示不会调用 LLM
 	await page.getByPlaceholder(/输入消息/).fill('/help');
-	await page.getByRole('button', { name: '开发者：预览输入框提示词' }).click();
+	await page.getByRole('button', { name: '预览提示词' }).click();
 	await expect(page.locator('.prompt-modal').getByText(/将以斜杠命令执行/)).toBeVisible();
 });
 
@@ -1087,25 +1087,25 @@ test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 	await expect(page.getByText('白色连衣裙').first()).toBeVisible();
 });
 
-test('AI 地点：按古代世界观生成、勾选后一键导入', async ({ page }) => {
+test('AI 地点：按古代世界观生成、勾选后导入所选', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openTab(page, 'locations');
-	await page.getByRole('button', { name: 'AI地点' }).click();
+	await page.getByRole('button', { name: 'AI 生成地点' }).click();
 	const modal = page.locator('.ai-modal');
 	await expect(modal).toBeVisible();
 
 	await chooseSelect(page, '#ai-worldview', '古代');
 	await page.locator('#ai-requirements').fill('书院学园');
-	await page.getByRole('button', { name: '生成' }).click();
+	await modal.getByRole('button', { name: '生成地点', exact: true }).click();
 
 	// 审查通过后展示生成的条目
 	await expect(modal.getByText(/书院 > 讲堂/)).toBeVisible();
 	await expect(modal.getByText(/集市 > 药铺/)).toBeVisible();
 
-	// 取消一项后一键导入其余
+	// 取消一项后导入其余
 	await modal.locator('.ai-item').filter({ hasText: '马厩' }).locator('input').uncheck();
-	await page.getByRole('button', { name: /一键导入/ }).click();
+	await page.getByRole('button', { name: /导入所选/ }).click();
 	await expect(modal).not.toBeVisible();
 	await expectSelectOption(page, '#current-place', '书院 > 讲堂');
 	// 地点库属于世界配置：导入不生成快照
@@ -1116,18 +1116,18 @@ test('AI 衣物：性别选项影响生成并批量导入', async ({ page }) => 
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openTab(page, 'wardrobe');
-	await page.getByRole('button', { name: 'AI衣物' }).click();
+	await page.getByRole('button', { name: 'AI 生成衣物' }).click();
 	const modal = page.locator('.ai-modal');
 	await expect(modal).toBeVisible();
 	await expect(page.locator('#ai-gender')).toBeVisible();
 
 	await chooseSelect(page, '#ai-gender', '男');
 	await page.locator('#ai-requirements').fill('日常便服');
-	await page.getByRole('button', { name: '生成' }).click();
+	await modal.getByRole('button', { name: '生成衣物', exact: true }).click();
 
 	await expect(modal.getByText(/白衬衫/)).toBeVisible();
 	await expect(modal.getByText(/白色连衣裙/)).toHaveCount(0);
-	await page.getByRole('button', { name: /一键导入/ }).click();
+	await page.getByRole('button', { name: /导入所选/ }).click();
 	await expect(modal).not.toBeVisible();
 	await expectSelectOption(page, '#wardrobe-top', '白衬衫');
 	await expect(page.locator('.chip').filter({ hasText: '快照' })).toHaveText(/1 快照/);
@@ -1137,13 +1137,13 @@ test('AI 条目：生成日程并批量导入', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openTab(page, 'schedule');
-	await page.getByRole('button', { name: 'AI条目' }).click();
+	await page.getByRole('button', { name: 'AI 生成日程' }).click();
 	const modal = page.locator('.ai-modal');
 	await page.locator('#ai-requirements').fill('一周课程安排');
-	await page.getByRole('button', { name: '生成' }).click();
+	await modal.getByRole('button', { name: '生成日程', exact: true }).click();
 
 	await expect(modal.getByText(/武术课/)).toBeVisible();
-	await page.getByRole('button', { name: /一键导入/ }).click();
+	await page.getByRole('button', { name: /导入所选/ }).click();
 	await expect(modal).not.toBeVisible();
 	// 原 3 条 + 导入 4 条
 	await expect(page.locator('.list-row')).toHaveCount(7);
@@ -1160,7 +1160,7 @@ test('地点库支持拖拽排序', async ({ page }) => {
 	const rows = schoolGroup.locator('.list-row');
 	// 默认不可拖拽，开启「编辑排序」后可拖
 	await expect(rows.first()).toHaveAttribute('draggable', 'false');
-	await page.getByRole('button', { name: '编辑排序' }).click();
+	await page.getByRole('button', { name: '调整顺序' }).click();
 	await expect(rows.first()).toHaveAttribute('draggable', 'true');
 	await expect(rows.locator('input[placeholder="地点名"]').first()).toHaveValue('学院正门');
 
@@ -1180,7 +1180,7 @@ test('衣柜支持拖拽排序', async ({ page }) => {
 		.filter({ has: page.locator('.group-name', { hasText: '常服' }) });
 	const rows = casualGroup.locator('.list-row');
 	await expect(rows.first()).toHaveAttribute('draggable', 'false');
-	await page.getByRole('button', { name: '编辑排序' }).click();
+	await page.getByRole('button', { name: '调整顺序' }).click();
 	await expect(rows.first()).toHaveAttribute('draggable', 'true');
 	await expect(rows.locator('input[placeholder="衣物名"]').first()).toHaveValue('白色衬衫');
 
@@ -1207,7 +1207,7 @@ test('日程表按时间自动排序', async ({ page }) => {
 	await page.locator('#entry-title').fill('午读');
 	await page.locator('#entry-start').fill('11:00');
 	await page.locator('#entry-end').fill('11:30');
-	await page.getByRole('button', { name: '添加条目' }).click();
+	await page.getByRole('button', { name: '添加日程' }).click();
 	await expect(page.locator('.list-row')).toHaveCount(4);
 	await expect(page.locator('.list-row').nth(2).locator('input[type="time"]').first()).toHaveValue(
 		'11:00'
@@ -1280,7 +1280,7 @@ test('地点库导出与导入（JSON 模板）', async ({ page }) => {
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
-		page.getByRole('button', { name: '导出', exact: true }).click()
+		page.getByRole('button', { name: '导出地点', exact: true }).click()
 	]);
 	expect(download.suggestedFilename()).toMatch(/地点库-\d{8}-\d{4}\.json/);
 
@@ -1309,7 +1309,7 @@ test('衣柜导出与导入（JSON 模板）', async ({ page }) => {
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
-		page.getByRole('button', { name: '导出', exact: true }).click()
+		page.getByRole('button', { name: '导出衣柜', exact: true }).click()
 	]);
 	expect(download.suggestedFilename()).toMatch(/衣柜-\d{8}-\d{4}\.json/);
 
@@ -1334,7 +1334,7 @@ test('日程表导出与导入（JSON 模板）', async ({ page }) => {
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
-		page.getByRole('button', { name: '导出', exact: true }).click()
+		page.getByRole('button', { name: '导出日程', exact: true }).click()
 	]);
 	expect(download.suggestedFilename()).toMatch(/日程表-\d{8}-\d{4}\.json/);
 
@@ -1408,7 +1408,7 @@ test('对话后侧栏显示上下文用量、费用估算与压缩状态', async
 	await expect(costRow).toContainText('—');
 
 	// 默认未压缩（对话很短），侧栏显示完整发送；手动压缩给出提示且不动聊天记录
-	await expect(page.getByText(/完整发送全部历史/).first()).toBeVisible();
+	await expect(page.getByText(/未压缩（阈值/).first()).toBeVisible();
 	await page.getByRole('button', { name: '立即压缩' }).click();
 	await expect(page.getByText('对话较短，暂无需压缩')).toBeVisible();
 	await expect(page.locator('.message.user')).toHaveCount(1);
@@ -1465,7 +1465,7 @@ test('检视器四标签只读：状态对齐原型不可编辑，衣柜日程�
 	await expect(body.getByText('当前穿着', { exact: true })).toBeVisible();
 	await expect(body.getByText('关系与属性')).toBeVisible();
 	await expect(body.getByText('当前时间')).toBeVisible();
-	await expect(body.getByText('只读检视 · 编辑请前往主界面「角色 → 状态」')).toBeVisible();
+	await expect(body.getByText('只读检视', { exact: true })).toBeVisible();
 	await expect(body.locator('input, select, textarea, button')).toHaveCount(0);
 	const snapshotsState = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
 
@@ -1474,6 +1474,8 @@ test('检视器四标签只读：状态对齐原型不可编辑，衣柜日程�
 	await expect(inspector.getByRole('heading', { name: '衣柜日程' })).toBeVisible();
 	await expect(inspector.getByText('晨会').first()).toBeVisible();
 	await expect(inspector.getByRole('heading', { name: '衣柜预设' })).toBeVisible();
+	await expect(inspector.getByText('只读', { exact: true })).toHaveCount(0);
+	await expect(inspector.getByText(/换装与维护请前往|只读查看当前穿着/)).toHaveCount(0);
 	await expect(page.getByRole('button', { name: '+15m' })).toHaveCount(0);
 	await expect(
 		inspector.locator('.inspector-body input, .inspector-body select, .inspector-body button')
@@ -1487,6 +1489,7 @@ test('检视器四标签只读：状态对齐原型不可编辑，衣柜日程�
 	// 时间线：真实版本面板；上下文：真实用量面板。
 	await openInspectorTab(page, 'timeline');
 	await expect(inspector.getByRole('heading', { name: '版本与分支' })).toBeVisible();
+	await expect(inspector.getByText(/增量快照存储|只剩一个分支时不可删除/)).toHaveCount(0);
 	await openInspectorTab(page, 'context');
 	await expect(inspector.getByText('上下文用量（估算）')).toBeVisible();
 });
@@ -1858,7 +1861,7 @@ test('网页搜索：免密钥提供商卡片可直接启用', async ({ page }) 
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'websearch');
 	for (const label of ['Tavily', 'Firecrawl', 'Exa', 'Parallel', 'TinyFish']) {
-		await expect(page.locator('.web-search-card').filter({ hasText: label })).toContainText('无需密钥即可使用');
+		await expect(page.locator('.web-search-card').filter({ hasText: label })).toContainText('免 Key');
 	}
 	await page.locator('.web-search-card').filter({ hasText: 'Exa' }).getByRole('button', { name: '使用' }).click();
 	await expect(page.locator('.web-search-card.selected')).toContainText('Exa');

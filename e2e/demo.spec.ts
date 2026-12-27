@@ -5,7 +5,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 test('移动端 Web：首访介绍、功能导览、剧本与结尾卡片', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByText('一个会记住角色此刻处境的叙事引擎')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'CosBox' })).toBeVisible();
 	await page.waitForTimeout(700);
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
@@ -46,7 +46,7 @@ test('移动端 Web：首访介绍、功能导览、剧本与结尾卡片', asyn
 		await page.waitForTimeout(900);
 	}
 	await page.getByRole('button', { name: /看时间线/ }).click();
-	await expect(page.getByText('刚才的每一步')).toBeVisible();
+	await expect(page.getByRole('heading', { name: '版本时间线' })).toBeVisible();
 	await page.waitForTimeout(600);
 	await page.screenshot({ path: 'test-results/demo-mobile-cue.png' });
 	expect(

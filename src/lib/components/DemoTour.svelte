@@ -98,7 +98,6 @@
 			<span class="count">{index + 1} / {steps.length}</span>
 		</div>
 		<h3>{step.title}</h3>
-		<p>{step.text}</p>
 		<div class="tip-foot">
 			<div class="dots" aria-hidden="true">
 				{#each steps as tourStep, dot (dot)}
@@ -181,12 +180,6 @@
 		margin: 0 0 7px;
 		font-size: 16px;
 		font-weight: 650;
-	}
-	p {
-		margin: 0 0 14px;
-		color: var(--text-dim);
-		font-size: 12.5px;
-		line-height: 1.65;
 	}
 	.tip-foot {
 		display: flex;

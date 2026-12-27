@@ -476,26 +476,22 @@
 		{
 			target: '[data-demo-tour="chat"]',
 			kicker: '01 / 对话',
-			title: '对话不是聊天框',
-			text: '每次回复前，系统会把状态摘要、世界书命中、长期记忆和压缩后的历史重新组装进系统提示。'
+			title: '对话不是聊天框'
 		},
 		{
 			target: isMobile ? '[data-demo-tour="mobile-state"]' : '[data-demo-tour="state"]',
 			kicker: '02 / 状态',
-			title: '状态是真的状态',
-			text: '时间、地点、穿着、属性是结构化数据，不是台词。所以下一句回复会被它们约束，而不是演着演着忘设定。'
+			title: '状态是真的状态'
 		},
 		{
 			target: isMobile ? '[data-demo-tour="mobile-menu"]' : '[data-demo-tour="nav"]',
 			kicker: '03 / 世界',
-			title: '一整套世界编辑',
-			text: '地点库、衣柜、日程、世界书、长期记忆都在导航里。任何改动都会进入下一次对话的上下文。'
+			title: '一整套世界编辑'
 		},
 		{
 			target: '[data-demo-tour="versions"]',
 			kicker: '04 / 时间线',
-			title: '每一步都能回去',
-			text: '每条消息与状态变更都是一个节点。切到版本页，聊天和状态会一起回到那一刻。'
+			title: '每一步都能回去'
 		}
 	]);
 
@@ -1380,7 +1376,7 @@
 					await handleEnterWorkspace(demoWorkspaceId);
 					showDemoIntro = true;
 					demoDismissed = false;
-					demoNote = '示例剧本已就位：点下面任意一句，状态会跟着变。';
+					demoNote = '';
 				} else {
 					// 用户明确关闭过预览：下次打开直接进入工作区，不再展示演示 Dock。
 					demoDismissed = true;
@@ -2410,7 +2406,7 @@
 		tourIndex = null;
 		openTab('chat');
 		demoRolledBack = false;
-		demoNote = '从第一句开始：先问时间，再看看地点怎么变。';
+		demoNote = '';
 	}
 
 	/** 结尾：跳到设置页填自己的 Key；本演示页没有后端，不收集数据。 */
@@ -2421,7 +2417,7 @@
 		openSettings('model');
 		toasts.push(
 			'info',
-			'在「模型服务管理」里填自己的 Key；本页不收集数据，Key 只保存在你的浏览器里。'
+			'不收集对话、状态或 Key。'
 		);
 	}
 
@@ -3350,7 +3346,7 @@
 					class="btn-ghost header-icon"
 					class:active={inspectorOpen}
 					type="button"
-					title="开关右侧状态检视器"
+					title="切换右侧状态检视器"
 					aria-label="切换检视器"
 					aria-pressed={inspectorOpen}
 					onclick={() => (inspectorOpen = !inspectorOpen)}

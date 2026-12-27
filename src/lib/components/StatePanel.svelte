@@ -81,9 +81,6 @@
 
 <div class="panel">
 	<h2 class="panel-title">角色状态编辑器</h2>
-	<p class="panel-sub">
-		穿着与属性的快速编辑；地点库与衣柜请在对应标签页维护。所有变更都会自动生成快照。
-	</p>
 
 	<div class="card">
 		<h3 class="card-title">穿着</h3>

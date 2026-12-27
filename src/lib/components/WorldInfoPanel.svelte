@@ -52,13 +52,8 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="世界书"
-		subtitle="关键词触发式设定：对话中命中关键词时，对应内容会注入 LLM 上下文。"
 		badge={`${entries.length} 条设定`}
 	/>
-
-	{#if entries.length === 0}
-		<p class="empty-hint">还没有世界信息条目，先在下方的「新增条目」里添加第一条设定。</p>
-	{/if}
 
 	{#each entries as entry (entry.id)}
 		<div class="card wi-entry">

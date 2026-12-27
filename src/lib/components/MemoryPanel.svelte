@@ -138,7 +138,6 @@
 <div class="panel content-panel memory-panel">
 	<PageHeader
 		title="长期记忆"
-		subtitle="记录值得跨会话记住的剧情事实。每次请求时按关键词与重要度召回注入上下文，弥补上下文压缩丢失的细节；世界书是手动设定，记忆库可自动提取。"
 		badge={`${entries.length} 条记忆`}
 	>
 		{#snippet actions()}
@@ -216,7 +215,7 @@
 				</div>
 				<Checkbox
 					checked={addPinned}
-					label="置顶（每次注入）"
+					label="置顶"
 					ariaLabel="置顶"
 					onChange={(checked) => (addPinned = checked)}
 				/>
@@ -330,12 +329,6 @@
 				aria-label="触发关键词"
 			/>
 		</div>
-	{:else}
-		{#if !showAdd && candidates === null}
-			<p class="empty-hint">
-				还没有记忆。可以点击「从对话提取」让 AI 自动总结，或手动添加。
-			</p>
-		{/if}
 	{/each}
 </div>
 

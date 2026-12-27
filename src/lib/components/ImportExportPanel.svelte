@@ -26,7 +26,6 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="角色卡导入导出"
-		subtitle="SillyTavern V3 角色卡：导入会把文本型设定映射为世界书条目并将名称写入属性；导出会把当前内容序列化为 chara_card_v3 JSON。"
 		badge={profileName.trim() || '当前角色'}
 	/>
 
@@ -54,7 +53,7 @@
 		<div class="card">
 			<h3 class="card-title">导出角色卡</h3>
 			<p class="muted" style="margin: 0 0 12px;">
-				导出当前角色名、世界书与第一句问候为 V3 角色卡；不会包含模型配置与 API Key。
+				不含模型配置与 API Key。
 			</p>
 			<button class="btn" onclick={onExport}>导出 .chara-v3.json</button>
 		</div>

@@ -226,7 +226,6 @@
 <div class="panel content-panel">
 	<PageHeader
 		title="衣柜"
-		subtitle="衣柜条目带分类与衣物类型（如「常服 > 上衣 > 白色衬衫」）；槽位只能从匹配类型的衣物中挑选，不会把衣物错配到不合适的部位。"
 		badge={`${outfit.wardrobe.length} 件衣物`}
 	/>
 
@@ -282,15 +281,10 @@
 				class:active={sortingEnabled}
 				onclick={() => (sortingEnabled = !sortingEnabled)}
 			>
-				编辑排序
+				调整顺序
 			</button>
 		</div>
-		{#if sortingEnabled}
-			<p class="muted" style="margin: 0 0 6px;">拖动条目行可调整分类内的顺序。</p>
-		{/if}
-		{#if groups.length === 0}
-			<p class="empty-hint">衣柜是空的，添加第一件衣物吧</p>
-		{:else}
+		{#if groups.length > 0}
 			{#each groups as group (group.category)}
 				<div class="group">
 					<button class="group-header" onclick={() => toggle(group.category)}>
@@ -409,9 +403,9 @@
 		</div>
 		<div class="row-actions">
 			<button class="btn btn-primary" onclick={addItem}>添加衣物</button>
-			<button class="btn" onclick={() => (aiOpen = true)}>AI衣物</button>
-			<button class="btn" onclick={exportConfig}>导出</button>
-			<button class="btn" onclick={() => importInput?.click()}>导入</button>
+			<button class="btn" onclick={() => (aiOpen = true)}>AI 生成衣物</button>
+			<button class="btn" onclick={exportConfig}>导出衣柜</button>
+			<button class="btn" onclick={() => importInput?.click()}>导入衣柜</button>
 			<input
 				bind:this={importInput}
 				type="file"

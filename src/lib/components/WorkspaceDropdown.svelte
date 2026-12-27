@@ -164,11 +164,11 @@
 				}}
 			/>
 			<button class="btn btn-small btn-primary" disabled={busy} onclick={() => void submitCreate()}>
-				创建
+				创建工作区
 			</button>
 		{:else}
-			<button class="btn btn-small" onclick={onOpenManager}>管理全部…</button>
-			<button class="btn btn-small btn-primary" onclick={() => (creating = true)}>＋ 新建</button>
+			<button class="btn btn-small" onclick={onOpenManager}>管理工作区…</button>
+			<button class="btn btn-small btn-primary" onclick={() => (creating = true)}>新建工作区</button>
 		{/if}
 	</div>
 </div>

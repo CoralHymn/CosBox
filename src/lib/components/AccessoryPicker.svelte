@@ -111,7 +111,7 @@
 					}
 				}}
 			/>
-			<button class="btn btn-small" onclick={addCustom}>添加</button>
+			<button class="btn btn-small" onclick={addCustom}>添加配饰</button>
 		{:else}
 			<button class="btn btn-small" onclick={() => (adding = true)}>自定义…</button>
 		{/if}

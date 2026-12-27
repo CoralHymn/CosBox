@@ -147,7 +147,7 @@ test('Tauri 桌面不初始化 Web 示例剧本；已有示例工作区只作为
 	await enterDefaultWorkspace(fresh);
 	await expect(fresh.locator('.titlebar')).toBeVisible();
 	await expect(fresh.locator('.titlebar-ws')).toContainText('默认工作区');
-	await expect(fresh.getByText('一个会记住角色此刻处境的叙事引擎')).toHaveCount(0);
+	await expect(fresh.getByRole('heading', { name: 'CosBox' })).toHaveCount(0);
 	await expect(fresh.getByText('演示剧本')).toHaveCount(0);
 	await expect(fresh.locator('.ws-side-item')).toHaveCount(1);
 	await expect(fresh.locator('.ws-side-item').filter({ hasText: '示例：校庆前夜' })).toHaveCount(0);
@@ -157,7 +157,7 @@ test('Tauri 桌面不初始化 Web 示例剧本；已有示例工作区只作为
 	const context = await browser.newContext({ baseURL });
 	const web = await context.newPage();
 	await web.goto('/');
-	await expect(web.getByText('一个会记住角色此刻处境的叙事引擎')).toBeVisible();
+	await expect(web.getByRole('heading', { name: 'CosBox' })).toBeVisible();
 	await web.getByRole('button', { name: '开始 3 分钟体验' }).click();
 	await web.getByRole('button', { name: '跳过导览' }).click();
 	await expect(web.getByText('演示剧本')).toBeVisible();
@@ -170,7 +170,7 @@ test('Tauri 桌面不初始化 Web 示例剧本；已有示例工作区只作为
 	await expect(web.locator('.home')).toHaveCount(0);
 	await expect(web.locator('.titlebar-ws')).toContainText('示例：校庆前夜');
 	await expect(web.locator('.titlebar .chip').first()).toContainText('周五 18:40');
-	await expect(web.getByText('一个会记住角色此刻处境的叙事引擎')).toHaveCount(0);
+	await expect(web.getByRole('heading', { name: 'CosBox' })).toHaveCount(0);
 	await expect(web.getByText('演示剧本')).toHaveCount(0);
 	await expect(web.locator('.ws-side-item').filter({ hasText: '示例：校庆前夜' })).toBeVisible();
 	await expect(web.locator('.ws-side-item').filter({ hasText: '默认工作区' })).toBeVisible();

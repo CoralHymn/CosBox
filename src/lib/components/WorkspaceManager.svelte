@@ -193,8 +193,6 @@
 					</div>
 				{/if}
 			</div>
-		{:else}
-			<p class="empty-hint">还没有工作区，先新建一个吧</p>
 		{/each}
 	</div>
 	<div class="ws-create">

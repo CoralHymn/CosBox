@@ -6,11 +6,6 @@
 
 	let { onStart, onSkip }: Props = $props();
 
-	const features = [
-		{ title: '状态驱动', text: '时间、地点、穿着写进系统提示，模型不会演着演着忘设定' },
-		{ title: '快照时间线', text: '每条消息与状态变更都是一个节点，可以回到任意一刻' },
-		{ title: '长期记忆', text: '重要约定自动沉淀，压缩对话也不丢' }
-	];
 </script>
 
 <div class="intro" role="dialog" aria-label="CosBox 演示介绍">
@@ -26,19 +21,6 @@
 				style="--i: 5">x</span
 			>
 		</h1>
-		<p class="pitch">一个会记住角色此刻处境的叙事引擎</p>
-
-		<ul class="features">
-			{#each features as feature, index (feature.title)}
-				<li style="--i: {index}">
-					<span class="index">0{index + 1}</span>
-					<div>
-						<b>{feature.title}</b>
-						<span>{feature.text}</span>
-					</div>
-				</li>
-			{/each}
-		</ul>
 
 		<div class="actions">
 			<button class="cta" onclick={onStart}>
@@ -47,7 +29,7 @@
 			</button>
 			<button class="ghost" onclick={onSkip}>先看看界面</button>
 		</div>
-		<p class="hint">无需登录 · 内置离线演示 · 本页不收集对话与密钥，数据只存在你的浏览器</p>
+		<p class="hint">无需登录，不收集对话与密钥</p>
 	</div>
 </div>
 
@@ -145,48 +127,6 @@
 	.title .accent {
 		color: var(--accent);
 		text-shadow: 0 0 34px rgba(60, 255, 208, 0.35);
-	}
-
-	.pitch {
-		margin: 14px 0 26px;
-		color: var(--text-dim);
-		font-size: 16px;
-		animation: rise 520ms 320ms ease-out both;
-	}
-
-	.features {
-		display: grid;
-		gap: 10px;
-		margin: 0 0 30px;
-		padding: 0;
-		list-style: none;
-	}
-	.features li {
-		display: flex;
-		gap: 14px;
-		align-items: flex-start;
-		padding: 12px 14px;
-		border: 1px solid rgba(255, 255, 255, 0.07);
-		border-radius: 12px;
-		background: rgba(255, 255, 255, 0.025);
-		animation: rise 520ms calc(420ms + var(--i) * 90ms) ease-out both;
-	}
-	.features .index {
-		color: var(--accent);
-		font-size: 11px;
-		letter-spacing: 0.08em;
-		padding-top: 2px;
-	}
-	.features b {
-		display: block;
-		margin-bottom: 3px;
-		font-size: 14px;
-		font-weight: 600;
-	}
-	.features span:not(.index) {
-		color: var(--text-dim);
-		font-size: 13px;
-		line-height: 1.5;
 	}
 
 	.actions {
@@ -342,9 +282,6 @@
 		.card {
 			padding: 26px 20px 22px;
 		}
-		.features li {
-			padding: 10px 12px;
-		}
 		.actions {
 			gap: 10px;
 		}
@@ -359,8 +296,6 @@
 		.card,
 		.title span,
 		.eyebrow,
-		.pitch,
-		.features li,
 		.actions,
 		.hint,
 		.grid,
