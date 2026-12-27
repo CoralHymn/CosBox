@@ -9,6 +9,7 @@
 	import ProfileSettings from './settings/pages/ProfileSettings.svelte';
 	import AboutSettings from './settings/pages/AboutSettings.svelte';
 	import WebSearchSettings from './settings/pages/WebSearchSettings.svelte';
+	import AppearanceSettings from './settings/pages/AppearanceSettings.svelte';
 	import type { SettingsSearchItem } from '../settings/search';
 	import type { AppProfile } from '../stores/settings.svelte';
 	import type { LlmConfig } from '../llm/types';
@@ -245,6 +246,10 @@
 					<AboutSettings />
 				{:else if section === 'websearch'}
 					<WebSearchSettings {config} {onAutoSaveConfig} />
+				{:else if section === 'theme'}
+					<div class="appearance-settings-page">
+						<AppearanceSettings {theme} {onSaveTheme} />
+					</div>
 				{:else if section === 'monitor'}
 					<div class="legacy-settings-page">{@render monitor()}</div>
 				{:else}
@@ -304,6 +309,10 @@
 	.legacy-settings-page {
 		min-height: 100%;
 		padding: 14px 22px 26px;
+	}
+
+	.appearance-settings-page {
+		min-height: 100%;
 	}
 
 	:global(.settings-highlight) {

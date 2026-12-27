@@ -90,11 +90,25 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		keywords: ['用量', 'token', '费用', '监控']
 	},
 	{
+		id: 'appearance.color-mode',
+		section: 'theme',
+		title: '颜色模式',
+		description: '跟随系统、浅色或深色',
+		keywords: ['外观', '颜色', '模式', '跟随系统', '浅色', '深色']
+	},
+	{
 		id: 'theme.preset',
 		section: 'theme',
-		title: '主题预设',
-		description: '配色与背景',
-		keywords: ['主题', '配色', '背景', '预设']
+		title: '主题目录',
+		description: 'OpenChamber 完整主题集合与实时搜索',
+		keywords: ['主题', '配色', '背景', '预设', 'OpenChamber', '搜索']
+	},
+	{
+		id: 'appearance.window',
+		section: 'theme',
+		title: '窗口外观',
+		description: '窗口控制位置、样式与透明效果',
+		keywords: ['窗口', '控制', '左侧', '右侧', '红绿灯', '透明']
 	},
 	{
 		id: 'profile.name',

@@ -5,6 +5,8 @@
  * 透明度由 body::before 图层控制。
  */
 
+import { THEME_CATALOG, type ThemeDefinition } from './catalog';
+
 /** 可自定义的主题颜色变量（键为 CSS 变量名去掉 `--` 前缀）。 */
 export type ThemeColorKey =
 	| 'bg'
@@ -35,13 +37,40 @@ export interface WorkspaceBackground {
 	backgroundBlur: number;
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type WindowControlsPosition = 'left' | 'right';
+export type WindowControlsStyle = 'classic' | 'traffic-lights';
+
 /** 主题配置：预设 id + 颜色覆盖 + 当前工作区背景。 */
 export interface ThemeConfig extends WorkspaceBackground {
-	/** 当前预设 id：'default' | 'claude' | 'discord' | 'verge' | 'light' | 'custom'。 */
+	/** 当前预设 id；目录主题使用 OpenChamber 主题 id，旧预设与 custom 继续兼容。 */
 	presetId: string;
 	/** 已应用的颜色值（键与 ThemeColorKey 一致，值为 CSS 颜色）。 */
 	colors: Partial<Record<ThemeColorKey, string>>;
+	/** 颜色模式：跟随系统 / 浅色 / 深色。 */
+	themeMode?: ThemeMode;
+	/** 跟随系统或手动模式时分别使用的主题 id。 */
+	lightThemeId?: string;
+	darkThemeId?: string;
+	/** 桌面窗口控制按钮位置与样式。 */
+	windowControlsPosition?: WindowControlsPosition;
+	windowControlsStyle?: WindowControlsStyle;
+	/** 桌面窗口透明效果。 */
+	windowTransparency?: boolean;
 }
+
+/** 应用级外观配置；工作区背景单独持久化。 */
+export type ThemeAppearance = Pick<
+	ThemeConfig,
+	| 'presetId'
+	| 'colors'
+	| 'themeMode'
+	| 'lightThemeId'
+	| 'darkThemeId'
+	| 'windowControlsPosition'
+	| 'windowControlsStyle'
+	| 'windowTransparency'
+>;
 
 /** 主题预设：一组完整颜色 + 展示名。 */
 export interface ThemePreset {
@@ -264,12 +293,39 @@ export const DEFAULT_WORKSPACE_BACKGROUND: WorkspaceBackground = {
 	backgroundBlur: 0
 };
 
-/** 默认主题配置：The Verge 酸薄荷 + 低多边形星球背景（首次使用即启用）。 */
+/** 默认主题配置：跟随系统，默认使用 OpenChamber 浅色/深色主题。 */
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
-	presetId: 'verge',
+	presetId: 'openchamber-dark',
 	colors: {},
+	themeMode: 'system',
+	lightThemeId: 'openchamber-light',
+	darkThemeId: 'openchamber-dark',
+	windowControlsPosition: 'right',
+	windowControlsStyle: 'classic',
+	windowTransparency: false,
 	...DEFAULT_WORKSPACE_BACKGROUND
 };
+
+/** 规范化应用级外观配置；缺失的新字段保持缺省，旧预设仍由原 presetId 解析。 */
+export function normalizeThemeAppearance(theme: Partial<ThemeConfig> | undefined): ThemeAppearance {
+	const mode = theme?.themeMode;
+	return {
+		presetId: theme?.presetId ?? DEFAULT_THEME_CONFIG.presetId,
+		colors: { ...(theme?.colors ?? {}) },
+		themeMode: mode === 'system' || mode === 'light' || mode === 'dark' ? mode : undefined,
+		lightThemeId: theme?.lightThemeId?.trim() || undefined,
+		darkThemeId: theme?.darkThemeId?.trim() || undefined,
+		windowControlsPosition:
+			theme?.windowControlsPosition === 'left'
+				? 'left'
+				: DEFAULT_THEME_CONFIG.windowControlsPosition,
+		windowControlsStyle:
+			theme?.windowControlsStyle === 'traffic-lights'
+				? 'traffic-lights'
+				: DEFAULT_THEME_CONFIG.windowControlsStyle,
+		windowTransparency: theme?.windowTransparency === true
+	};
+}
 
 /** 从旧版全局主题中提取背景字段，用于首启迁移与缺省值兜底。 */
 export function workspaceBackgroundFromTheme(
@@ -299,19 +355,59 @@ export function normalizeWorkspaceBackground(
 
 /** 把工作区背景合并到全局主题颜色，供设置面板与页面渲染使用。 */
 export function withWorkspaceBackground(
-	theme: Pick<ThemeConfig, 'presetId' | 'colors'>,
+	theme: ThemeAppearance,
 	background: Partial<WorkspaceBackground> | undefined
 ): ThemeConfig {
 	return {
-		presetId: theme.presetId,
+		...theme,
 		colors: { ...theme.colors },
 		...normalizeWorkspaceBackground(background)
 	};
 }
 
-/** 按预设 id 查找预设；不存在返回 undefined。 */
+/** 将 OpenChamber 主题 token 映射为 CosBox 现有 CSS token。 */
+export function themeDefinitionToColors(theme: ThemeDefinition): Record<ThemeColorKey, string> {
+	const { primary, surface, interactive, status } = theme.colors;
+	return {
+		bg: surface.background,
+		'bg-elevated': surface.elevated,
+		panel: surface.elevated,
+		'panel-2': surface.muted,
+		border: interactive.border,
+		'border-strong': interactive.borderHover ?? interactive.border,
+		text: surface.foreground,
+		'text-dim': surface.mutedForeground,
+		'text-faint': `color-mix(in srgb, ${surface.mutedForeground} 72%, ${surface.background})`,
+		accent: primary.base,
+		'accent-dim': primary.muted ?? `color-mix(in srgb, ${primary.base} 14%, transparent)`,
+		'accent-2': primary.hover ?? status.info,
+		ok: status.success,
+		warn: status.warning,
+		err: status.error
+	};
+}
+
+/** 查找 OpenChamber 内置主题定义。 */
+export function findThemeDefinition(id: string): ThemeDefinition | undefined {
+	return THEME_CATALOG.find((theme) => theme.metadata.id === id);
+}
+
+/** 按 id 查找预设；不存在返回 undefined。 */
 export function findThemePreset(id: string): ThemePreset | undefined {
-	return THEME_PRESETS.find((preset) => preset.id === id);
+	const legacy = THEME_PRESETS.find((preset) => preset.id === id);
+	if (legacy !== undefined) {
+		return legacy;
+	}
+	const definition = findThemeDefinition(id);
+	if (definition === undefined) {
+		return undefined;
+	}
+	return {
+		id: definition.metadata.id,
+		label: definition.metadata.name,
+		description: definition.metadata.description,
+		colors: themeDefinitionToColors(definition)
+	};
 }
 
 /** 用预设完整颜色构造主题配置（保留背景图设置）。 */
@@ -321,54 +417,123 @@ export function themeFromPreset(
 ): ThemeConfig {
 	const preset = findThemePreset(presetId);
 	return {
+		...base,
 		presetId,
-		colors: preset ? { ...preset.colors } : {},
-		backgroundImage: base.backgroundImage,
-		officialBackgroundId: base.officialBackgroundId,
-		backgroundOpacity: base.backgroundOpacity,
-		backgroundBlur: base.backgroundBlur
+		colors: preset ? { ...preset.colors } : {}
+	};
+}
+
+export interface ResolvedTheme {
+	id: string;
+	label: string;
+	variant: 'light' | 'dark';
+	colors: Record<ThemeColorKey, string>;
+	definition?: ThemeDefinition;
+}
+
+/** 解析当前生效的主题；旧预设与自定义颜色继续兼容。 */
+export function resolveThemePalette(theme: ThemeConfig, prefersDark = false): ResolvedTheme {
+	const preset = findThemePreset(theme.presetId);
+	const hasCustomColors = Object.keys(theme.colors).length > 0;
+	if (theme.presetId === 'custom' || (preset === undefined && hasCustomColors)) {
+		const colors = { ...DEFAULT_THEME_COLORS, ...theme.colors };
+		return {
+			id: 'custom',
+			label: '自定义',
+			variant: isLightColor(colors.bg) ? 'light' : 'dark',
+			colors
+		};
+	}
+
+	const presetVariant = preset ? (isLightColor(preset.colors.bg) ? 'light' : 'dark') : undefined;
+	const mode: ThemeMode = theme.themeMode ?? presetVariant ?? 'system';
+	const selectedId =
+		mode === 'system'
+			? prefersDark
+				? theme.darkThemeId
+				: theme.lightThemeId
+			: mode === 'dark'
+				? theme.darkThemeId
+				: theme.lightThemeId;
+	const definition = findThemeDefinition(selectedId ?? theme.presetId);
+	if (definition !== undefined) {
+		return {
+			id: definition.metadata.id,
+			label: definition.metadata.name,
+			variant: definition.metadata.variant,
+			colors: { ...themeDefinitionToColors(definition), ...theme.colors },
+			definition
+		};
+	}
+
+	const fallback = findThemePreset(selectedId ?? theme.presetId) ?? preset ?? THEME_PRESETS[0]!;
+	return {
+		id: fallback.id,
+		label: fallback.label,
+		variant: isLightColor(fallback.colors.bg) ? 'light' : 'dark',
+		colors: { ...fallback.colors, ...theme.colors }
 	};
 }
 
 /** 计算主题对应的 CSS 变量映射（`--key` -> value，含背景图层变量）。 */
-export function resolveThemeCss(theme: ThemeConfig): Record<string, string> {
-	const merged: Record<string, string> = { ...DEFAULT_THEME_COLORS, ...theme.colors };
+export function resolveThemeCss(theme: ThemeConfig, prefersDark = false): Record<string, string> {
+	const resolved = resolveThemePalette(theme, prefersDark);
+	const merged = resolved.colors;
 	const vars: Record<string, string> = {};
 	for (const [key, value] of Object.entries(merged)) {
 		vars[`--${key}`] = value;
 	}
+
+	const definition = resolved.definition;
+	if (definition !== undefined) {
+		const { primary, surface, interactive, status, chat, markdown, syntax } = definition.colors;
+		vars['--bg-hover'] =
+			interactive.hover ?? `color-mix(in srgb, ${surface.foreground} 7%, transparent)`;
+		vars['--overlay'] =
+			surface.overlay ?? `color-mix(in srgb, ${surface.background} 62%, transparent)`;
+		vars['--on-accent'] = isLightColor(primary.base) ? '#111111' : '#ffffff';
+		vars['--info'] = status.info;
+		vars['--info-soft'] = `color-mix(in srgb, ${status.info} 14%, transparent)`;
+		vars['--danger-soft'] = `color-mix(in srgb, ${status.error} 16%, transparent)`;
+		vars['--ok-soft'] = `color-mix(in srgb, ${status.success} 16%, transparent)`;
+		vars['--warn-soft'] = `color-mix(in srgb, ${status.warning} 16%, transparent)`;
+		vars['--border-1'] = `color-mix(in srgb, ${interactive.border} 62%, transparent)`;
+		vars['--border-2'] = `color-mix(in srgb, ${interactive.border} 82%, transparent)`;
+		vars['--bubble-user'] =
+			chat?.userMessageBackground ?? `color-mix(in srgb, ${primary.base} 20%, ${surface.elevated})`;
+		vars['--bubble-user-border'] = `color-mix(in srgb, ${primary.base} 38%, transparent)`;
+		vars['--bubble-ai'] = surface.elevated;
+		vars['--markdown-link'] = markdown?.link ?? primary.base;
+		vars['--syntax-string'] = syntax.base.string;
+	}
+
 	if (getEffectiveBackgroundUrl(theme) !== '') {
 		// 有背景图时结构面与内容面都保留主题底色，只让背景图部分透出，
 		// 避免浅色主题的深色文字直接压在深色背景图上导致不可读。
-		vars['--bg-app-header'] = hexToRgba(
-			merged['bg-elevated'] ?? merged.bg ?? '',
-			STRUCTURE_SURFACE_ALPHA
-		);
-		vars['--bg-app-panel'] = hexToRgba(merged.bg ?? '', STRUCTURE_SURFACE_ALPHA);
-		vars['--bg-app-surface'] = hexToRgba(merged.panel ?? '', CONTENT_SURFACE_ALPHA);
-		vars['--bg-app-surface-2'] = hexToRgba(merged['panel-2'] ?? '', CONTENT_SURFACE_ALPHA);
-		vars['--bg-app-surface-3'] = hexToRgba(merged.bg ?? '', CONTENT_SURFACE_ALPHA);
+		vars['--bg-app-header'] = hexToRgba(merged['bg-elevated'], STRUCTURE_SURFACE_ALPHA);
+		vars['--bg-app-panel'] = hexToRgba(merged.bg, STRUCTURE_SURFACE_ALPHA);
+		vars['--bg-app-surface'] = hexToRgba(merged.panel, CONTENT_SURFACE_ALPHA);
+		vars['--bg-app-surface-2'] = hexToRgba(merged['panel-2'], CONTENT_SURFACE_ALPHA);
+		vars['--bg-app-surface-3'] = hexToRgba(merged.bg, CONTENT_SURFACE_ALPHA);
 	}
 	return vars;
 }
 
 /** 把主题配置应用到文档（覆盖 :root CSS 变量 + 背景图层变量）。 */
-export function applyThemeToDocument(theme: ThemeConfig): void {
+export function applyThemeToDocument(
+	theme: ThemeConfig,
+	prefersDark = false
+): ResolvedTheme | undefined {
 	if (typeof document === 'undefined') {
-		return;
+		return undefined;
 	}
+	const resolved = resolveThemePalette(theme, prefersDark);
 	const root = document.documentElement;
-	for (const [key, value] of Object.entries(resolveThemeCss(theme))) {
+	for (const [key, value] of Object.entries(resolveThemeCss(theme, prefersDark))) {
 		root.style.setProperty(key, value);
 	}
-	// 浅色主题（含 Claude 等浅底预设与自定义浅色）通过 data-theme 派生浮层遮罩、
-	// 阴影与悬停色等非颜色 token，避免硬编码深色假设。
-	const merged = { ...DEFAULT_THEME_COLORS, ...theme.colors };
-	if (isLightColor(merged.bg)) {
-		root.dataset.theme = 'light';
-	} else {
-		delete root.dataset.theme;
-	}
+	root.dataset.theme = resolved.variant;
+	root.style.colorScheme = resolved.variant;
 	// 背景图与透明度直接写到专用图层元素的内联样式：
 	// 超长 data URL 存 CSS 变量在部分浏览器会解析失败（表现为背景变黑）。
 	const backdrop = document.querySelector<HTMLElement>('.theme-backdrop');
@@ -391,6 +556,7 @@ export function applyThemeToDocument(theme: ThemeConfig): void {
 		root.style.removeProperty('--bg-app-surface-2');
 		root.style.removeProperty('--bg-app-surface-3');
 	}
+	return resolved;
 }
 
 /** 判断颜色是否足够明亮（用于切换浅色外观 token）；非 hex 值保守视为深色。 */

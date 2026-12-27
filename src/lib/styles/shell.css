@@ -98,11 +98,11 @@
 }
 
 :root[data-theme='light'] .badge-pill {
-	background: #e5e8f0;
+	background: color-mix(in srgb, var(--text-1) 8%, var(--bg-1));
 }
 
 :root[data-theme='light'] .settings-nav-btn.active {
-	background: #e9ecf1;
+	background: color-mix(in srgb, var(--text-1) 6%, var(--bg-1));
 	color: var(--text-1);
 }
 
@@ -937,7 +937,7 @@ button.world-switcher:hover {
 	align-items: center;
 	justify-content: center;
 	padding: 18px;
-	background: rgba(8, 10, 16, 0.42);
+	background: var(--overlay);
 	backdrop-filter: blur(8px);
 	-webkit-backdrop-filter: blur(8px);
 }
@@ -1246,7 +1246,7 @@ button.world-switcher:hover {
 .btn-stop {
 	background: var(--danger);
 	box-shadow: var(--shadow-button);
-	color: #fff;
+	color: var(--on-accent);
 }
 
 .btn-danger {
@@ -2443,7 +2443,7 @@ button.world-switcher:hover {
 	align-items: flex-start;
 	justify-content: center;
 	padding: min(14vh, 120px) 16px 16px;
-	background: rgba(6, 10, 9, 0.48);
+	background: var(--overlay);
 	backdrop-filter: blur(8px);
 	-webkit-backdrop-filter: blur(8px);
 }

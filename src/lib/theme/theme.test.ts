@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { THEME_CATALOG } from './catalog';
 import {
 	applyThemeToDocument,
 	clampBlur,
@@ -11,6 +12,7 @@ import {
 	getEffectiveBackgroundUrl,
 	OFFICIAL_BACKGROUNDS,
 	resolveThemeCss,
+	resolveThemePalette,
 	THEME_PRESETS,
 	themeFromPreset,
 	normalizeWorkspaceBackground,
@@ -38,6 +40,29 @@ const COLOR_KEYS: readonly ThemeColorKey[] = [
 	'err'
 ];
 
+describe('OpenChamber theme catalog', () => {
+	it('包含 33 套主题的完整浅色/深色目录', () => {
+		expect(THEME_CATALOG).toHaveLength(66);
+		expect(THEME_CATALOG.filter((theme) => theme.metadata.variant === 'light')).toHaveLength(33);
+		expect(THEME_CATALOG.filter((theme) => theme.metadata.variant === 'dark')).toHaveLength(33);
+		expect(new Set(THEME_CATALOG.map((theme) => theme.metadata.id)).size).toBe(66);
+	});
+
+	it('主题 token 会映射到 CosBox 颜色变量', () => {
+		const theme = THEME_CATALOG.find((item) => item.metadata.id === 'catppuccin-dark')!;
+		const resolved = resolveThemePalette({
+			...DEFAULT_THEME_CONFIG,
+			presetId: theme.metadata.id,
+			themeMode: 'dark',
+			darkThemeId: theme.metadata.id
+		});
+		expect(resolved.variant).toBe('dark');
+		expect(resolved.colors.bg).toBe(theme.colors.surface.background);
+		expect(resolved.colors.accent).toBe(theme.colors.primary.base);
+		expect(resolved.colors.text).toBe(theme.colors.surface.foreground);
+	});
+});
+
 describe('THEME_PRESETS', () => {
 	it('每个预设字段完整、id 唯一且颜色键齐全', () => {
 		const ids = new Set<string>();
@@ -52,9 +77,15 @@ describe('THEME_PRESETS', () => {
 		}
 	});
 
-	it('The Verge 预设与 DEFAULT_THEME_COLORS 一致（默认主题）', () => {
+	it('The Verge 旧预设与 DEFAULT_THEME_COLORS 一致', () => {
 		expect(findThemePreset('verge')?.colors).toEqual(DEFAULT_THEME_COLORS);
-		expect(DEFAULT_THEME_CONFIG.presetId).toBe('verge');
+	});
+
+	it('默认使用 OpenChamber 浅色/深色主题并跟随系统', () => {
+		expect(DEFAULT_THEME_CONFIG.presetId).toBe('openchamber-dark');
+		expect(DEFAULT_THEME_CONFIG.themeMode).toBe('system');
+		expect(DEFAULT_THEME_CONFIG.lightThemeId).toBe('openchamber-light');
+		expect(DEFAULT_THEME_CONFIG.darkThemeId).toBe('openchamber-dark');
 	});
 
 	it('首次使用默认启用低多边形星球背景', () => {
@@ -234,6 +265,7 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 	it('无背景图时不输出背景图变量', () => {
 		const vars = resolveThemeCss({
 			...DEFAULT_THEME_CONFIG,
+			presetId: 'custom',
 			officialBackgroundId: '',
 			colors: { bg: '#000000' }
 		});
@@ -248,6 +280,7 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 	it('内容面半透明随自定义主题色换算，非 hex 退化为透明', () => {
 		const vars = resolveThemeCss({
 			...DEFAULT_THEME_CONFIG,
+			presetId: 'custom',
 			backgroundImage: 'data:image/png;base64,abc',
 			backgroundOpacity: 1,
 			colors: { panel: '#ff0000', 'panel-2': '#00ff00', bg: 'rgba(1,2,3,0.5)' }
@@ -260,6 +293,8 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 	it('官方背景生效：输出背景图层变量（无需自定义 data URL）', () => {
 		const vars = resolveThemeCss({
 			...DEFAULT_THEME_CONFIG,
+			presetId: 'custom',
+			colors: { ...DEFAULT_THEME_COLORS },
 			officialBackgroundId: 'dark-grid',
 			backgroundOpacity: 0.8,
 			backgroundBlur: 6

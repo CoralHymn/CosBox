@@ -69,7 +69,13 @@ describe('工作区背景设置', () => {
 		});
 		expect(await kv.get('settings.theme')).toEqual({
 			presetId: DEFAULT_THEME_CONFIG.presetId,
-			colors: { bg: '#101010' }
+			colors: { bg: '#101010' },
+			themeMode: DEFAULT_THEME_CONFIG.themeMode,
+			lightThemeId: DEFAULT_THEME_CONFIG.lightThemeId,
+			darkThemeId: DEFAULT_THEME_CONFIG.darkThemeId,
+			windowControlsPosition: DEFAULT_THEME_CONFIG.windowControlsPosition,
+			windowControlsStyle: DEFAULT_THEME_CONFIG.windowControlsStyle,
+			windowTransparency: DEFAULT_THEME_CONFIG.windowTransparency
 		});
 
 		scope.set('b');

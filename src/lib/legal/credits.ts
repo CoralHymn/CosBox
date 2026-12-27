@@ -127,6 +127,13 @@ export const OPEN_SOURCE_CREDITS: readonly OpenSourceCredit[] = [
 	},
 	// ---------- 参考 / 调研过的开源项目 ----------
 	{
+		name: 'OpenChamber',
+		license: 'MIT',
+		url: 'https://github.com/openchamber/openchamber',
+		usage: '外观设置布局、主题 token 机制与 66 个内置主题数据',
+		category: 'reference'
+	},
+	{
 		name: 'opencode',
 		license: 'MIT',
 		url: 'https://github.com/opencode-ai/opencode',

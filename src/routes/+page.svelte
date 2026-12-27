@@ -73,6 +73,7 @@
 	import { SyncService, type SyncResult } from '../lib/sync/sync-service';
 	import type { SyncSettings } from '../lib/sync/types';
 	import { applyThemeToDocument, type ThemeConfig } from '../lib/theme/theme';
+	import { applyWindowAppearance } from '../lib/platform/window-appearance';
 	import {
 		getEditionRules,
 		isWardrobeItemHidden,
@@ -147,6 +148,7 @@
 	import ProfileSettings from '../lib/components/settings/pages/ProfileSettings.svelte';
 	import AboutSettings from '../lib/components/settings/pages/AboutSettings.svelte';
 	import WebSearchSettings from '../lib/components/settings/pages/WebSearchSettings.svelte';
+	import AppearanceSettings from '../lib/components/settings/pages/AppearanceSettings.svelte';
 	import type { SettingsSearchItem } from '../lib/settings/search';
 	import StatePanel from '../lib/components/StatePanel.svelte';
 	import Toasts from '../lib/components/Toasts.svelte';
@@ -211,6 +213,8 @@
 	const demoFeaturesEnabled = !tauriDesktop;
 	/** 是否处于移动端视口（≤768px）：决定是否渲染移动端外壳。 */
 	let isMobile = $state(false);
+	/** 跟随系统颜色模式时使用的系统偏好。 */
+	let systemPrefersDark = $state(false);
 	/** 移动端根 Tab（对话/角色/世界/记忆/设置）。 */
 	let mobileTab = $state<PrimaryId>('chat');
 	/** 移动端是否已从「对话」列表推入全屏聊天页。 */
@@ -1121,9 +1125,23 @@
 		return () => query.removeEventListener('change', update);
 	});
 
-	/** 主题（颜色变量 + 背景图）即时应用到文档根节点。 */
+	/** 跟随系统颜色模式。 */
 	$effect(() => {
-		applyThemeToDocument(settings.theme);
+		const query = window.matchMedia('(prefers-color-scheme: dark)');
+		const update = (): void => {
+			systemPrefersDark = query.matches;
+		};
+		update();
+		query.addEventListener('change', update);
+		return () => query.removeEventListener('change', update);
+	});
+
+	/** 主题（颜色变量 + 背景图 + 原生窗口效果）即时应用。 */
+	$effect(() => {
+		const resolved = applyThemeToDocument(settings.theme, systemPrefersDark);
+		if (resolved !== undefined) {
+			void applyWindowAppearance(settings.theme, resolved);
+		}
 	});
 
 	/** 关闭移动端状态 Sheet 时复位拖动高度，下次打开回到默认高度。 */
@@ -3024,6 +3042,8 @@
 		<AboutSettings />
 	{:else if section === 'websearch'}
 		<WebSearchSettings config={settings.config} onAutoSaveConfig={handleAutoSaveConfig} />
+	{:else if section === 'theme'}
+		<AppearanceSettings theme={settings.theme} onSaveTheme={handleSaveTheme} />
 	{:else if section === 'monitor'}
 		{@render monitorPanel()}
 	{:else}
@@ -3295,6 +3315,8 @@
 			{inspectorOpen}
 			{showInspectorToggle}
 			onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
+			controlsPosition={settings.theme.windowControlsPosition ?? 'right'}
+			controlsStyle={settings.theme.windowControlsStyle ?? 'classic'}
 		/>
 	{/if}
 	{#if entered && !tauriDesktop && !isMobile}

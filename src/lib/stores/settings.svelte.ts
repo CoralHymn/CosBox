@@ -6,9 +6,11 @@ import { defaultSystemPrompt } from '../context/pipeline';
 import { DEFAULT_SYNC_SETTINGS, type SyncSettings } from '../sync/types';
 import {
 	DEFAULT_THEME_CONFIG,
+	normalizeThemeAppearance,
 	normalizeWorkspaceBackground,
 	withWorkspaceBackground,
 	workspaceBackgroundFromTheme,
+	type ThemeAppearance,
 	type ThemeConfig,
 	type WorkspaceBackground
 } from '../theme/theme';
@@ -42,8 +44,7 @@ const PROFILE_KEY = 'settings.profile';
 const DEVELOPER_KEY = 'settings.developer';
 export const WORKSPACE_BACKGROUND_KEY = 'settings.background';
 
-/** 全局主题只持久化颜色与预设，背景单独保存在当前工作区。 */
-type ThemeAppearance = Pick<ThemeConfig, 'presetId' | 'colors'>;
+/** 全局主题只持久化外观配置，背景单独保存在当前工作区。 */
 
 /** 默认角色档案：与内置角色「绫音」及默认系统提示模板一致。 */
 export const DEFAULT_PROFILE: AppProfile = {
@@ -78,10 +79,7 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 	let profile = $state<AppProfile>({ ...DEFAULT_PROFILE });
 	let developerMode = $state(false);
 	let sync = $state<SyncSettings>({ ...DEFAULT_SYNC_SETTINGS });
-	let themeAppearance = $state<ThemeAppearance>({
-		presetId: DEFAULT_THEME_CONFIG.presetId,
-		colors: {}
-	});
+	let themeAppearance = $state<ThemeAppearance>(normalizeThemeAppearance(DEFAULT_THEME_CONFIG));
 	let theme = $state<ThemeConfig>({ ...DEFAULT_THEME_CONFIG });
 	let loaded = $state(false);
 	const listeners = new SvelteSet<() => void>();
@@ -120,10 +118,7 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 		if (savedSync) {
 			sync = { ...DEFAULT_SYNC_SETTINGS, ...savedSync };
 		}
-		themeAppearance = {
-			presetId: savedTheme?.presetId ?? DEFAULT_THEME_CONFIG.presetId,
-			colors: { ...(savedTheme?.colors ?? {}) }
-		};
+		themeAppearance = normalizeThemeAppearance(savedTheme ?? DEFAULT_THEME_CONFIG);
 		theme = withWorkspaceBackground(
 			themeAppearance,
 			savedBackground ?? workspaceBackgroundFromTheme(savedTheme)
@@ -188,10 +183,7 @@ export function createSettingsStore(kv: KvStore, scopedKv: ScopedKv) {
 
 	/** 保存主题：颜色全局生效，背景写入当前工作区。 */
 	async function saveTheme(next: ThemeConfig): Promise<void> {
-		const appearance: ThemeAppearance = {
-			presetId: next.presetId,
-			colors: { ...next.colors }
-		};
+		const appearance = normalizeThemeAppearance(next);
 		const background = normalizeWorkspaceBackground(next);
 		themeAppearance = appearance;
 		theme = { ...appearance, ...background };

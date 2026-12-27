@@ -17,6 +17,8 @@
 		inspectorOpen?: boolean;
 		showInspectorToggle?: boolean;
 		onToggleInspector?: () => void;
+		controlsPosition?: 'left' | 'right';
+		controlsStyle?: 'classic' | 'traffic-lights';
 	}
 
 	let {
@@ -30,7 +32,9 @@
 		onToggleSidebar,
 		inspectorOpen = true,
 		showInspectorToggle = false,
-		onToggleInspector
+		onToggleInspector,
+		controlsPosition = 'right',
+		controlsStyle = 'classic'
 	}: Props = $props();
 
 	const currentMeta = $derived(workspaces.find((meta) => meta.id === currentWorkspaceId) ?? null);
@@ -63,7 +67,12 @@
 
 <!-- 自定义标题栏（仅 Tauri 桌面版渲染）：与页面共享背景的无边界窗口栏。
      工作区切换唯一位于左侧工作区侧栏；这里只展示当前工作区，不提供下拉或切换。 -->
-<div class="titlebar" data-tauri-drag-region>
+<div
+	class="titlebar"
+	class:controls-left={controlsPosition === 'left'}
+	class:traffic-lights={controlsStyle === 'traffic-lights'}
+	data-tauri-drag-region
+>
 	<div class="titlebar-brand" data-tauri-drag-region>
 		<img class="brand-mark" src="/cosbox-mark.svg" alt="" width="32" height="32" />
 		<span>CosBox</span>
@@ -110,11 +119,16 @@
 		</button>
 	{/if}
 	<div class="titlebar-controls">
-		<button class="titlebar-control" aria-label="最小化" title="最小化" onclick={minimize}>
+		<button
+			class="titlebar-control titlebar-minimize"
+			aria-label="最小化"
+			title="最小化"
+			onclick={minimize}
+		>
 			<Icon name="minus" size={14} />
 		</button>
 		<button
-			class="titlebar-control"
+			class="titlebar-control titlebar-maximize"
 			aria-label="最大化/还原"
 			title="最大化/还原"
 			onclick={toggleMaximize}
