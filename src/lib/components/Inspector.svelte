@@ -5,6 +5,7 @@
 	import type { CompactionState } from '../llm/compaction';
 	import type { LlmConfig, TokenUsage } from '../llm/types';
 	import type { InspectorTab } from '../nav';
+	import SegmentedControl from './SegmentedControl.svelte';
 	import ContextPanel from './ContextPanel.svelte';
 	import InspectorStateView from './InspectorStateView.svelte';
 	import VersionPanel from './VersionPanel.svelte';
@@ -63,27 +64,22 @@
 		cue
 	}: Props = $props();
 
-	const tabs = $derived<{ id: InspectorTab; label: string }[]>([
-		{ id: 'state', label: '状态' },
-		{ id: 'wardrobe', label: mobile ? '衣柜' : '衣柜日程' },
-		{ id: 'timeline', label: '时间线' },
-		{ id: 'context', label: '上下文' }
+	const tabs = $derived<{ value: InspectorTab; label: string; data: string }[]>([
+		{ value: 'state', label: '状态', data: 'state' },
+		{ value: 'wardrobe', label: mobile ? '衣柜' : '衣柜日程', data: 'wardrobe' },
+		{ value: 'timeline', label: '时间线', data: 'timeline' },
+		{ value: 'context', label: '上下文', data: 'context' }
 	]);
 </script>
 
-<div class="inspector-tabs" aria-label="检视器分页">
-	{#each tabs as tab (tab.id)}
-		<button
-			class="insp-tab"
-			class:active={active === tab.id}
-			data-itab={tab.id}
-			aria-pressed={active === tab.id}
-			onclick={() => onSelect(tab.id)}
-		>
-			{tab.label}
-		</button>
-	{/each}
-</div>
+<SegmentedControl
+	class="inspector-tabs"
+	options={tabs}
+	value={active}
+	label="检视器分页"
+	equalWidth
+	onChange={(next) => onSelect(next as InspectorTab)}
+/>
 <div class="inspector-body">
 	{#if active === 'state'}
 		<InspectorStateView {characterState} {pulse} />

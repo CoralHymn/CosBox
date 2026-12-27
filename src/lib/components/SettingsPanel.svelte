@@ -19,6 +19,7 @@
 	import type { SettingsSectionId } from '../nav';
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
 	import type { SyncConflictChoice, SyncResult } from '../sync/sync-service';
+	import SegmentedControl from './SegmentedControl.svelte';
 	import type { SyncSettings } from '../sync/types';
 	import {
 		DEFAULT_THEME_CONFIG,
@@ -1089,10 +1090,26 @@
 				<section class="provider-editor-section">
 					<div class="provider-section-head">
 						<h3>模型</h3>
-						<div class="row-actions provider-model-mode" role="group" aria-label="模型列表模式">
-							<button type="button" class="btn btn-small" class:btn-primary={modelDiscoveryMode === 'auto'} onclick={() => (modelDiscoveryMode = 'auto')}>自动</button>
-							<button type="button" class="btn btn-small" class:btn-primary={modelDiscoveryMode === 'manual'} onclick={() => (modelDiscoveryMode = 'manual')}>手动</button>
-						</div>
+						<SegmentedControl
+							class="provider-model-mode"
+							value={modelDiscoveryMode}
+							label="模型列表模式"
+							options={[
+								{
+									value: 'auto',
+									label: '自动',
+									buttonClass: 'btn btn-small',
+									activeClass: 'btn-primary'
+								},
+								{
+									value: 'manual',
+									label: '手动',
+									buttonClass: 'btn btn-small',
+									activeClass: 'btn-primary'
+								}
+							]}
+							onChange={(next) => (modelDiscoveryMode = next as 'auto' | 'manual')}
+						/>
 					</div>
 					{#if modelDiscoveryMode === 'auto' && presetSelection !== 'demo'}
 						<div class="model-discovery-box">

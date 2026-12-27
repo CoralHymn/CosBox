@@ -8,6 +8,7 @@
 	import SettingsPageLayout from '../SettingsPageLayout.svelte';
 	import SettingsSection from '../SettingsSection.svelte';
 	import SettingsFieldRow from '../SettingsFieldRow.svelte';
+	import SegmentedControl from '../../SegmentedControl.svelte';
 
 	interface Props {
 		config: LlmConfig;
@@ -55,24 +56,17 @@
 <SettingsPageLayout title="网页搜索">
 	<SettingsSection title="搜索提供商">
 		<div class="web-search-mode">
-			<div class="segmented" role="group" aria-label="网页搜索开关">
-				<button
-					type="button"
-					class="seg-btn"
-					class:active={!config.webSearch.enabled}
-					onclick={() => void persist({ enabled: false })}
-				>
-					关闭
-				</button>
-				<button
-					type="button"
-					class="seg-btn"
-					class:active={config.webSearch.enabled}
-					onclick={() => void persist({ enabled: true })}
-				>
-					开启
-				</button>
-			</div>
+			<SegmentedControl
+				class="segmented"
+				value={config.webSearch.enabled ? 'on' : 'off'}
+				label="网页搜索开关"
+				variant="search"
+				options={[
+					{ value: 'off', label: '关闭' },
+					{ value: 'on', label: '开启' }
+				]}
+				onChange={(next) => void persist({ enabled: next === 'on' })}
+			/>
 		</div>
 
 		<div class="web-search-grid">
@@ -153,31 +147,6 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-bottom: 16px;
-	}
-
-	.segmented {
-		display: inline-flex;
-		padding: 3px;
-		border-radius: 10px;
-		background: var(--surface-canvas);
-		box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
-	}
-
-	.seg-btn {
-		padding: 6px 16px;
-		border: none;
-		border-radius: 8px;
-		background: transparent;
-		color: var(--text-3);
-		font-size: 12.5px;
-		cursor: pointer;
-	}
-
-	.seg-btn.active {
-		background: var(--surface-popover);
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), inset 0 0 0 0.5px var(--ring-light);
-		color: var(--text-1);
-		font-weight: 600;
 	}
 
 	.web-search-grid {

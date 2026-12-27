@@ -891,7 +891,7 @@
 
 .mp-sheet .inspector-tabs {
 	flex: none;
-	padding: 0 10px;
+	margin: 0 10px;
 }
 
 .mp-sheet .inspector-body {

@@ -11,6 +11,7 @@
 		type WindowControlsStyle
 	} from '../../../theme/theme';
 	import Icon from '../../Icon.svelte';
+	import SegmentedControl from '../../SegmentedControl.svelte';
 	import ThemePreview from '../ThemePreview.svelte';
 
 	interface Props {
@@ -69,6 +70,15 @@
 	let query = $state('');
 	let busy = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
+
+	const positionOptions = [
+		{ value: 'left', label: '左侧' },
+		{ value: 'right', label: '右侧' }
+	];
+	const styleOptions = [
+		{ value: 'classic', label: '经典' },
+		{ value: 'traffic-lights', label: '红绿灯' }
+	];
 
 	const lightThemes = $derived(THEME_CATALOG.filter((item) => item.metadata.variant === 'light'));
 	const darkThemes = $derived(THEME_CATALOG.filter((item) => item.metadata.variant === 'dark'));
@@ -224,58 +234,47 @@
 <div class="appearance-page">
 	<section class="appearance-section" data-settings-item="appearance.color-mode">
 		<h2 class="section-title">颜色模式</h2>
-		<div class="mode-grid" role="radiogroup" aria-label="颜色模式">
-			{#each [{ value: 'system', label: '跟随系统', icon: 'sliders' }, { value: 'light', label: '浅色', icon: 'sun' }, { value: 'dark', label: '深色', icon: 'moon' }] as option (option.value)}
-				<button
-					type="button"
-					class="mode-card"
-					class:selected={mode === option.value}
-					role="radio"
-					aria-checked={mode === option.value}
-					onclick={() => selectMode(option.value as ThemeMode)}
-				>
-					<span class="mode-preview">
-						{#if option.value === 'light'}
-							<ThemePreview theme={selectedLight} />
-						{:else if option.value === 'dark'}
-							<ThemePreview theme={selectedDark} />
-						{:else}
-							<ThemePreview theme={selectedDark} splitWith={selectedLight} />
-						{/if}
-					</span>
-					<span class="mode-label">
-						<Icon name={option.icon as 'sliders' | 'sun' | 'moon'} size={14} />
-						{option.label}
-					</span>
-				</button>
-			{/each}
-		</div>
+		<SegmentedControl
+			class="mode-grid"
+			value={mode}
+			label="颜色模式"
+			equalWidth
+			variant="cards"
+			options={[
+				{
+					value: 'system',
+					label: '跟随系统',
+					content: modeContent
+				},
+				{ value: 'light', label: '浅色', content: modeContent },
+				{ value: 'dark', label: '深色', content: modeContent }
+			]}
+			onChange={(next) => selectMode(next as ThemeMode)}
+		/>
 	</section>
 
 	<section class="appearance-section" data-settings-item="theme.preset">
 		<div class="section-head">
 			<h2 class="section-title">主题</h2>
 			<div class="theme-tools">
-				<div class="variant-tabs" role="tablist" aria-label="主题明暗">
-					<button
-						type="button"
-						role="tab"
-						aria-selected={variant === 'light'}
-						class:active={variant === 'light'}
-						onclick={() => selectVariant('light')}
-					>
-						<Icon name="sun" size={13} />浅色
-					</button>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={variant === 'dark'}
-						class:active={variant === 'dark'}
-						onclick={() => selectVariant('dark')}
-					>
-						<Icon name="moon" size={13} />深色
-					</button>
-				</div>
+				<SegmentedControl
+					class="variant-tabs"
+					value={variant}
+					label="主题明暗"
+					options={[
+						{
+							value: 'light',
+							label: '浅色',
+							content: variantContent
+						},
+						{
+							value: 'dark',
+							label: '深色',
+							content: variantContent
+						}
+					]}
+					onChange={(next) => selectVariant(next as 'light' | 'dark')}
+				/>
 				<label class="theme-search">
 					<Icon name="search" size={14} />
 					<input bind:value={query} placeholder="搜索主题" aria-label="搜索主题" />
@@ -312,57 +311,29 @@
 		<div class="window-grid">
 			<div class="setting-field">
 				<div class="setting-label">窗口控制位置</div>
-				<div class="chip-group">
-					<button
-						type="button"
-						class:active={controlsPosition === 'left'}
-						aria-pressed={controlsPosition === 'left'}
-						onclick={() => {
-							controlsPosition = 'left';
-							persist();
-						}}
-					>
-						左侧
-					</button>
-					<button
-						type="button"
-						class:active={controlsPosition === 'right'}
-						aria-pressed={controlsPosition === 'right'}
-						onclick={() => {
-							controlsPosition = 'right';
-							persist();
-						}}
-					>
-						右侧
-					</button>
-				</div>
+				<SegmentedControl
+					class="chip-group"
+					value={controlsPosition}
+					label="窗口控制位置"
+					options={positionOptions}
+					onChange={(next) => {
+						controlsPosition = next as WindowControlsPosition;
+						persist();
+					}}
+				/>
 			</div>
 			<div class="setting-field">
 				<div class="setting-label">窗口控制样式</div>
-				<div class="chip-group">
-					<button
-						type="button"
-						class:active={controlsStyle === 'classic'}
-						aria-pressed={controlsStyle === 'classic'}
-						onclick={() => {
-							controlsStyle = 'classic';
-							persist();
-						}}
-					>
-						经典
-					</button>
-					<button
-						type="button"
-						class:active={controlsStyle === 'traffic-lights'}
-						aria-pressed={controlsStyle === 'traffic-lights'}
-						onclick={() => {
-							controlsStyle = 'traffic-lights';
-							persist();
-						}}
-					>
-						红绿灯
-					</button>
-				</div>
+				<SegmentedControl
+					class="chip-group"
+					value={controlsStyle}
+					label="窗口控制样式"
+					options={styleOptions}
+					onChange={(next) => {
+						controlsStyle = next as WindowControlsStyle;
+						persist();
+					}}
+				/>
 			</div>
 		</div>
 		<label class="toggle-row">
@@ -506,33 +477,11 @@
 		margin-bottom: 0;
 	}
 
-	.mode-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 8px;
-		padding: 4px;
-		border-radius: 16px;
-		background: color-mix(in srgb, var(--text-1) 4%, transparent);
-	}
-
 	.mode-card {
-		min-width: 0;
-		padding: 6px 6px 5px;
-		border: none;
-		border-radius: 12px;
-		background: transparent;
-		color: var(--text-3);
+		display: block;
+		width: 100%;
+		color: inherit;
 		text-align: center;
-	}
-
-	.mode-card:hover {
-		color: var(--text-1);
-	}
-
-	.mode-card.selected {
-		background: var(--bg-app-surface, var(--surface-card));
-		color: var(--text-1);
-		box-shadow: var(--shadow-button);
 	}
 
 	.mode-preview {
@@ -556,42 +505,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-	}
-
-	.variant-tabs,
-	.chip-group {
-		display: inline-flex;
-		gap: 2px;
-		padding: 3px;
-		border-radius: 9px;
-		background: color-mix(in srgb, var(--text-1) 4%, transparent);
-	}
-
-	.variant-tabs button,
-	.chip-group button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 5px;
-		min-height: 28px;
-		padding: 4px 10px;
-		border: none;
-		border-radius: 7px;
-		background: transparent;
-		color: var(--text-3);
-		font-size: 12px;
-	}
-
-	.variant-tabs button:hover,
-	.chip-group button:hover {
-		color: var(--text-1);
-	}
-
-	.variant-tabs button.active,
-	.chip-group button.active {
-		background: var(--bg-app-surface-2, var(--surface-popover));
-		color: var(--text-1);
-		box-shadow: var(--shadow-button);
 	}
 
 	.theme-search {
@@ -899,11 +812,6 @@
 			padding: 18px 16px 36px;
 		}
 
-		.mode-grid {
-			gap: 4px;
-			padding: 3px;
-		}
-
 		.mode-card {
 			padding: 4px 4px 3px;
 		}
@@ -937,3 +845,34 @@
 		}
 	}
 </style>
+
+{#snippet variantContent(value: string)}
+	{#if value === 'light'}
+		<Icon name="sun" size={13} />浅色
+	{:else}
+		<Icon name="moon" size={13} />深色
+	{/if}
+{/snippet}
+
+{#snippet modeContent(value: string)}
+	<span class="mode-card">
+		<span class="mode-preview">
+			{#if value === 'light'}
+				<ThemePreview theme={selectedLight} />
+			{:else if value === 'dark'}
+				<ThemePreview theme={selectedDark} />
+			{:else}
+				<ThemePreview theme={selectedDark} splitWith={selectedLight} />
+			{/if}
+		</span>
+		<span class="mode-label">
+			{#if value === 'light'}
+				<Icon name="sun" size={14} />浅色
+			{:else if value === 'dark'}
+				<Icon name="moon" size={14} />深色
+			{:else}
+				<Icon name="sliders" size={14} />跟随系统
+			{/if}
+		</span>
+	</span>
+{/snippet}

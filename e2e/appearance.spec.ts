@@ -8,10 +8,10 @@ test('外观设置提供完整主题目录、搜索、实时切换与持久化',
 
 	const settings = page.getByRole('dialog', { name: '设置' });
 	await expect(settings.getByRole('radio', { name: '跟随系统' })).toBeVisible();
-	await expect(settings.getByRole('radio', { name: '浅色' })).toBeVisible();
-	await expect(settings.getByRole('radio', { name: '深色' })).toBeVisible();
+	await expect(settings.getByRole('radiogroup', { name: '颜色模式' }).getByRole('radio', { name: '浅色' })).toBeVisible();
+	await expect(settings.getByRole('radiogroup', { name: '颜色模式' }).getByRole('radio', { name: '深色' })).toBeVisible();
 	await expect(settings.getByRole('option')).toHaveCount(33);
-	await settings.getByRole('radio', { name: '深色' }).click();
+	await settings.getByRole('radiogroup', { name: '颜色模式' }).getByRole('radio', { name: '深色' }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
 	const search = settings.getByRole('textbox', { name: '搜索主题' });
@@ -37,7 +37,7 @@ test('外观设置提供完整主题目录、搜索、实时切换与持久化',
 		'aria-selected',
 		'true'
 	);
-	await settings.getByRole('radio', { name: '浅色' }).click();
+	await settings.getByRole('radiogroup', { name: '颜色模式' }).getByRole('radio', { name: '浅色' }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
@@ -90,9 +90,9 @@ test('桌面窗口控制位置与样式实时生效并持久化', async ({ page 
 	await openSettings(page, 'theme');
 
 	const settings = page.getByRole('dialog', { name: '设置' });
-	await settings.getByRole('button', { name: '左侧', exact: true }).click();
+	await settings.getByRole('radio', { name: '左侧', exact: true }).click();
 	await expect(page.locator('.titlebar')).toHaveClass(/controls-left/);
-	await settings.getByRole('button', { name: '红绿灯' }).click();
+	await settings.getByRole('radio', { name: '红绿灯' }).click();
 	await expect(page.locator('.titlebar')).toHaveClass(/traffic-lights/);
 	await expect(settings.getByText('保存中…')).toHaveCount(0);
 

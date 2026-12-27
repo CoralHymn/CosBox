@@ -448,8 +448,8 @@ test('设置页选择主流服务商预设自动填充地址与模型', async ({
 	);
 	await expect(page.locator('#svc-model')).toHaveValue('');
 	await expect(page.locator('select')).toHaveCount(0);
-	const autoMode = page.getByRole('button', { name: '自动', exact: true });
-	const manualMode = page.getByRole('button', { name: '手动', exact: true });
+	const autoMode = page.getByRole('radio', { name: '自动', exact: true });
+	const manualMode = page.getByRole('radio', { name: '手动', exact: true });
 	await expect(autoMode).toHaveClass(/btn/);
 	await expect(manualMode).toHaveClass(/btn/);
 	await expect(autoMode).not.toHaveClass(/seg-btn/);
@@ -591,7 +591,7 @@ test('设置：OpenChamber 主题即时生效并持久化，背景图透明度�
 	await expect.poll(accentVar).toBe('#da7c47');
 
 	// 浅色模式即时应用 OpenChamber Light 的 surface / primary token。
-	await settings.getByRole('radio', { name: '浅色' }).click();
+	await settings.getByRole('radiogroup', { name: '颜色模式' }).getByRole('radio', { name: '浅色' }).click();
 	await expect.poll(bgVar).toBe('#fdfcfa');
 	await expect.poll(accentVar).toBe('#b35017');
 	await expect
@@ -614,7 +614,7 @@ test('设置：OpenChamber 主题即时生效并持久化，背景图透明度�
 	await page.reload();
 	await enterDefaultWorkspace(page);
 	await openSettings(page, 'theme');
-	await expect(settings.getByRole('radio', { name: '浅色' })).toHaveAttribute(
+	await expect(settings.getByRole('radiogroup', { name: '颜色模式' }).getByRole('radio', { name: '浅色' })).toHaveAttribute(
 		'aria-checked',
 		'true'
 	);
@@ -672,7 +672,7 @@ test('设置：OpenChamber 主题即时生效并持久化，背景图透明度�
 	await expect
 		.poll(() =>
 			page.evaluate(() => {
-				const color = getComputedStyle(document.querySelector('.mode-card.selected')!).backgroundColor;
+				const color = getComputedStyle(document.querySelector('.mode-grid .segmented-indicator')!).backgroundColor;
 				const match = color.match(/rgba\([^)]*,\s*([\d.]+)\)/);
 				const alpha = match ? Number(match[1]) : color === 'transparent' ? 0 : 1;
 				return alpha >= 0.9;
@@ -1431,7 +1431,7 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	await page.getByRole('button', { name: '连接提供商' }).click();
 	await page.locator('.model-provider-card').filter({ hasText: 'DeepSeek' }).click();
 	await page.locator('#svc-api-key').fill('test-key');
-	await page.getByRole('button', { name: '自动', exact: true }).click();
+	await page.getByRole('radio', { name: '自动', exact: true }).click();
 
 	await page.getByRole('button', { name: '获取模型列表' }).click();
 	await expect(page.getByText(/已获取 2 个模型/)).toBeVisible();
@@ -1455,7 +1455,7 @@ test('检视器四标签只读：状态对齐原型不可编辑，衣柜日程�
 	await enterDefaultWorkspace(page);
 	const inspector = page.locator('.inspector');
 	for (const label of ['状态', '衣柜日程', '时间线', '上下文']) {
-		await expect(inspector.getByRole('button', { name: label, exact: true })).toBeVisible();
+		await expect(inspector.getByRole('radio', { name: label, exact: true })).toBeVisible();
 	}
 
 	// 状态：原型式只读卡片（场景与时间 / 当前穿着 / 关系与属性），无任何编辑控件。
@@ -1543,7 +1543,7 @@ test('检视器为聊天页专用：非聊天页面不挂载 Inspector 与切换
 		await toggle.click();
 	}
 	for (const label of ['状态', '衣柜日程', '时间线', '上下文']) {
-		await expect(inspector.getByRole('button', { name: label, exact: true })).toBeVisible();
+		await expect(inspector.getByRole('radio', { name: label, exact: true })).toBeVisible();
 	}
 });
 
