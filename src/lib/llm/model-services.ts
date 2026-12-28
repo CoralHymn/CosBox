@@ -1,6 +1,12 @@
 import { newId } from '../utils/id';
 import { CUSTOM_PROVIDER_ID, findProviderPreset, upgradeLegacyProxyBaseUrl } from './providers';
-import type { LlmConfig, ModelEntry, ModelService } from './types';
+import {
+	effectiveModelContextWindow,
+	effectiveModelMaxTokens,
+	type LlmConfig,
+	type ModelEntry,
+	type ModelService
+} from './types';
 
 /** 模型服务角色的中文标签（设置页分配区展示）。 */
 export const AGENT_MODEL_LABEL = '智能体';
@@ -68,12 +74,8 @@ export function normalizeModelEntry(draft: ModelEntryDraft): ModelEntry {
 	return {
 		id: draft.id?.trim() !== '' && draft.id !== undefined ? draft.id : newId(),
 		model: draft.model.trim() || 'gpt-4o-mini',
-		...(draft.contextWindow !== undefined && draft.contextWindow > 0
-			? { contextWindow: Math.floor(draft.contextWindow) }
-			: {}),
-		...(draft.maxTokens !== undefined && draft.maxTokens > 0
-			? { maxTokens: Math.floor(draft.maxTokens) }
-			: {}),
+		contextWindow: effectiveModelContextWindow(draft.contextWindow),
+		maxTokens: effectiveModelMaxTokens(draft.maxTokens),
 		...(draft.hidden === true ? { hidden: true } : {})
 	};
 }
@@ -95,18 +97,10 @@ export function normalizeModelService(draft: ModelServiceDraft): ModelService {
 		models.push({
 			id: 'm-default',
 			model: legacyModel,
-			...((draft as unknown as { contextWindow?: number }).contextWindow !== undefined
-				? {
-						contextWindow: Math.floor(
-							(draft as unknown as { contextWindow?: number }).contextWindow as number
-						)
-					}
-				: {}),
-			...((draft as unknown as { maxTokens?: number }).maxTokens !== undefined
-				? {
-						maxTokens: Math.floor((draft as unknown as { maxTokens?: number }).maxTokens as number)
-					}
-				: {})
+			contextWindow: effectiveModelContextWindow(
+				(draft as unknown as { contextWindow?: number }).contextWindow
+			),
+			maxTokens: effectiveModelMaxTokens((draft as unknown as { maxTokens?: number }).maxTokens)
 		});
 	}
 	return {
@@ -160,7 +154,9 @@ function normalizeProviderId(providerId: string): string {
 	return providerId.trim() || CUSTOM_PROVIDER_ID;
 }
 
-function modelProviderLabel(service: Pick<ModelService, 'provider' | 'providerId' | 'providerName' | 'label'>): string {
+function modelProviderLabel(
+	service: Pick<ModelService, 'provider' | 'providerId' | 'providerName' | 'label'>
+): string {
 	if (service.provider === 'demo') {
 		return '演示模式';
 	}
@@ -198,10 +194,8 @@ function modelServicesForPicker(config: LlmConfig): {
 					{
 						id: FALLBACK_MODEL_ENTRY_ID,
 						model: config.model,
-						...(config.modelContextWindow !== undefined
-							? { contextWindow: config.modelContextWindow }
-							: {}),
-						...(config.maxTokens !== undefined ? { maxTokens: config.maxTokens } : {})
+						contextWindow: effectiveModelContextWindow(config.modelContextWindow),
+						maxTokens: effectiveModelMaxTokens(config.maxTokens)
 					}
 				],
 				createdAt: 0
@@ -254,17 +248,17 @@ export function deriveModelPickerOptions(config: LlmConfig): ModelPickerOption[]
 			(service.models ?? [])
 				.filter((entry) => entry.hidden !== true)
 				.map((entry) => ({
-			value: bindingValue(service.id, entry.id),
-			serviceId: service.id,
-			entryId: entry.id,
-			providerId: normalizeProviderId(service.providerId),
-			providerLabel: modelProviderLabel(service),
-			accountLabel: service.label,
-			model: entry.model,
-			contextWindow: entry.contextWindow ?? config.modelContextWindow,
-			maxTokens: entry.maxTokens ?? config.maxTokens
-		}))
-	);
+					value: bindingValue(service.id, entry.id),
+					serviceId: service.id,
+					entryId: entry.id,
+					providerId: normalizeProviderId(service.providerId),
+					providerLabel: modelProviderLabel(service),
+					accountLabel: service.label,
+					model: entry.model,
+					contextWindow: effectiveModelContextWindow(entry.contextWindow),
+					maxTokens: effectiveModelMaxTokens(entry.maxTokens)
+				}))
+		);
 }
 
 /**
@@ -316,8 +310,8 @@ export function resolveServiceConfig(config: LlmConfig): LlmConfig {
 		useProxy: service.useProxy ?? false,
 		apiKey: service.apiKey,
 		model: entry.model,
-		modelContextWindow: entry.contextWindow ?? config.modelContextWindow,
-		maxTokens: entry.maxTokens ?? config.maxTokens,
+		modelContextWindow: effectiveModelContextWindow(entry.contextWindow),
+		maxTokens: effectiveModelMaxTokens(entry.maxTokens),
 		headers: service.headers ?? config.headers
 	};
 }
@@ -342,10 +336,8 @@ export function ensureModelServiceBindings(config: LlmConfig): LlmConfig {
 				{
 					id: FALLBACK_MODEL_ENTRY_ID,
 					model: config.model,
-					...(config.modelContextWindow !== undefined
-						? { contextWindow: config.modelContextWindow }
-						: {}),
-					...(config.maxTokens !== undefined ? { maxTokens: config.maxTokens } : {})
+					contextWindow: effectiveModelContextWindow(config.modelContextWindow),
+					maxTokens: effectiveModelMaxTokens(config.maxTokens)
 				}
 			],
 			createdAt: now
@@ -358,9 +350,10 @@ export function ensureModelServiceBindings(config: LlmConfig): LlmConfig {
 		const service: ModelService = {
 			...item,
 			baseUrl: endpoint.baseUrl,
-			...(endpoint.useProxy ? { useProxy: true } : {})
+			...(endpoint.useProxy ? { useProxy: true } : {}),
+			models: (item.models ?? []).map((entry) => normalizeModelEntry(entry))
 		};
-		if ((service.models ?? []).length > 0) {
+		if (service.models.length > 0) {
 			return service;
 		}
 		const legacy = service as ModelService & {
@@ -374,8 +367,8 @@ export function ensureModelServiceBindings(config: LlmConfig): LlmConfig {
 				{
 					id: FALLBACK_MODEL_ENTRY_ID,
 					model: legacy.model ?? config.model,
-					...(legacy.contextWindow !== undefined ? { contextWindow: legacy.contextWindow } : {}),
-					...(legacy.maxTokens !== undefined ? { maxTokens: legacy.maxTokens } : {})
+					contextWindow: effectiveModelContextWindow(legacy.contextWindow),
+					maxTokens: effectiveModelMaxTokens(legacy.maxTokens)
 				}
 			]
 		};

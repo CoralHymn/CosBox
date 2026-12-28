@@ -205,10 +205,10 @@ describe('normalizeLlmConfig', () => {
 		expect(result.webSearch.maxResults).toBe(DEFAULT_WEB_SEARCH_CONFIG.maxResults);
 	});
 
-	it('保留 modelContextWindow，缺省时为 undefined', () => {
+	it('保留 modelContextWindow，缺省时为 256k', () => {
 		const result = normalizeLlmConfig({ modelContextWindow: 65_536 });
 		expect(result.modelContextWindow).toBe(65_536);
-		expect(normalizeLlmConfig({}).modelContextWindow).toBeUndefined();
+		expect(normalizeLlmConfig({}).modelContextWindow).toBe(262_144);
 	});
 
 	it('保留 autoCompact 与 compactThreshold，缺省回退默认', () => {

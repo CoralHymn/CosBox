@@ -1444,7 +1444,7 @@ test('设置：获取模型列表自动填充上下文窗口，连接测试验�
 	);
 	await modelItem.click();
 	await expect(page.locator('#svc-model')).toHaveValue('mock-model-a');
-	await expect(page.locator('input[aria-label="上下文窗口"]').last()).toHaveValue('64000');
+	await expect(page.getByRole('button', { name: '上下文', exact: true }).last()).toContainText('64000（自定义）');
 
 	await page.getByRole('button', { name: '连接测试' }).first().click();
 	await expect(page.getByText('连接成功，API 可用')).toBeVisible();

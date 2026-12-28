@@ -2,13 +2,41 @@ import type { MessageRole, MessageSegment, WorldTime } from '../core/types';
 import { DEFAULT_WEB_SEARCH_CONFIG, type WebSearchConfig } from '../search/types';
 import { DEFAULT_COMPACT_THRESHOLD } from './compaction';
 
+/** 模型输出预算缺省值：空值、0 与非法值都按 32k 处理。 */
+export const DEFAULT_MODEL_MAX_TOKENS = 32_768;
+
+/** 未设置上下文时的默认窗口；旧存档中的显式自定义值仍按原值保留。 */
+export const DEFAULT_MODEL_CONTEXT_WINDOW = 262_144;
+
+/** 有效的上下文窗口；缺省或非法值回退 256k。 */
+export function effectiveModelContextWindow(value: number | null | undefined): number {
+	return typeof value === 'number' && Number.isFinite(value) && value > 0
+		? Math.floor(value)
+		: DEFAULT_MODEL_CONTEXT_WINDOW;
+}
+
+/** 模型上下文下拉选项；旧存档中的自定义值仍按原值保留。 */
+export const MODEL_CONTEXT_OPTIONS = [
+	{ value: 131_072, label: '128k' },
+	{ value: 262_144, label: '256k' },
+	{ value: 524_288, label: '512k' },
+	{ value: 1_048_576, label: '1M' }
+] as const;
+
+/** 有效的输出 token 数；缺省或非正数回退 32k。 */
+export function effectiveModelMaxTokens(value: number | null | undefined): number {
+	return typeof value === 'number' && Number.isFinite(value) && value > 0
+		? Math.floor(value)
+		: DEFAULT_MODEL_MAX_TOKENS;
+}
+
 /** 一个服务商连接下的单个模型条目（可多选多个）。 */
 export interface ModelEntry {
 	id: string;
 	model: string;
 	/** 模型上下文窗口（token）；未知时不填。 */
 	contextWindow?: number;
-	/** 单次回复输出预算（max_tokens）；缺省回退全局配置。 */
+	/** 单次回复输出预算（max_tokens）；缺省为 32k。 */
 	maxTokens?: number;
 	/** 是否在模型选择器中隐藏。 */
 	hidden?: boolean;
@@ -237,9 +265,7 @@ export const DEFAULT_LLM_CONFIG: LlmConfig = {
 	apiKey: '',
 	model: 'gpt-4o-mini',
 	temperature: 0.8,
-	// 思考型模型（DeepSeek R1 等）的思考与正文共享输出预算，1024 太小会导致
-	// 思考耗尽预算、正文为空；默认提到官方常用的 4096。
-	maxTokens: 4096,
+	maxTokens: DEFAULT_MODEL_MAX_TOKENS,
 	autoCompact: true,
 	compactThreshold: DEFAULT_COMPACT_THRESHOLD,
 	stream: true,

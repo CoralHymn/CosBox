@@ -3,6 +3,7 @@ import { applyProxyPrefix, platformFetch } from '../platform/http';
 import type { MessageSegment } from '../core/types';
 import { annotateWorldTime } from './message-time';
 import { isDeepSeekModel } from './providers';
+import { effectiveModelMaxTokens } from './types';
 import type {
 	ChatMessage,
 	LlmChatResult,
@@ -542,7 +543,7 @@ export function buildRequestBody(
 		model: config.model,
 		messages: messages.map((message) => serializeMessage(message, deepSeekThinking)),
 		temperature: config.temperature,
-		max_tokens: config.maxTokens
+		max_tokens: effectiveModelMaxTokens(config.maxTokens)
 	};
 	if (jsonMode) {
 		// DeepSeek JSON Output：要求响应为合法 JSON 对象，提示词中须包含 "json" 字样。

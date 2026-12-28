@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LlmError } from '../core/errors';
 import { DEFAULT_WEB_SEARCH_CONFIG } from '../search/types';
 import { OpenAiCompatibleClient } from './openai-client';
-import type { ChatMessage, LlmConfig, StateToolSchema } from './types';
+import {
+	DEFAULT_MODEL_MAX_TOKENS,
+	type ChatMessage,
+	type LlmConfig,
+	type StateToolSchema
+} from './types';
 
 const config: LlmConfig = {
 	provider: 'openai-compatible',
@@ -93,6 +98,18 @@ describe('OpenAiCompatibleClient', () => {
 		expect(body.model).toBe('test-model');
 		expect(body.temperature).toBe(0.7);
 		expect(body.max_tokens).toBe(512);
+	});
+
+	it.each([undefined, 0, -1, Number.NaN])('输出 %s 实际请求按 32k 发送', async (maxTokens) => {
+		const fetchSpy = fetchMock();
+		fetchSpy.mockResolvedValue(okResponse('ok'));
+		vi.stubGlobal('fetch', fetchSpy);
+		await new OpenAiCompatibleClient().chat([{ role: 'user', content: 'hi' }], {
+			...config,
+			maxTokens: maxTokens as number
+		});
+		const body = JSON.parse(fetchSpy.mock.calls[0]![1]!.body as string);
+		expect(body.max_tokens).toBe(DEFAULT_MODEL_MAX_TOKENS);
 	});
 
 	it('useProxy 开启时对话请求走内置通道前缀', async () => {

@@ -12,7 +12,12 @@ import {
 	resolveModelPickerOption,
 	resolveServiceConfig
 } from './model-services';
-import { DEFAULT_LLM_CONFIG } from './types';
+import {
+	DEFAULT_LLM_CONFIG,
+	DEFAULT_MODEL_CONTEXT_WINDOW,
+	DEFAULT_MODEL_MAX_TOKENS,
+	MODEL_CONTEXT_OPTIONS
+} from './types';
 import type { ModelService } from './types';
 
 const BASE = {
@@ -53,12 +58,41 @@ describe('normalizeModelEntry', () => {
 		expect(entry.id).not.toBe('');
 		expect(entry.model).toBe('kimi-k3');
 		expect(entry.contextWindow).toBe(128_000);
-		expect(entry.maxTokens).toBeUndefined();
+		expect(entry.maxTokens).toBe(DEFAULT_MODEL_MAX_TOKENS);
 		expect(entry.hidden).toBeUndefined();
 	});
 
 	it('保留模型隐藏标记', () => {
 		expect(normalizeModelEntry({ model: 'hidden-model', hidden: true }).hidden).toBe(true);
+	});
+
+	it.each([undefined, 0, -1, Number.NaN])(
+		'未设置或非法上下文 %s 默认保存 256k',
+		(contextWindow) => {
+			expect(normalizeModelEntry({ model: 'm', contextWindow }).contextWindow).toBe(262_144);
+		}
+	);
+
+	it('新增模型默认选中并保存 256k', () => {
+		expect(normalizeModelEntry({ model: 'new-model' })).toMatchObject({
+			contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW,
+			maxTokens: DEFAULT_MODEL_MAX_TOKENS
+		});
+	});
+
+	it.each([undefined, 0, -1, Number.NaN])('空或非法输出 %s 按 32k 保存', (maxTokens) => {
+		expect(normalizeModelEntry({ model: 'm', maxTokens }).maxTokens).toBe(32_768);
+	});
+
+	it.each(MODEL_CONTEXT_OPTIONS)('保留上下文选项 $label 的精确 token 值', (option) => {
+		expect(normalizeModelEntry({ model: 'm', contextWindow: option.value }).contextWindow).toBe(
+			option.value
+		);
+	});
+
+	it('读取与保存不把旧自定义上下文改成下拉选项', () => {
+		const entry = normalizeModelEntry({ model: 'legacy', contextWindow: 4096, maxTokens: 0 });
+		expect(entry).toMatchObject({ contextWindow: 4096, maxTokens: 32_768 });
 	});
 });
 
@@ -86,7 +120,11 @@ describe('normalizeModelService', () => {
 			contextWindow: 128_000,
 			maxTokens: 2048
 		});
-		expect(service.models[1]).toMatchObject({ model: 'kimi-k2.5' });
+		expect(service.models[1]).toMatchObject({
+			model: 'kimi-k2.5',
+			contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW,
+			maxTokens: DEFAULT_MODEL_MAX_TOKENS
+		});
 		expect(service.notes).toBe('备注');
 	});
 
@@ -210,7 +248,7 @@ describe('resolveServiceConfig', () => {
 		expect(resolved.useProxy).toBe(true);
 	});
 
-	it('模型条目缺省时用服务第一条；条目字段缺省时回退主配置', () => {
+	it('模型条目缺省时用服务第一条；上下文字段缺省时默认 256k', () => {
 		const config = {
 			...BASE,
 			modelServices: [
@@ -227,8 +265,31 @@ describe('resolveServiceConfig', () => {
 		};
 		const resolved = resolveServiceConfig(config);
 		expect(resolved.model).toBe('m');
-		expect(resolved.modelContextWindow).toBe(256_000);
-		expect(resolved.maxTokens).toBe(4096);
+		expect(resolved.modelContextWindow).toBe(262_144);
+		expect(resolved.maxTokens).toBe(DEFAULT_MODEL_MAX_TOKENS);
+	});
+
+	it.each([undefined, 0, -1])('模型输出 %s 在请求配置中回退 32k', (maxTokens) => {
+		const resolved = resolveServiceConfig({
+			...BASE,
+			modelServices: [
+				service({ models: [{ id: 'm', model: 'm', contextWindow: 4096, maxTokens }] })
+			],
+			agentModelId: 's1',
+			agentModelEntryId: 'm'
+		});
+		expect(resolved.maxTokens).toBe(DEFAULT_MODEL_MAX_TOKENS);
+		expect(resolved.modelContextWindow).toBe(4096);
+	});
+
+	it('模型未设置上下文时请求配置使用 256k', () => {
+		const resolved = resolveServiceConfig({
+			...BASE,
+			modelServices: [service({ models: [{ id: 'm', model: 'm' }] })],
+			agentModelId: 's1',
+			agentModelEntryId: 'm'
+		});
+		expect(resolved.modelContextWindow).toBe(262_144);
 	});
 
 	it('智能体未绑定或服务/条目缺失时回退主配置', () => {
@@ -295,6 +356,20 @@ describe('ensureModelServiceBindings', () => {
 		expect(migrated.modelServices![0]!.models).toHaveLength(1);
 		expect(migrated.modelServices![0]!.models[0]!.model).toBe('deepseek-v4-pro');
 		expect(migrated.agentModelEntryId).toBe(migrated.modelServices![0]!.models[0]!.id);
+	});
+
+	it('旧服务条目空输出补 32k，自定义上下文原样保留', () => {
+		const migrated = ensureModelServiceBindings({
+			...BASE,
+			modelServices: [
+				service({ models: [{ id: 'm', model: 'legacy', contextWindow: 4096, maxTokens: 0 }] })
+			],
+			agentModelId: 's1'
+		});
+		expect(migrated.modelServices![0]!.models[0]).toMatchObject({
+			contextWindow: 4096,
+			maxTokens: DEFAULT_MODEL_MAX_TOKENS
+		});
 	});
 
 	it('角色条目 id 缺失或不存在时回退该服务第一条', () => {
@@ -384,7 +459,7 @@ describe('groupModelServicesByProvider', () => {
 		expect(groups[0]!.services[0]).toMatchObject({
 			id: 'default',
 			label: '默认模型',
-			models: [{ id: 'm-default', model: BASE.model }]
+			models: [{ id: 'm-default', model: BASE.model, contextWindow: BASE.modelContextWindow }]
 		});
 	});
 });
@@ -443,8 +518,8 @@ describe('deriveModelPickerOptions', () => {
 				providerLabel: 'DeepSeek',
 				accountLabel: 'DeepSeek 主账号',
 				model: 'deepseek-v4-pro',
-				contextWindow: BASE.modelContextWindow,
-				maxTokens: BASE.maxTokens
+				contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW,
+				maxTokens: DEFAULT_MODEL_MAX_TOKENS
 			},
 			{
 				value: 'demo::demo-model',
@@ -454,8 +529,8 @@ describe('deriveModelPickerOptions', () => {
 				providerLabel: '演示模式',
 				accountLabel: '演示账号',
 				model: 'demo',
-				contextWindow: BASE.modelContextWindow,
-				maxTokens: BASE.maxTokens
+				contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW,
+				maxTokens: DEFAULT_MODEL_MAX_TOKENS
 			},
 			{
 				value: 'local::local-model',
@@ -465,8 +540,8 @@ describe('deriveModelPickerOptions', () => {
 				providerLabel: '本地网关',
 				accountLabel: '本地网关',
 				model: 'llama3',
-				contextWindow: BASE.modelContextWindow,
-				maxTokens: BASE.maxTokens
+				contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW,
+				maxTokens: DEFAULT_MODEL_MAX_TOKENS
 			}
 		]);
 	});

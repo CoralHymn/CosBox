@@ -27,6 +27,7 @@ import { runStateConfirmation, runStateDecision, type DecisionDebugView } from '
 import { formatWorldTimeLabel, sanitizeAssistantText } from './message-time';
 import { extractTextToolCalls, stripTextToolCalls, TEXT_TOOL_FALLBACK_HINT } from './text-tools';
 import { buildRequestBody } from './openai-client';
+import { effectiveModelMaxTokens } from './types';
 import type {
 	ChatMessage,
 	LlmChatResult,
@@ -1308,7 +1309,7 @@ function buildDebugView(
 		messages,
 		request: {
 			model: config.model,
-			maxTokens: config.maxTokens,
+			maxTokens: effectiveModelMaxTokens(config.maxTokens),
 			stream: config.stream === true,
 			toolsEnabled: (options.tools?.length ?? 0) > 0,
 			body,

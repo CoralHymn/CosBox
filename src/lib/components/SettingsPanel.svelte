@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Eye, EyeOff, X } from '@lucide/svelte';
 	import { requestConfirmation } from '../stores/confirm.svelte';
-	import { findModelInfo } from '../llm/model-info';
 	import {
 		groupModelServicesByProvider,
 		type ModelEntryDraft,
@@ -13,6 +12,10 @@
 	import {
 		DEFAULT_DECISION_MODEL_CONFIG,
 		DEFAULT_LLM_CONFIG,
+		DEFAULT_MODEL_CONTEXT_WINDOW,
+		DEFAULT_MODEL_MAX_TOKENS,
+		MODEL_CONTEXT_OPTIONS,
+		effectiveModelMaxTokens,
 		type LlmConfig,
 		type ModelService
 	} from '../llm/types';
@@ -41,6 +44,7 @@
 	import { checkMobileUpdate, downloadMobileUpdate } from '../platform/mobile-updater';
 	import ModelCombobox from './ModelCombobox.svelte';
 	import Select from './Select.svelte';
+	import type { SelectOption } from './Select.svelte';
 	import Checkbox from './Checkbox.svelte';
 	import Icon from './Icon.svelte';
 	import { newId } from '../utils/id';
@@ -106,8 +110,8 @@
 	let apiKey = $state('');
 	let model = $state('');
 	let temperature = $state(0.8);
-	let maxTokens = $state(4096);
-	let modelContextWindow = $state<number | undefined>(undefined);
+	let maxTokens = $state(DEFAULT_MODEL_MAX_TOKENS);
+	let modelContextWindow = $state<number | undefined>(DEFAULT_MODEL_CONTEXT_WINDOW);
 	let autoCompact = $state(true);
 	let compactThreshold = $state(0.8);
 	let stream = $state(true);
@@ -289,6 +293,37 @@
 		themeBlur = theme.backgroundBlur;
 	});
 
+	/** 上下文选项包含旧存档的自定义值，不因读取或切换下拉而丢值。 */
+	function contextOptions(value: number | undefined): SelectOption[] {
+		const options = MODEL_CONTEXT_OPTIONS.map((option): SelectOption => ({
+			value: String(option.value),
+			label: option.label
+		}));
+		if (value !== undefined && !MODEL_CONTEXT_OPTIONS.some((option) => option.value === value)) {
+			options.push({ value: `custom:${value}`, label: `${value}（自定义）` });
+		}
+		return options;
+	}
+
+	function contextValue(value: number | undefined): string {
+		if (value === undefined) return String(DEFAULT_MODEL_CONTEXT_WINDOW);
+		return MODEL_CONTEXT_OPTIONS.some((option) => option.value === value)
+			? String(value)
+			: `custom:${value}`;
+	}
+
+	function contextLabel(value: number): string {
+		return MODEL_CONTEXT_OPTIONS.find((option) => option.value === value)?.label ?? String(value);
+	}
+
+	function selectContext(value: string, apply: (contextWindow: number | undefined) => void): void {
+		apply(value === '' ? undefined : Number(value.replace(/^custom:/, '')));
+	}
+
+	function outputInput(value: string): number | undefined {
+		return value.trim() === '' ? undefined : effectiveModelMaxTokens(Number(value));
+	}
+
 	/** 当前主题草稿（颜色合并预设默认值，保证变量齐全）。 */
 	function buildThemeDraft(): ThemeConfig {
 		const base = findThemePreset(themePresetId)?.colors ?? {};
@@ -397,7 +432,7 @@
 			apiKey: apiKey.trim(),
 			model: model.trim() || DEFAULT_LLM_CONFIG.model,
 			temperature: Math.min(2, Math.max(0, temperature)),
-			maxTokens: Math.max(1, Math.floor(maxTokens)),
+			maxTokens: effectiveModelMaxTokens(maxTokens),
 			modelContextWindow,
 			autoCompact,
 			compactThreshold,
@@ -541,7 +576,7 @@
 			apiKey: apiKey.trim(),
 			model: model.trim() || DEFAULT_LLM_CONFIG.model,
 			modelContextWindow,
-			maxTokens: Math.max(1, Math.floor(serviceMaxTokens ?? maxTokens))
+			maxTokens: effectiveModelMaxTokens(serviceMaxTokens ?? maxTokens)
 		};
 	}
 
@@ -576,13 +611,12 @@
 			useProxy = preset?.useProxy === true;
 			apiKey = '';
 			model = preset?.defaultModel ?? (requested === 'demo' ? 'demo' : '');
-			modelContextWindow = preset !== undefined ? findModelInfo(preset.defaultModel)?.contextWindow : undefined;
+			modelContextWindow = DEFAULT_MODEL_CONTEXT_WINDOW;
 			serviceMaxTokens = undefined;
 			editorModels = model !== ''
-				? [{ model, ...(modelContextWindow !== undefined ? { contextWindow: modelContextWindow } : {}) }]
+				? [{ model, contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW }]
 				: [];
 			model = '';
-			modelContextWindow = undefined;
 		} else {
 			presetSelection =
 				service.provider === 'demo'
@@ -594,7 +628,7 @@
 			useProxy = service.useProxy ?? false;
 			apiKey = service.apiKey;
 			model = '';
-			modelContextWindow = undefined;
+			modelContextWindow = DEFAULT_MODEL_CONTEXT_WINDOW;
 			serviceMaxTokens = undefined;
 		}
 		availableModels = [];
@@ -620,12 +654,12 @@
 			...editorModels,
 			{
 				model: next,
-				...(modelContextWindow !== undefined ? { contextWindow: modelContextWindow } : {}),
+				contextWindow: modelContextWindow ?? DEFAULT_MODEL_CONTEXT_WINDOW,
 				...(serviceMaxTokens !== undefined ? { maxTokens: serviceMaxTokens } : {})
 			}
 		];
 		model = '';
-		modelContextWindow = undefined;
+		modelContextWindow = DEFAULT_MODEL_CONTEXT_WINDOW;
 		serviceMaxTokens = undefined;
 	}
 
@@ -647,7 +681,7 @@
 			...editorModels,
 			...fresh.map((id) => ({
 				model: id,
-				...(modelContexts[id] !== undefined ? { contextWindow: modelContexts[id] } : {})
+				contextWindow: modelContexts[id] ?? DEFAULT_MODEL_CONTEXT_WINDOW
 			}))
 		];
 		selectedFetchedModels = [];
@@ -996,7 +1030,7 @@
 							<div class="provider-model-row" class:hidden={entry.hidden === true}>
 								<span class="provider-model-copy">
 									<strong>{entry.model}</strong>
-									<small>{service.label}{entry.contextWindow !== undefined ? ` · ${Math.round(entry.contextWindow / 1000)}K 上下文` : ''}{entry.maxTokens !== undefined ? ` · 输出 ${entry.maxTokens}` : ''}</small>
+									<small>{service.label}{entry.contextWindow !== undefined ? ` · ${contextLabel(entry.contextWindow)} 上下文` : ''}{entry.maxTokens !== undefined ? ` · 输出 ${entry.maxTokens}` : ''}</small>
 								</span>
 								<button
 									type="button"
@@ -1141,18 +1175,46 @@
 					<div class="editor-model-list">
 						{#each editorModels as entry, index (index)}
 							<div class="editor-model-row">
-								<input class="input" value={entry.model} placeholder="模型 ID" aria-label="模型 ID" onchange={(event) => updateEditorModel(index, { model: event.currentTarget.value })} />
-								<input class="input" type="number" value={entry.contextWindow ?? ''} placeholder="上下文" aria-label="上下文窗口" onchange={(event) => updateEditorModel(index, { contextWindow: Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined })} />
-								<input class="input" type="number" value={entry.maxTokens ?? ''} placeholder="输出" aria-label="Max Tokens" onchange={(event) => updateEditorModel(index, { maxTokens: Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined })} />
+								<label class="editor-model-field editor-model-name">
+									<span>模型 ID</span>
+									<input class="input" value={entry.model} placeholder="模型 ID" aria-label="模型 ID" onchange={(event) => updateEditorModel(index, { model: event.currentTarget.value })} />
+								</label>
+								<label class="editor-model-field">
+									<span>上下文</span>
+									<Select
+										value={contextValue(entry.contextWindow)}
+										options={contextOptions(entry.contextWindow)}
+										ariaLabel="上下文"
+										onChange={(value) => selectContext(value, (contextWindow) => updateEditorModel(index, { contextWindow }))}
+									/>
+								</label>
+								<label class="editor-model-field">
+									<span>输出</span>
+									<input class="input" type="number" min="1" value={entry.maxTokens ?? ''} aria-label="输出" onchange={(event) => updateEditorModel(index, { maxTokens: outputInput(event.currentTarget.value) })} />
+								</label>
 								<button type="button" class="btn btn-danger btn-small" onclick={() => removeEditorModel(index)} aria-label="移除模型"><X size={13} /></button>
 							</div>
 						{/each}
 					</div>
 					<div class="editor-model-add">
-						<ModelCombobox value={model} candidates={modelCandidates} inputId="svc-model" placeholder="输入或选择模型" onChange={onModelChange} />
-							<input class="input" type="number" value={modelContextWindow ?? ''} placeholder="上下文" aria-label="上下文窗口" onchange={(event) => (modelContextWindow = Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined)} />
-							<input class="input" type="number" value={serviceMaxTokens ?? ''} placeholder="输出" aria-label="Max Tokens" onchange={(event) => (serviceMaxTokens = Number(event.currentTarget.value) > 0 ? Math.floor(Number(event.currentTarget.value)) : undefined)} />
-							<button type="button" class="btn" onclick={addEditorModel} disabled={model.trim() === ''}>添加模型</button>
+						<label class="editor-model-field editor-model-name">
+							<span>模型 ID</span>
+							<ModelCombobox value={model} candidates={modelCandidates} inputId="svc-model" placeholder="输入或选择模型" onChange={onModelChange} />
+						</label>
+						<label class="editor-model-field">
+							<span>上下文</span>
+							<Select
+								value={contextValue(modelContextWindow)}
+								options={contextOptions(modelContextWindow)}
+								ariaLabel="上下文"
+								onChange={(value) => selectContext(value, (contextWindow) => (modelContextWindow = contextWindow))}
+							/>
+						</label>
+						<label class="editor-model-field">
+							<span>输出</span>
+							<input class="input" type="number" min="1" value={serviceMaxTokens ?? ''} aria-label="输出" onchange={(event) => (serviceMaxTokens = outputInput(event.currentTarget.value))} />
+						</label>
+						<button type="button" class="btn" onclick={addEditorModel} disabled={model.trim() === ''}>添加模型</button>
 					</div>
 				</section>
 
@@ -2132,16 +2194,27 @@
 		gap: 8px;
 	}
 
-	.editor-model-row,
-	.editor-model-add,
-	.editor-header-row {
+	.editor-model-row {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 110px 90px 32px;
+		grid-template-columns: minmax(0, 1fr) 120px 110px 32px;
 		gap: 8px;
-		align-items: center;
+		align-items: end;
+	}
+
+	.editor-model-field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+		color: var(--text-2);
+		font-size: 12px;
 	}
 
 	.editor-model-add {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 120px 110px auto;
+		gap: 8px;
+		align-items: end;
 		margin-top: 10px;
 		padding-top: 10px;
 		border-top: 1px solid var(--border-1);
@@ -2154,7 +2227,10 @@
 	}
 
 	.editor-header-row {
+		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+		gap: 8px;
+		align-items: center;
 	}
 
 	.provider-editor-footer {
@@ -2177,12 +2253,15 @@
 
 		.editor-model-row,
 		.editor-model-add {
-			grid-template-columns: minmax(0, 1fr) 90px 32px;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
 		}
 
-		.editor-model-row .input:nth-child(2),
-		.editor-model-add .input:nth-child(2) {
-			display: none;
+		.editor-model-name {
+			grid-column: 1 / -1;
+		}
+
+		.editor-model-add > .btn {
+			grid-column: 1 / -1;
 		}
 	}
 </style>

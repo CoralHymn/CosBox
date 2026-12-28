@@ -1,6 +1,8 @@
 import {
 	DEFAULT_DECISION_MODEL_CONFIG,
 	DEFAULT_LLM_CONFIG,
+	effectiveModelContextWindow,
+	effectiveModelMaxTokens,
 	type DecisionModelConfig,
 	type LlmConfig
 } from './types';
@@ -431,8 +433,8 @@ export function normalizeLlmConfig(partial: LlmConfigPatch): LlmConfig {
 		apiKey: partial.apiKey ?? defaults.apiKey,
 		model: partial.model ?? defaults.model,
 		temperature: partial.temperature ?? defaults.temperature,
-		maxTokens: partial.maxTokens ?? defaults.maxTokens,
-		modelContextWindow: partial.modelContextWindow ?? defaults.modelContextWindow,
+		maxTokens: effectiveModelMaxTokens(partial.maxTokens ?? defaults.maxTokens),
+		modelContextWindow: effectiveModelContextWindow(partial.modelContextWindow),
 		autoCompact: partial.autoCompact ?? defaults.autoCompact ?? true,
 		compactThreshold: partial.compactThreshold ?? defaults.compactThreshold ?? 0.8,
 		stream: partial.stream ?? defaults.stream ?? true,
