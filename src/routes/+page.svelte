@@ -2329,6 +2329,10 @@
 						compactState.summary,
 						messagesAfterBoundary(contextConversation, compactState.boundaryId)
 					);
+		const chatConfig = agentConfig();
+		const contextWindow = resolveContextWindow(chatConfig.modelContextWindow, chatConfig.model);
+		const toolDefinitions =
+			settings.config.allowAiStateTools === true ? [...editionStateTools] : [];
 		const input: ContextPipelineInput = {
 			state: session.state,
 			conversation,
@@ -2344,10 +2348,11 @@
 					? session.state.attributes.name
 					: undefined),
 			...promptOptionsFromProfile(),
-			historyOptions: { maxMessages: Math.max(1, conversation.length) }
+			historyOptions: { maxMessages: Math.max(1, conversation.length) },
+			toolDefinitions,
+			contextWindow
 		};
 		const bundle = buildContext(input);
-		const chatConfig = agentConfig();
 		const notes: string[] = [];
 		if (chatConfig.autoCompact === true) {
 			notes.push('若发送时达到压缩阈值，系统消息前还会插入模型生成的上下文摘要（预览未包含）。');
@@ -2363,6 +2368,7 @@
 			debug: {
 				systemMessage: bundle.systemMessage,
 				messages: [{ role: 'system', content: bundle.systemMessage }, ...bundle.messages],
+				breakdown: bundle.breakdown,
 				request: {
 					model: chatConfig.model,
 					maxTokens: chatConfig.maxTokens,

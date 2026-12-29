@@ -1,11 +1,18 @@
 import type { CharacterState, ChatMessageView, WorldInfoEntry } from '../core/types';
-import type { ChatMessage } from '../llm/types';
+import type { ChatMessage, StateToolSchema } from '../llm/types';
 import { completedToolTurns } from '../llm/tool-history';
 import type { MemoryEntry } from '../memory/types';
 import { recallMemoriesDetailed, type MemoryRecallDiagnostics } from '../memory/recall';
 import type { DataBankHit } from '../data-bank/types';
 import { formatDataBankInjection } from '../data-bank/retrieval';
 import type { SearchResult } from '../search/types';
+import {
+	computeContextBreakdown,
+	type ContextBreakdown,
+	type ContextBreakdownCategory,
+	type ContextMessageSegment,
+	type ContextTextSegment
+} from './breakdown';
 import {
 	excludeFromContext,
 	prepareHistory,
@@ -99,6 +106,10 @@ export interface ContextPipelineInput extends PromptSections {
 	memoryLimit?: number;
 	/** 状态摘要的版本化选项（Web 版用于过滤私密穿着槽位与衣柜条目）。 */
 	stateSummaryOptions?: StateSummaryOptions;
+	/** 实际随请求发送的工具声明（用于统计工具定义 token）。 */
+	toolDefinitions?: ReadonlyArray<StateToolSchema>;
+	/** 模型上下文窗口（tokens）；未知或省略时占用百分比为 null。 */
+	contextWindow?: number | null;
 }
 
 /** 上下文管道的结构化输出。 */
@@ -119,6 +130,8 @@ export interface ContextBundle {
 	recalledMemories: MemoryEntry[];
 	/** 记忆召回诊断：冲突抑制与过期条目，供本地监控与调试视图排查误注入。 */
 	memoryDiagnostics: MemoryRecallDiagnostics;
+	/** 本次实际组装上下文的分类 token 统计；旧上下文可能缺失，可用 resolveContextBreakdown 回退。 */
+	breakdown?: ContextBreakdown;
 }
 
 /** 默认角色扮演系统提示模板。 */
@@ -136,7 +149,14 @@ export function defaultSystemPrompt(name: string): string {
  * 系统提示词（回复规则）打底，依次追加人物 / 用户认知 / 世界观 / 风格。
  * 系统提示词留空时回退到 defaultSystemPrompt；其余字段留空不注入。
  */
-export function buildBaseSystemPrompt(name: string, prompts: PromptSections = {}): string {
+/**
+ * 把五段提示词拆成「系统提示词」与「角色/世界设定扩展段」两部分，
+ * 供上下文组装拼接并分别计入分类统计；拼接结果与 buildBaseSystemPrompt 完全一致。
+ */
+export function buildBaseSystemPromptParts(
+	name: string,
+	prompts: PromptSections = {}
+): { systemPrompt: string; characterWorldbook: string } {
 	const base = prompts.systemPrompt?.trim() || defaultSystemPrompt(name);
 	const sections: Array<{ title: string; content: string }> = [
 		{ title: '【人物提示词】', content: prompts.characterPrompt ?? '' },
@@ -148,7 +168,17 @@ export function buildBaseSystemPrompt(name: string, prompts: PromptSections = {}
 		.map((section) => ({ ...section, content: section.content.trim() }))
 		.filter((section) => section.content !== '')
 		.map((section) => section.title + '\n' + section.content);
-	return custom.length > 0 ? [base, ...custom].join('\n\n') : base;
+	return {
+		systemPrompt: base,
+		characterWorldbook: custom.join('\n\n')
+	};
+}
+
+export function buildBaseSystemPrompt(name: string, prompts: PromptSections = {}): string {
+	const parts = buildBaseSystemPromptParts(name, prompts);
+	return parts.characterWorldbook !== ''
+		? `${parts.systemPrompt}\n\n${parts.characterWorldbook}`
+		: parts.systemPrompt;
 }
 
 /** 状态工具使用说明：让模型知道它可以主动调用工具更新剧情状态。 */
@@ -248,14 +278,14 @@ interface PromptInjection {
 	order: number;
 	priority: number;
 	sequence: number;
-	messages: ChatMessage[];
+	messages: ContextMessageSegment[];
 }
 
 /** 深度按最终发送消息计算，先统一解析插入点，避免彼此挤动深度。 */
 function injectPromptMessages(
-	messages: ChatMessage[],
+	messages: ContextMessageSegment[],
 	injections: ReadonlyArray<PromptInjection>
-): ChatMessage[] {
+): ContextMessageSegment[] {
 	if (injections.length === 0) {
 		return messages;
 	}
@@ -266,7 +296,7 @@ function injectPromptMessages(
 		group.push(injection);
 		groups.set(boundary, group);
 	}
-	const result: ChatMessage[] = [];
+	const result: ContextMessageSegment[] = [];
 	let cursor = 0;
 	for (const boundary of [...groups.keys()].sort((a, b) => a - b)) {
 		result.push(...messages.slice(cursor, boundary));
@@ -393,7 +423,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 						'\n'
 					)}${recalledMemories.length > 0 ? '\n以上是角色过往经历中值得记住的事实，剧情需要时自然引用，不要生硬复述。' : ''}${memoryNotices.length > 0 ? `\n${memoryNotices.join('\n')}` : ''}`
 			: '';
-	const basePrompt = buildBaseSystemPrompt(name, {
+	const basePromptParts = buildBaseSystemPromptParts(name, {
 		systemPrompt: input.systemPrompt,
 		characterPrompt: input.characterPrompt,
 		userPrompt: input.userPrompt,
@@ -418,8 +448,44 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		input.toolFeedback !== undefined && input.toolFeedback.trim() !== ''
 			? `\n\n${input.toolFeedback.trim()}`
 			: '';
-	const systemMessage = `${basePrompt}\n\n${stateSummary}${worldInfoBlock}${memoryBlock}${searchBlock}${dataBankBlock}${toolBlock}${turnReminderBlock}${feedbackBlock}\n\n${TIME_MARKER_GUIDANCE}`;
-	const messages: ChatMessage[] = [];
+	const systemSegments: ContextTextSegment[] = [
+		{ category: 'systemPrompt', text: basePromptParts.systemPrompt }
+	];
+	if (basePromptParts.characterWorldbook !== '') {
+		systemSegments.push(
+			{ category: 'other', text: '\n\n' },
+			{ category: 'characterWorldbook', text: basePromptParts.characterWorldbook }
+		);
+	}
+	systemSegments.push({ category: 'other', text: '\n\n' });
+	systemSegments.push({ category: 'characterWorldbook', text: stateSummary });
+	if (worldInfoBlock !== '') {
+		systemSegments.push({ category: 'characterWorldbook', text: worldInfoBlock });
+	}
+	if (memoryBlock !== '') {
+		systemSegments.push({ category: 'longTermMemory', text: memoryBlock });
+	}
+	if (searchBlock !== '') {
+		systemSegments.push({ category: 'other', text: searchBlock });
+	}
+	if (dataBankBlock !== '') {
+		systemSegments.push({ category: 'dataBank', text: dataBankBlock });
+	}
+	if (toolBlock !== '') {
+		systemSegments.push({ category: 'tools', text: toolBlock });
+	}
+	if (turnReminderBlock !== '') {
+		systemSegments.push({ category: 'tools', text: turnReminderBlock });
+	}
+	if (feedbackBlock !== '') {
+		systemSegments.push({ category: 'tools', text: feedbackBlock });
+	}
+	systemSegments.push(
+		{ category: 'other', text: '\n\n' },
+		{ category: 'systemPrompt', text: TIME_MARKER_GUIDANCE }
+	);
+	const systemMessage = systemSegments.map((segment) => segment.text).join('');
+	const taggedMessages: ContextMessageSegment[] = [];
 	for (const message of historyResult.messages) {
 		// 分段消息（AI 一轮回复）：把思考/正文合并回 assistant 消息、工具调用还原为
 		// 系统反馈，保持与旧落库一致的发送结构（assistant + 【工具调用】system）。
@@ -428,10 +494,17 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 			message.segments !== undefined &&
 			message.segments.length > 0
 		) {
-			messages.push(...expandSegmentedMessage(message));
+			for (const expanded of expandSegmentedMessage(message)) {
+				taggedMessages.push({
+					message: expanded,
+					category: expanded.role === 'tool' || expanded.content.startsWith('【工具调用】')
+						? 'tools'
+						: 'conversationHistory'
+				});
+			}
 			continue;
 		}
-		messages.push({
+		const chatMessage: ChatMessage = {
 			role: message.role,
 			content: message.protocolContent ?? message.content,
 			...(message.worldTime !== undefined ? { worldTime: message.worldTime } : {}),
@@ -443,22 +516,41 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 			...(message.role === 'assistant' && message.thinking !== undefined
 				? { reasoning: message.thinking }
 				: {})
-		});
+		};
+		const category: ContextBreakdownCategory =
+			chatMessage.role === 'tool' || chatMessage.content.startsWith('【工具调用】')
+				? 'tools'
+				: 'conversationHistory';
+		taggedMessages.push({ message: chatMessage, category });
 	}
 	// 把每轮提醒附到请求中的最后一条用户消息（仅影响本次发送，不落库）。
 	if (reminderText !== '' && lastUserMessage !== undefined) {
 		let lastUserIndex = -1;
-		for (let index = messages.length - 1; index >= 0; index -= 1) {
-			if (messages[index]!.role === 'user') {
+		for (let index = taggedMessages.length - 1; index >= 0; index -= 1) {
+			if (taggedMessages[index]!.message.role === 'user') {
 				lastUserIndex = index;
 				break;
 			}
 		}
 		if (lastUserIndex !== -1) {
-			const target = messages[lastUserIndex]!;
-			messages[lastUserIndex] = {
-				...target,
-				content: `${target.content}\n\n${reminderText}`
+			const entry = taggedMessages[lastUserIndex]!;
+			const target = entry.message;
+			const baseChunks: ContextTextSegment[] =
+				entry.chunks !== undefined && entry.chunks.length > 0
+					? [...entry.chunks]
+					: [
+							{
+								category: entry.category ?? 'conversationHistory',
+								text: target.content
+							}
+						];
+			taggedMessages[lastUserIndex] = {
+				...entry,
+				message: {
+					...target,
+					content: `${target.content}\n\n${reminderText}`
+				},
+				chunks: [...baseChunks, { category: 'tools', text: `\n\n${reminderText}` }]
 			};
 		}
 	}
@@ -473,6 +565,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		position: unknown,
 		order: unknown,
 		fallbackDepth: number,
+		category: ContextBreakdownCategory,
 		priority = 0,
 		messageList?: ChatMessage[]
 	): void => {
@@ -480,14 +573,22 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 			return;
 		}
 		const text = content?.trim() ?? '';
-		const injectedMessages =
-			messageList ??
-			(text === '' ? [] : [{ role: 'system' as const, content: `${title}\n${text}` }]);
+		const injectedMessages: ContextMessageSegment[] =
+			messageList !== undefined
+				? messageList.map((message) => ({ message, category }))
+				: text === ''
+					? []
+					: [
+							{
+								message: { role: 'system' as const, content: `${title}\n${text}` },
+								category
+							}
+						];
 		if (injectedMessages.length === 0) {
 			return;
 		}
 		injections.push({
-			boundary: insertionBoundary(messages.length, depth, position, fallbackDepth),
+			boundary: insertionBoundary(taggedMessages.length, depth, position, fallbackDepth),
 			order: normalizeInsertionOrder(order),
 			priority,
 			sequence: sequence++,
@@ -501,7 +602,8 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		input.creatorNotesDepth,
 		input.creatorNotesPosition,
 		input.creatorNotesOrder,
-		DEFAULT_CREATOR_NOTES_DEPTH
+		DEFAULT_CREATOR_NOTES_DEPTH,
+		'authorNotesExamples'
 	);
 	addInjection(
 		input.postHistoryInstructions,
@@ -510,7 +612,8 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		input.postHistoryInstructionsDepth,
 		input.postHistoryInstructionsPosition,
 		input.postHistoryInstructionsOrder,
-		DEFAULT_POST_HISTORY_DEPTH
+		DEFAULT_POST_HISTORY_DEPTH,
+		'authorNotesExamples'
 	);
 	addInjection(
 		input.mesExample,
@@ -520,6 +623,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		'before',
 		input.mesExampleOrder,
 		DEFAULT_EXAMPLE_DEPTH,
+		'authorNotesExamples',
 		0,
 		parseExampleDialogue(input.mesExample ?? '', name)
 	);
@@ -535,14 +639,22 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 			hit.position,
 			hit.insertionOrder,
 			DEFAULT_CREATOR_NOTES_DEPTH,
+			'characterWorldbook',
 			hit.priority
 		);
 	}
-	const injectedMessages = injectPromptMessages(messages, injections);
+	const injectedMessages = injectPromptMessages(taggedMessages, injections);
+	const messages = injectedMessages.map((entry) => entry.message);
+	const breakdown = computeContextBreakdown({
+		systemSegments,
+		messages: injectedMessages,
+		toolDefinitions: input.toolDefinitions ?? [],
+		contextWindow: input.contextWindow ?? null
+	});
 
 	return {
 		systemMessage,
-		messages: injectedMessages,
+		messages,
 		stateSummary,
 		worldInfoHits,
 		history: historyResult.messages,
@@ -550,7 +662,8 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		searchResults,
 		dataBankHits,
 		recalledMemories,
-		memoryDiagnostics: memoryRecall.diagnostics
+		memoryDiagnostics: memoryRecall.diagnostics,
+		breakdown
 	};
 }
 
