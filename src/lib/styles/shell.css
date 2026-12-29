@@ -120,6 +120,29 @@
 	grid-template-rows: 48px minmax(0, 1fr);
 }
 
+/* 演示导演层只移动真实工作台，不替换产品界面。 */
+.app {
+	transition: transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.app.demo-opening {
+	transform: translateX(2.5vw) scale(0.965);
+	transform-origin: center;
+}
+.app.demo-director .stage,
+.app.demo-director .mp-stack {
+	transform: scale(var(--director-zoom, 1));
+	transform-origin: center;
+	transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.app,
+	.app.demo-director .stage,
+	.app.demo-director .mp-stack {
+		transition: none !important;
+	}
+}
+
 .app.titlebar-mode .body.landing {
 	grid-row: 2 / -1;
 }

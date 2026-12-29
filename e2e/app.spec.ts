@@ -31,13 +31,12 @@ async function addDeepSeekService(page: Page): Promise<void> {
 	await expect(page.getByRole('heading', { name: 'DeepSeek', exact: true })).toBeVisible();
 }
 
-test('首访展示作品介绍并直接进入示例剧本', async ({ page }) => {
+test('首访进入真实示例工作区并展示操作引导', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'CosBox' })).toBeVisible();
-	await page.getByRole('button', { name: '开始 3 分钟体验' }).click();
-	await expect(page.getByRole('dialog', { name: '功能导览' })).toBeVisible();
-	await page.getByRole('button', { name: '跳过导览' }).click();
-	await expect(page.getByText('演示剧本')).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'CosBox 三分钟导览' })).toBeVisible();
+	await page.getByRole('button', { name: '开始三分钟导览' }).click();
+	await expect(page.getByRole('region', { name: '当前导览章节' })).toBeVisible();
+	await page.locator('.director-card-foot').getByRole('button', { name: '跳过导览' }).click();
 	await expect(page.getByText('校庆前夜').first()).toBeVisible();
 
 	// 不再有工作区选择界面与退出入口；从设置浮层右上角工作区入口切到默认工作区。

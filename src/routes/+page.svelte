@@ -106,11 +106,19 @@
 		DEMO_CHIPS,
 		DEMO_HIDDEN_KEY,
 		demoChipDone,
+		demoFeaturesEnabledForRuntime,
 		ensureDemoWorkspace,
 		type DemoDockModel,
 		type DemoTourStep
 	} from '../lib/workspace/demo';
 	import type { WorkspaceMeta, WorkspaceAvatar } from '../lib/workspace/types';
+	import {
+		GUIDED_DEMO_STEPS,
+		guidedAppearanceKey,
+		guidedBackgroundKey,
+		guidedMessageFlags,
+		type GuidedDemoBaseline
+	} from '../lib/workspace/guided-demo';
 	import {
 		SECONDARY_NAV,
 		SETTINGS_GROUPS,
@@ -129,7 +137,7 @@
 	import CharacterProfilePanel from '../lib/components/CharacterProfilePanel.svelte';
 	import CommandPalette from '../lib/components/CommandPalette.svelte';
 	import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
-	import DemoIntro from '../lib/components/DemoIntro.svelte';
+	import DemoDirector from '../lib/components/DemoDirector.svelte';
 	import MobileBottomNav from '../lib/components/MobileBottomNav.svelte';
 	import MobileSessionsPage from '../lib/components/MobileSessionsPage.svelte';
 	import DemoTour from '../lib/components/DemoTour.svelte';
@@ -209,8 +217,8 @@
 	 * Web 桌面保留顶部状态栏 .header。
 	 */
 	const tauriDesktop = isTauri() && !navigator.userAgent.includes('Android');
-	/** 首访示例剧本只在 Web（含 Android Tauri）启用；Tauri 桌面端不播种、不引导、不展示演示 Dock/Cue。 */
-	const demoFeaturesEnabled = !tauriDesktop;
+	/** 首访示例与导览仅限浏览器 WebUI；所有 Tauri 环境均不播种、不引导、不展示演示 Dock/Cue。 */
+	const demoFeaturesEnabled = demoFeaturesEnabledForRuntime(isTauri());
 	/** 是否处于移动端视口（≤768px）：决定是否渲染移动端外壳。 */
 	let isMobile = $state(false);
 	/** 跟随系统颜色模式时使用的系统偏好。 */
@@ -286,9 +294,15 @@
 	let storageRecoveryMessage = $state('');
 	/** 首访示例工作区 id（null = 本次运行没有示例）。 */
 	let demoId = $state<string | null>(null);
-	/** 开场介绍是否展示（每次打开都展示，直到用户明确关闭预览）。 */
-	let showDemoIntro = $state(false);
-	/** 功能导览当前站；null = 不在导览。 */
+	/** 真实界面操作引导；只定位与提示，不替代用户操作。 */
+	let guidedActive = $state(false);
+	let guidedPhase = $state<'opening' | 'guided'>('opening');
+	let guidedStep = $state(0);
+	let directorPlaying = $state(false);
+	let guidedBaseline = $state<GuidedDemoBaseline | null>(null);
+	let guidedSawReasoning = $state(false);
+	let guidedSawTool = $state(false);
+	/** 旧功能导览状态保留给既有组件兼容，新入口不再启动。 */
 	let tourIndex = $state<number | null>(null);
 	/** 演示 Dock 最近一次状态反馈。 */
 	let demoNote = $state('');
@@ -452,6 +466,10 @@
 	/** 当前是否处在示例工作区（非 Web 平台永远不视为演示工作区）。 */
 	const isDemoWorkspace = $derived(
 		demoFeaturesEnabled && demoId !== null && currentWorkspaceId === demoId
+	);
+	const guidedVisible = $derived(guidedActive && demoFeaturesEnabled && isDemoWorkspace && entered);
+	const directorViewKey = $derived(
+		`${tab}:${settingsOpen}:${mobileSettingsSection}:${mobileTab}:${isMobile}:${guidedSawTool}`
 	);
 	/** 每一步是否已落库（只认脚本原句）。 */
 	const demoDone = $derived(demoChipDone(session.conversation));
@@ -1140,6 +1158,14 @@
 		}
 	});
 
+	/** 引导只观察真实消息分段，章节推进由用户确认。 */
+	$effect(() => {
+		if (!guidedActive || guidedBaseline === null || guidedStep !== 2) return;
+		const flags = guidedMessageFlags(session.conversation.slice(guidedBaseline.messages));
+		if (flags.reasoning) guidedSawReasoning = true;
+		if (flags.tool) guidedSawTool = true;
+	});
+
 	/** 关闭移动端状态 Sheet 时复位拖动高度，下次打开回到默认高度。 */
 	$effect(() => {
 		if (!mobileInspectorOpen) {
@@ -1355,8 +1381,9 @@
 			// 首访演示：只在 Web 端且没有任何用户数据时播种；老用户不受打扰。
 			// Tauri 端不播种，已有示例工作区仅作为普通工作区展示。
 			// `?demo=off` 是给自动化测试/截图用的显式关闭入口，不影响正常访问。
-			const demoDisabled =
-				!demoFeaturesEnabled || new URLSearchParams(window.location.search).get('demo') === 'off';
+			const demoParams = new URLSearchParams(window.location.search);
+			const demoDisabled = !demoFeaturesEnabled || demoParams.get('demo') === 'off';
+			const guidedRequested = demoParams.get('demo') === 'guided';
 			const demoHidden = (await kv.get<boolean>(DEMO_HIDDEN_KEY)) === true;
 			const demoWorkspaceId = demoDisabled
 				? null
@@ -1371,14 +1398,12 @@
 					});
 			if (demoWorkspaceId !== null) {
 				demoId = demoWorkspaceId;
-				if (!demoHidden) {
-					// 每次打开都回到示例并展示介绍；只有「不再显示预览」才写隐藏标记。
+				if (guidedRequested || !demoHidden) {
 					await handleEnterWorkspace(demoWorkspaceId);
-					showDemoIntro = true;
-					demoDismissed = false;
+					demoDismissed = true;
 					demoNote = '';
+					startGuidedDemo();
 				} else {
-					// 用户明确关闭过预览：下次打开直接进入工作区，不再展示演示 Dock。
 					demoDismissed = true;
 				}
 				refreshWorkspaceList();
@@ -1606,6 +1631,7 @@
 					// 分段维护（同类型续接、异类型新开段），保留 思考→正文→思考→正文 的交替顺序。
 					streamingSegments = appendStreamText(streamingSegments ?? [], delta);
 					// 实时记录原始流式内容（不覆盖、不清洗），供排查流式专属问题。
+					if (!streamedAny) recentLog += '\n\n[角色] ';
 					recentLog += delta;
 					streamedAny = true;
 				},
@@ -2363,20 +2389,163 @@
 		demoDismissed = true;
 	}
 
-	function handleDemoIntroStart(): void {
-		showDemoIntro = false;
-		tourIndex = 0;
-		if (isMobile) {
-			mobileTab = 'chat';
-			mobileChatOpen = true;
-			mobileVersionsOpen = false;
-			mobileSettingsSection = null;
-			tab = 'chat';
-		}
+	function startGuidedDemo(): void {
+		guidedBaseline = {
+			background: guidedBackgroundKey(settings.theme),
+			appearance: guidedAppearanceKey(settings.theme),
+			messages: session.conversation.length
+		};
+		guidedStep = 0;
+		guidedSawReasoning = false;
+		guidedSawTool = false;
+		guidedPhase = 'opening';
+		directorPlaying = false;
+		guidedActive = true;
+		openTab('chat');
 	}
 
-	function handleDemoIntroSkip(): void {
-		showDemoIntro = false;
+	function beginGuidedDemo(): void {
+		guidedPhase = 'guided';
+		directorPlaying = true;
+		void locateGuidedStep(0);
+	}
+
+	function restartGuidedDemo(): void {
+		startGuidedDemo();
+	}
+
+	function skipGuidedDemo(): void {
+		guidedActive = false;
+		directorPlaying = false;
+		openTab('chat');
+	}
+
+	function finishGuidedDemo(): void {
+		guidedActive = false;
+		directorPlaying = false;
+		openTab('chat');
+		toasts.success('导览完成，继续写你的故事吧');
+	}
+
+	function completeGuidedStep(): void {
+		directorPlaying = false;
+		if (guidedStep >= GUIDED_DEMO_STEPS.length - 1) {
+			finishGuidedDemo();
+			return;
+		}
+		guidedStep += 1;
+		void locateGuidedStep(guidedStep);
+	}
+
+	function nextGuidedStep(): void {
+		if (guidedStep >= GUIDED_DEMO_STEPS.length - 1) {
+			finishGuidedDemo();
+			return;
+		}
+		guidedStep += 1;
+		void locateGuidedStep(guidedStep);
+	}
+
+	function prevGuidedStep(): void {
+		directorPlaying = false;
+		guidedStep = Math.max(0, guidedStep - 1);
+		void locateGuidedStep(guidedStep);
+	}
+
+	function goToGuidedStep(index: number): void {
+		directorPlaying = false;
+		guidedStep = Math.max(0, Math.min(GUIDED_DEMO_STEPS.length - 1, index));
+		void locateGuidedStep(guidedStep);
+	}
+
+	async function highlightGuidedTarget(selector: string): Promise<void> {
+		if (selector === '') return;
+		await tick();
+		requestAnimationFrame(() => {
+			const target = document.querySelector<HTMLElement>(selector);
+			if (target === null) return;
+			target.scrollIntoView({
+				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+				block: 'center'
+			});
+			target.classList.remove('guided-target');
+			void target.offsetWidth;
+			target.classList.add('guided-target');
+			window.setTimeout(() => target.classList.remove('guided-target'), 1500);
+		});
+	}
+
+	async function locateGuidedStep(index = guidedStep): Promise<void> {
+		const task = GUIDED_DEMO_STEPS[index];
+		if (task === undefined) return;
+		if (index === 0 || (index === 2 && !guidedSawTool)) {
+			openTab('chat');
+			await highlightGuidedTaskInput();
+			return;
+		}
+		if (index === 1) {
+			openTab('character');
+			await highlightGuidedTarget(task.target);
+			return;
+		}
+		if (index === 2) {
+			showVersions();
+			await highlightGuidedTarget('[data-demo-tour="versions"]');
+			return;
+		}
+		if (index === 3) {
+			openSettings('model');
+			await tick();
+			requestAnimationFrame(() => {
+				const connect = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+					(button) => button.textContent?.includes('连接提供商') === true
+				);
+				connect?.click();
+				void highlightGuidedTarget('[data-settings-item="model.services"]');
+			});
+			return;
+		}
+		if (index === 4) {
+			openSettings('theme');
+			await highlightGuidedTarget(task.target);
+			return;
+		}
+		openTab('chat');
+	}
+
+	async function highlightGuidedTaskInput(): Promise<void> {
+		await tick();
+		requestAnimationFrame(() => {
+			const input = document.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+			input?.focus();
+			input?.scrollIntoView({
+				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+				block: 'center'
+			});
+		});
+	}
+
+	async function fillGuidedMessage(): Promise<void> {
+		openTab('chat');
+		await tick();
+		requestAnimationFrame(() => {
+			const input = document.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+			if (input === null) return;
+			const value = guidedSawTool ? '一起修好它' : '风把展板吹倒了';
+			const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+			setter?.call(input, value);
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			input.focus();
+		});
+	}
+
+	async function copyGuidedLink(): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(`${window.location.origin}/demo`);
+			toasts.success('手机演示入口已复制');
+		} catch {
+			toasts.push('info', `手机打开：${window.location.origin}/demo`);
+		}
 	}
 
 	/** 导览切换站：最后一站需要先把版本页切出来，其余站回到对话。 */
@@ -2437,7 +2606,6 @@
 		demoDismissed = true;
 		demoRolledBack = false;
 		tourIndex = null;
-		showDemoIntro = false;
 		await kv.set(DEMO_HIDDEN_KEY, true);
 		toasts.success('已关闭预览，下次打开会直接进入工作区');
 	}
@@ -3085,6 +3253,36 @@
 	{/if}
 {/snippet}
 
+{#snippet guidedDemo()}
+	{#if guidedVisible}
+		<DemoDirector
+			phase={guidedPhase}
+			step={guidedStep}
+			playing={directorPlaying}
+			{isMobile}
+			sawReasoning={guidedSawReasoning}
+			sawTool={guidedSawTool}
+			{busy}
+			worldTime={formatWorldTime(session.state.schedule.time)}
+			location={session.state.location.name}
+			viewKey={directorViewKey}
+			onBegin={beginGuidedDemo}
+			onTogglePlay={() => (directorPlaying = !directorPlaying)}
+			onNext={nextGuidedStep}
+			onPrev={prevGuidedStep}
+			onStep={goToGuidedStep}
+			onLocate={() => void locateGuidedStep()}
+			onFillMessage={() => void fillGuidedMessage()}
+			onOpenMemory={() => openTab('memory')}
+			onComplete={completeGuidedStep}
+			onSkip={skipGuidedDemo}
+			onReplay={restartGuidedDemo}
+			onCopyLink={() => void copyGuidedLink()}
+			onInteract={() => (directorPlaying = false)}
+		/>
+	{/if}
+{/snippet}
+
 {#snippet inspectorPane(mobile = false)}
 	<Inspector
 		active={inspectorTab}
@@ -3297,10 +3495,14 @@
 	</div>
 {/snippet}
 
-<div class="app" class:titlebar-mode={tauriDesktop} class:settings-open={settingsOpen && !isMobile}>
-	{#if demoFeaturesEnabled && showDemoIntro}
-		<DemoIntro onStart={handleDemoIntroStart} onSkip={handleDemoIntroSkip} />
-	{/if}
+<div
+	class="app"
+	class:titlebar-mode={tauriDesktop}
+	class:settings-open={settingsOpen && !isMobile}
+	class:demo-opening={guidedVisible && guidedPhase === 'opening'}
+	class:demo-director={guidedVisible && guidedPhase === 'guided'}
+	style:--director-zoom={guidedStep === 2 ? 1.008 : 1}
+>
 	{#if demoFeaturesEnabled && tourIndex !== null && demoTourSteps[tourIndex] !== undefined}
 		{#key tourIndex}
 			<DemoTour
@@ -3431,6 +3633,9 @@
 									· 生成中…{/if}
 							</div>
 						</div>
+						{#if isDemoWorkspace && !guidedActive}
+							<button type="button" class="mp-pill-btn" onclick={startGuidedDemo}>引导</button>
+						{/if}
 						<button
 							type="button"
 							class="mp-pill-btn"
@@ -3641,6 +3846,12 @@
 						</div>
 					</div>
 					<div class="topbar-actions">
+						{#if isDemoWorkspace && !guidedActive}
+							<button class="btn-ghost topbar-cmd-btn" type="button" onclick={startGuidedDemo}>
+								<Icon name="message-circle" size={14} />
+								<span class="topbar-action-label">3 分钟引导</span>
+							</button>
+						{/if}
 						{#if busy}
 							<span class="badge-pill accent">思考中…</span>
 						{/if}
@@ -3748,3 +3959,5 @@
 	<Toasts toasts={toasts.toasts} onDismiss={(id) => toasts.remove(id)} />
 	<ConfirmDialog />
 </div>
+
+{@render guidedDemo()}

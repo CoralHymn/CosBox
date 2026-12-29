@@ -260,6 +260,7 @@
 			</button>
 			<textarea
 				class="mp-comp-input"
+				data-chat-input
 				rows="1"
 				enterkeyhint="enter"
 				bind:this={inputEl}
@@ -324,6 +325,7 @@
 		{/if}
 		<textarea
 			class="textarea composer-textarea"
+			data-chat-input
 			rows="2"
 			bind:this={inputEl}
 			placeholder="输入消息…"

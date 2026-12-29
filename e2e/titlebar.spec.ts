@@ -234,10 +234,9 @@ test('Tauri 桌面不初始化 Web 示例剧本；已有示例工作区只作为
 	const context = await browser.newContext({ baseURL });
 	const web = await context.newPage();
 	await web.goto('/');
-	await expect(web.getByRole('heading', { name: 'CosBox' })).toBeVisible();
-	await web.getByRole('button', { name: '开始 3 分钟体验' }).click();
-	await web.getByRole('button', { name: '跳过导览' }).click();
-	await expect(web.getByText('演示剧本')).toBeVisible();
+	await expect(web.getByRole('dialog', { name: 'CosBox 三分钟导览' })).toBeVisible();
+	await web.getByRole('button', { name: '直接进入工作台' }).click();
+	await expect(web.getByText('校庆前夜').first()).toBeVisible();
 
 	// 同一份本地数据在 Tauri 桌面环境重新打开：自动进入当前工作区（示例作为普通工作区），
 	// 不弹介绍、不显示演示剧本 Dock。

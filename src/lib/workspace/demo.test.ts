@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { DemoLlmClient } from '../llm/demo-provider';
 import { STATE_TOOLS } from '../llm/state-tools';
 import { DEFAULT_LLM_CONFIG } from '../llm/types';
-import { DEMO_CHIPS, demoChipDone } from './demo';
+import { DEMO_CHIPS, demoChipDone, demoFeaturesEnabledForRuntime } from './demo';
 
 describe('演示剧本', () => {
+	it('演示功能只在浏览器 WebUI 启用', () => {
+		expect(demoFeaturesEnabledForRuntime(false)).toBe(true);
+		expect(demoFeaturesEnabledForRuntime(true)).toBe(false);
+	});
+
 	it('七个动作与离线模型的分支一一对应', async () => {
 		const client = new DemoLlmClient();
 		const system = [

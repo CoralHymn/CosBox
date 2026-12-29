@@ -21,12 +21,11 @@ export class DemoLlmClient implements LlmClient {
 		messages: ChatMessage[],
 		_config: LlmConfig,
 		signal?: AbortSignal,
-		_onDelta?: (delta: string) => void,
-		_options?: { jsonMode?: boolean }
+		onDelta?: (delta: string) => void,
+		options?: { jsonMode?: boolean; onThinkingDelta?: (delta: string) => void }
 	): Promise<LlmChatResult> {
 		await delay(250, signal);
-		void _onDelta;
-		void _options;
+		void options;
 		const system = messages.find((message) => message.role === 'system')?.content ?? '';
 		// 记忆提取：演示模式不产出真实记忆，返回合法的空结果避免误报解析失败。
 		if (system.includes('CosBox 的长期记忆管理员')) {
@@ -39,11 +38,14 @@ export class DemoLlmClient implements LlmClient {
 			};
 		}
 		const content = buildDemoReply(messages);
+		const thinking = demoThinking(messages);
+		if (thinking !== undefined) await streamText(thinking, options?.onThinkingDelta, signal);
+		await streamText(content, onDelta, signal);
 		return {
 			content,
 			toolCalls: [],
 			usage: demoUsage(messages, content),
-			thinking: demoThinking(messages)
+			thinking
 		};
 	}
 
@@ -74,13 +76,21 @@ export class DemoLlmClient implements LlmClient {
 		tools: readonly StateToolSchema[],
 		_config: LlmConfig,
 		signal?: AbortSignal,
-		_onDelta?: (delta: string) => void,
-		_options?: { forceToolCall?: boolean; jsonMode?: boolean }
+		onDelta?: (delta: string) => void,
+		options?: {
+			forceToolCall?: boolean;
+			jsonMode?: boolean;
+			onThinkingDelta?: (delta: string) => void;
+		}
 	): Promise<LlmChatResult> {
 		await delay(250, signal);
-		void _onDelta;
-		void _options;
-		return buildDemoToolResult(messages, tools);
+		void options;
+		const result = buildDemoToolResult(messages, tools);
+		if (result.thinking !== undefined) {
+			await streamText(result.thinking, options?.onThinkingDelta, signal);
+		}
+		if (result.content !== null) await streamText(result.content, onDelta, signal);
+		return result;
 	}
 }
 
@@ -352,6 +362,19 @@ function buildDemoToolReply(output: string, system = ''): string {
 		return scene ? '换了件黑色卫衣，搬展板不怕蹭脏。' : '嗯，这套很适合现在。';
 	}
 	return '好，我知道了。';
+}
+
+async function streamText(
+	text: string,
+	onDelta: ((delta: string) => void) | undefined,
+	signal?: AbortSignal
+): Promise<void> {
+	if (onDelta === undefined) return;
+	const size = 4;
+	for (let index = 0; index < text.length; index += size) {
+		onDelta(text.slice(index, index + size));
+		await delay(18, signal);
+	}
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

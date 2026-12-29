@@ -28,6 +28,11 @@ export interface DemoMarker {
 	seededAt: number;
 }
 
+/** 演示功能仅限浏览器 WebUI；桌面与移动 Tauri 都不播种、不引导、不展示演示组件。 */
+export function demoFeaturesEnabledForRuntime(isTauriRuntime: boolean): boolean {
+	return !isTauriRuntime;
+}
+
 /** 演示 Dock 的一步：评委点一下，剧本往前走一步。 */
 export interface DemoChip {
 	label: string;
