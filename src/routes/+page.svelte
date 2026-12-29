@@ -19,6 +19,7 @@
 		type PromptSections
 	} from '../lib/context/pipeline';
 	import { summarizeState } from '../lib/context/state-summary';
+	import { excludeFromContext } from '../lib/context/history';
 	import { StorageProvider } from '../lib/storage/storage-provider';
 	import {
 		buildCharaCardV3,
@@ -35,8 +36,10 @@
 		type PromptPreviewResult
 	} from '../lib/llm/chat-service';
 	import {
+		buildCompactedHistory,
 		DEFAULT_COMPACT_THRESHOLD,
 		DEFAULT_KEEP_RECENT,
+		messagesAfterBoundary,
 		type CompactionState
 	} from '../lib/llm/compaction';
 	import { DemoLlmClient } from '../lib/llm/demo-provider';
@@ -258,14 +261,29 @@
 	/** 最近一次成功提取已覆盖的非系统消息数，避免无新消息时重复调用 LLM。 */
 	let lastAutoExtractCount = 0;
 
-	/** 从当前角色档案提取五段提示词，供上下文组装与输入预览复用。 */
+	/** 从当前角色档案提取提示词配置，供上下文组装与输入预览复用。 */
 	function promptOptionsFromProfile(): PromptSections {
+		const profile = settings.profile;
 		return {
-			systemPrompt: settings.profile.systemPrompt ?? undefined,
-			characterPrompt: settings.profile.characterPrompt ?? undefined,
-			userPrompt: settings.profile.userPrompt ?? undefined,
-			worldPrompt: settings.profile.worldPrompt ?? undefined,
-			stylePrompt: settings.profile.stylePrompt ?? undefined
+			systemPrompt: profile.systemPrompt ?? undefined,
+			characterPrompt: profile.characterPrompt ?? undefined,
+			userPrompt: profile.userPrompt ?? undefined,
+			worldPrompt: profile.worldPrompt ?? undefined,
+			stylePrompt: profile.stylePrompt ?? undefined,
+			creatorNotes: profile.creatorNotes ?? undefined,
+			creatorNotesEnabled: profile.creatorNotesEnabled,
+			creatorNotesDepth: profile.creatorNotesDepth,
+			creatorNotesPosition: profile.creatorNotesPosition,
+			creatorNotesOrder: profile.creatorNotesOrder,
+			postHistoryInstructions: profile.postHistoryInstructions ?? undefined,
+			postHistoryInstructionsEnabled: profile.postHistoryInstructionsEnabled,
+			postHistoryInstructionsDepth: profile.postHistoryInstructionsDepth,
+			postHistoryInstructionsPosition: profile.postHistoryInstructionsPosition,
+			postHistoryInstructionsOrder: profile.postHistoryInstructionsOrder,
+			mesExample: profile.mesExample ?? undefined,
+			mesExampleEnabled: profile.mesExampleEnabled,
+			mesExampleDepth: profile.mesExampleDepth,
+			mesExampleOrder: profile.mesExampleOrder
 		};
 	}
 
@@ -2184,13 +2202,21 @@
 			timestamp: Date.now(),
 			worldTime: session.state.schedule.time
 		};
-		const conversation = [...session.conversation, pending];
+		const contextConversation = excludeFromContext([...session.conversation, pending]);
+		const conversation =
+			compactState === null
+				? contextConversation
+				: buildCompactedHistory(
+						compactState.summary,
+						messagesAfterBoundary(contextConversation, compactState.boundaryId)
+					);
 		const input: ContextPipelineInput = {
 			state: session.state,
 			conversation,
 			worldInfo: worldInfo.entries,
 			memories: settings.config.memoryEnabled === false ? [] : memoryStore.entries,
 			memoryLimit: settings.config.memoryInjectLimit ?? DEFAULT_MEMORY_INJECT_LIMIT,
+			enableStateTools: settings.config.allowAiStateTools === true,
 			stateSummaryOptions: editionSummaryOptions,
 			characterName:
 				settings.profile.name ||

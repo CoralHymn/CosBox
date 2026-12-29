@@ -158,7 +158,21 @@ describe('normalizeProfile', () => {
 			characterPrompt: null,
 			userPrompt: null,
 			worldPrompt: null,
-			stylePrompt: null
+			stylePrompt: null,
+			creatorNotes: null,
+			creatorNotesEnabled: true,
+			creatorNotesDepth: 4,
+			creatorNotesPosition: 'after',
+			creatorNotesOrder: 0,
+			postHistoryInstructions: null,
+			postHistoryInstructionsEnabled: true,
+			postHistoryInstructionsDepth: 4,
+			postHistoryInstructionsPosition: 'after',
+			postHistoryInstructionsOrder: 0,
+			mesExample: null,
+			mesExampleEnabled: true,
+			mesExampleDepth: 2,
+			mesExampleOrder: 0
 		});
 	});
 
@@ -183,6 +197,34 @@ describe('normalizeProfile', () => {
 			worldPrompt: '现代都市',
 			stylePrompt: '鲁迅式白描'
 		};
-		expect(normalizeProfile(profile)).toEqual(profile);
+		expect(normalizeProfile(profile)).toMatchObject(profile);
+	});
+
+	it('保留导入提示配置并规整深度、位置与顺序', () => {
+		const profile: AppProfile = {
+			name: '小夜',
+			systemPrompt: null,
+			creatorNotes: '注释',
+			creatorNotesEnabled: false,
+			creatorNotesDepth: -2,
+			creatorNotesPosition: 0,
+			creatorNotesOrder: 3.8,
+			postHistoryInstructions: '后指令',
+			postHistoryInstructionsPosition: 1,
+			mesExample: '<START>{{user}}：你好',
+			mesExampleDepth: Number.NaN,
+			cardMetadata: { custom: '保留' }
+		};
+		expect(normalizeProfile(profile)).toMatchObject({
+			creatorNotes: '注释',
+			creatorNotesEnabled: false,
+			creatorNotesDepth: 0,
+			creatorNotesPosition: 'before',
+			creatorNotesOrder: 3,
+			postHistoryInstructions: '后指令',
+			postHistoryInstructionsPosition: 'after',
+			mesExampleDepth: 2,
+			cardMetadata: { custom: '保留' }
+		});
 	});
 });

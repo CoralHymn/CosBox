@@ -16,6 +16,34 @@ import { findWorldInfoHits, type WorldInfoHit } from './world-info';
 /** 单次请求默认注入的长期记忆条数上限。 */
 export const DEFAULT_MEMORY_INJECT_LIMIT = 5;
 
+/** 提示词插入位置。0 / before 位于消息前，1 / after 位于消息后。 */
+export type PromptInsertionPosition = 'before' | 'after' | 0 | 1;
+
+export const DEFAULT_CREATOR_NOTES_DEPTH = 4;
+export const DEFAULT_POST_HISTORY_DEPTH = 4;
+export const DEFAULT_EXAMPLE_DEPTH = 2;
+
+/** 把导入或界面中的深度规整为非负整数。 */
+export function normalizeInsertionDepth(value: unknown, fallback: number): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
+		return fallback;
+	}
+	return Math.max(0, Math.floor(value));
+}
+
+/** 兼容 SillyTavern 的数字位置与界面使用的字符串位置。 */
+export function normalizeInsertionPosition(value: unknown): 'before' | 'after' {
+	if (value === 0 || value === 'before' || value === 'before_history') {
+		return 'before';
+	}
+	return 'after';
+}
+
+/** 同一插入点的排序值，越小越靠前。 */
+export function normalizeInsertionOrder(value: unknown): number {
+	return typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+}
+
 /** 可组合的角色扮演提示词段落。 */
 export interface PromptSections {
 	/** 系统提示词：回复规则 / 叙事设定；留空时回退到内置默认模板。 */
@@ -28,6 +56,20 @@ export interface PromptSections {
 	worldPrompt?: string | null;
 	/** 风格提示词：期望的文风（如鲁迅、余华的风格）。 */
 	stylePrompt?: string | null;
+	creatorNotes?: string | null;
+	creatorNotesEnabled?: boolean;
+	creatorNotesDepth?: number;
+	creatorNotesPosition?: PromptInsertionPosition;
+	creatorNotesOrder?: number;
+	postHistoryInstructions?: string | null;
+	postHistoryInstructionsEnabled?: boolean;
+	postHistoryInstructionsDepth?: number;
+	postHistoryInstructionsPosition?: PromptInsertionPosition;
+	postHistoryInstructionsOrder?: number;
+	mesExample?: string | null;
+	mesExampleEnabled?: boolean;
+	mesExampleDepth?: number;
+	mesExampleOrder?: number;
 }
 
 /** 上下文管道的输入：当前状态 + 最近对话 + 世界信息。 */
@@ -191,11 +233,109 @@ export const TIME_MARKER_GUIDANCE =
 	'回复正文中严禁出现【世界时间：…】或（周X HH:MM）等任何时间标注格式，' +
 	'需要表达时刻时用自然叙述（如「已经中午了」），并配合 advance_time 工具推进世界时间。';
 
+interface PromptInjection {
+	boundary: number;
+	order: number;
+	priority: number;
+	sequence: number;
+	messages: ChatMessage[];
+}
+
+type PositionedWorldInfoEntry = WorldInfoEntry & {
+	insertionPosition?: PromptInsertionPosition | 'system' | 'before_history' | 'after_history';
+	insertionDepth?: number;
+	insertionOrder?: number;
+};
+
+/** 深度按最终发送消息计算，先统一解析插入点，避免彼此挤动深度。 */
+function injectPromptMessages(
+	messages: ChatMessage[],
+	injections: ReadonlyArray<PromptInjection>
+): ChatMessage[] {
+	if (injections.length === 0) {
+		return messages;
+	}
+	const groups = new Map<number, PromptInjection[]>();
+	for (const injection of injections) {
+		const boundary = Math.max(0, Math.min(messages.length, injection.boundary));
+		const group = groups.get(boundary) ?? [];
+		group.push(injection);
+		groups.set(boundary, group);
+	}
+	const result: ChatMessage[] = [];
+	let cursor = 0;
+	for (const boundary of [...groups.keys()].sort((a, b) => a - b)) {
+		result.push(...messages.slice(cursor, boundary));
+		const group = groups.get(boundary)!;
+		group.sort((a, b) => a.order - b.order || b.priority - a.priority || a.sequence - b.sequence);
+		for (const injection of group) {
+			result.push(...injection.messages);
+		}
+		cursor = boundary;
+	}
+	result.push(...messages.slice(cursor));
+	return result;
+}
+
+/** 计算 ST 风格插入边界：depth 0 在末尾，depth N 距末尾 N 条消息。 */
+function insertionBoundary(
+	messageCount: number,
+	depth: unknown,
+	position: unknown,
+	fallbackDepth: number
+): number {
+	const normalizedDepth = Math.min(messageCount, normalizeInsertionDepth(depth, fallbackDepth));
+	const boundary = messageCount - normalizedDepth;
+	return normalizeInsertionPosition(position) === 'after' ? boundary + 1 : boundary;
+}
+
+/** 解析角色卡示例对话；没有说话人标记时作为一条系统示例保留。 */
+export function parseExampleDialogue(source: string, characterName: string): ChatMessage[] {
+	const blocks = source
+		.replace(/\r\n?/g, '\n')
+		.split(/(?:^|\n)\s*<START>\s*/i)
+		.map((block) => block.trim())
+		.filter((block) => block !== '');
+	const result: ChatMessage[] = [];
+	for (const block of blocks) {
+		const parsed: ChatMessage[] = [];
+		for (const line of block.split('\n')) {
+			const speaker = line.match(/^\s*(\{\{\s*(?:char|user)\s*\}\})\s*[:：]\s?(.*)$/i);
+			if (speaker === null) {
+				if (parsed.length > 0) {
+					const last = parsed[parsed.length - 1]!;
+					last.content += `\n${line}`;
+				} else {
+					parsed.push({ role: 'system', content: line });
+				}
+				continue;
+			}
+			const macro = speaker[1]!.replace(/\s+/g, '').toLowerCase();
+			const role = macro === '{{char}}' ? 'assistant' : 'user';
+			const content = speaker[2]!
+				.replace(/\{\{\s*char\s*\}\}/gi, characterName)
+				.replace(/\{\{\s*user\s*\}\}/gi, '用户');
+			const previous = parsed[parsed.length - 1];
+			if (previous?.role === role) {
+				previous.content += `\n${content}`;
+			} else {
+				parsed.push({ role, content });
+			}
+		}
+		if (parsed.length === 1 && parsed[0]!.role === 'system') {
+			parsed[0]!.content = `【示例对话】\n${parsed[0]!.content}`;
+		}
+		result.push(...parsed);
+	}
+	return result;
+}
+
 /**
  * 组装上下文：
  * 1) 世界信息关键词触发；
  * 2) 状态摘要注入；
- * 3) 历史压缩。
+ * 3) 历史压缩；
+ * 4) 作者注释、历史后指令与示例对话按最终请求深度插入。
  */
 export function buildContext(input: ContextPipelineInput): ContextBundle {
 	// 只展示不给模型的消息（如 /help）不参与历史与世界信息触发。
@@ -222,9 +362,20 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		.reverse()
 		.find((message) => message.role === 'user');
 
+	const worldInfoEntries = input.worldInfo as ReadonlyArray<PositionedWorldInfoEntry>;
+	const positionedWorldInfoIds = new Set(
+		worldInfoEntries
+			.filter(
+				(entry) => entry.insertionPosition !== undefined && entry.insertionPosition !== 'system'
+			)
+			.map((entry) => entry.id)
+	);
+	const systemWorldInfoHits = worldInfoHits.filter(
+		(hit) => !positionedWorldInfoIds.has(hit.entryId)
+	);
 	const worldInfoBlock =
-		worldInfoHits.length > 0
-			? `\n【世界设定】\n${worldInfoHits.map((hit) => `- ${hit.content}`).join('\n')}`
+		systemWorldInfoHits.length > 0
+			? `\n【世界设定】\n${systemWorldInfoHits.map((hit) => `- ${hit.content}`).join('\n')}`
 			: '';
 	const memoryBlock =
 		recalledMemories.length > 0
@@ -301,9 +452,90 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		}
 	}
 
+	const injections: PromptInjection[] = [];
+	let sequence = 0;
+	const addInjection = (
+		content: string | null | undefined,
+		enabled: boolean | undefined,
+		title: string,
+		depth: unknown,
+		position: unknown,
+		order: unknown,
+		fallbackDepth: number,
+		priority = 0,
+		messageList?: ChatMessage[]
+	): void => {
+		if (enabled === false) {
+			return;
+		}
+		const text = content?.trim() ?? '';
+		const injectedMessages =
+			messageList ??
+			(text === '' ? [] : [{ role: 'system' as const, content: `${title}\n${text}` }]);
+		if (injectedMessages.length === 0) {
+			return;
+		}
+		injections.push({
+			boundary: insertionBoundary(messages.length, depth, position, fallbackDepth),
+			order: normalizeInsertionOrder(order),
+			priority,
+			sequence: sequence++,
+			messages: injectedMessages
+		});
+	};
+	addInjection(
+		input.creatorNotes,
+		input.creatorNotesEnabled,
+		'【作者注释】',
+		input.creatorNotesDepth,
+		input.creatorNotesPosition,
+		input.creatorNotesOrder,
+		DEFAULT_CREATOR_NOTES_DEPTH
+	);
+	addInjection(
+		input.postHistoryInstructions,
+		input.postHistoryInstructionsEnabled,
+		'【历史后指令】',
+		input.postHistoryInstructionsDepth,
+		input.postHistoryInstructionsPosition,
+		input.postHistoryInstructionsOrder,
+		DEFAULT_POST_HISTORY_DEPTH
+	);
+	addInjection(
+		input.mesExample,
+		input.mesExampleEnabled,
+		'【示例对话】',
+		input.mesExampleDepth,
+		'before',
+		input.mesExampleOrder,
+		DEFAULT_EXAMPLE_DEPTH,
+		0,
+		parseExampleDialogue(input.mesExample ?? '', name)
+	);
+	for (const hit of worldInfoHits) {
+		if (!positionedWorldInfoIds.has(hit.entryId)) {
+			continue;
+		}
+		const entry = worldInfoEntries.find((candidate) => candidate.id === hit.entryId);
+		if (entry === undefined) {
+			continue;
+		}
+		addInjection(
+			hit.content,
+			true,
+			'【世界设定】',
+			entry.insertionDepth,
+			entry.insertionPosition,
+			entry.insertionOrder,
+			DEFAULT_CREATOR_NOTES_DEPTH,
+			hit.priority
+		);
+	}
+	const injectedMessages = injectPromptMessages(messages, injections);
+
 	return {
 		systemMessage,
-		messages,
+		messages: injectedMessages,
 		stateSummary,
 		worldInfoHits,
 		history: historyResult.messages,

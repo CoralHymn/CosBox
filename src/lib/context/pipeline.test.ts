@@ -8,6 +8,7 @@ import {
 	buildPerTurnToolReminder,
 	buildToolGuidance,
 	defaultSystemPrompt,
+	parseExampleDialogue,
 	TIME_MARKER_GUIDANCE
 } from './pipeline';
 
@@ -531,5 +532,158 @@ describe('buildContext', () => {
 		});
 		expect(bundle.systemMessage).not.toContain('【长期记忆】');
 		expect(bundle.recalledMemories).toEqual([]);
+	});
+});
+
+describe('作者注释与历史后指令', () => {
+	const conversation: ChatMessageView[] = [
+		{ id: 'u1', role: 'user', content: '第一条', timestamp: 1 },
+		{ id: 'a1', role: 'assistant', content: '第二条', timestamp: 2 },
+		{ id: 'u2', role: 'user', content: '第三条', timestamp: 3 },
+		{ id: 'a2', role: 'assistant', content: '第四条', timestamp: 4 }
+	];
+
+	it('作者注释按深度与前后位置插入，关闭时不进入请求', () => {
+		const input = {
+			state: createInitialState(),
+			conversation,
+			worldInfo: [],
+			creatorNotes: '保持语气克制',
+			creatorNotesDepth: 1,
+			creatorNotesPosition: 0 as const
+		};
+		const bundle = buildContext(input);
+		expect(bundle.messages.map((message) => message.content)).toEqual([
+			'第一条',
+			'第二条',
+			'第三条',
+			'【作者注释】\n保持语气克制',
+			'第四条'
+		]);
+		const disabled = buildContext({ ...input, creatorNotesEnabled: false });
+		expect(JSON.stringify(disabled.messages)).not.toContain('保持语气克制');
+	});
+
+	it('历史后指令插入末端，同一点按 order 升序排列', () => {
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation,
+			worldInfo: [],
+			creatorNotes: '作者先',
+			creatorNotesDepth: 0,
+			creatorNotesPosition: 1,
+			creatorNotesOrder: 20,
+			postHistoryInstructions: '后指令后',
+			postHistoryInstructionsDepth: 0,
+			postHistoryInstructionsPosition: 'after',
+			postHistoryInstructionsOrder: 10
+		});
+		expect(bundle.messages.slice(-3).map((message) => message.content)).toEqual([
+			'第四条',
+			'【历史后指令】\n后指令后',
+			'【作者注释】\n作者先'
+		]);
+		const disabled = buildContext({
+			state: createInitialState(),
+			conversation,
+			worldInfo: [],
+			postHistoryInstructions: '后指令后',
+			postHistoryInstructionsEnabled: false
+		});
+		expect(JSON.stringify(disabled.messages)).not.toContain('后指令后');
+	});
+
+	it('世界书条目可离开系统块并按深度插入，未设置位置时保持原行为', () => {
+		const entries: Array<
+			WorldInfoEntry & {
+				insertionPosition?: 0 | 1 | 'before' | 'after' | 'system';
+				insertionDepth?: number;
+				insertionOrder?: number;
+			}
+		> = [
+			{
+				id: 'system',
+				keys: ['第一条'],
+				content: '系统世界设定',
+				enabled: true,
+				priority: 100
+			},
+			{
+				id: 'positioned',
+				keys: ['第一条'],
+				content: '位置世界设定',
+				enabled: true,
+				priority: 90,
+				insertionPosition: 'before',
+				insertionDepth: 2,
+				insertionOrder: 1
+			}
+		];
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation,
+			worldInfo: entries
+		});
+		expect(bundle.systemMessage).toContain('系统世界设定');
+		expect(bundle.systemMessage).not.toContain('位置世界设定');
+		expect(bundle.messages[2]).toMatchObject({
+			role: 'system',
+			content: '【世界设定】\n位置世界设定'
+		});
+	});
+
+	it('示例对话解析为 user 与 assistant 消息并替换角色宏', () => {
+		expect(
+			parseExampleDialogue(
+				'<START>\n{{user}}：你好，{{char}}\n{{char}}：你好，用户\n第二行\n<START>\n{{user}}：再见',
+				'绫音'
+			)
+		).toEqual([
+			{ role: 'user', content: '你好，绫音' },
+			{ role: 'assistant', content: '你好，用户\n第二行' },
+			{ role: 'user', content: '再见' }
+		]);
+	});
+
+	it('示例对话进入上下文且关闭后不进入请求', () => {
+		const input = {
+			state: createInitialState(),
+			conversation,
+			worldInfo: [],
+			mesExample: '<START>\n{{user}}：示例提问\n{{char}}：示例回答',
+			mesExampleDepth: 0
+		};
+		const bundle = buildContext(input);
+		expect(bundle.messages.slice(-2)).toEqual([
+			{ role: 'user', content: '示例提问' },
+			{ role: 'assistant', content: '示例回答' }
+		]);
+		expect(
+			JSON.stringify(buildContext({ ...input, mesExampleEnabled: false }).messages)
+		).not.toContain('示例提问');
+	});
+
+	it('历史压缩与分支编辑后深度仍相对最终发送历史', () => {
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation,
+			worldInfo: [],
+			historyOptions: { maxMessages: 2 },
+			postHistoryInstructions: '贴在压缩后的末尾',
+			postHistoryInstructionsDepth: 0
+		});
+		expect(bundle.compressedCount).toBe(2);
+		expect(bundle.messages.at(-1)?.content).toBe('【历史后指令】\n贴在压缩后的末尾');
+		expect(bundle.messages.at(-2)?.content).toBe('第四条');
+
+		const edited = buildContext({
+			state: createInitialState(),
+			conversation: conversation.slice(0, 2),
+			worldInfo: [],
+			postHistoryInstructions: '贴在编辑后的末尾',
+			postHistoryInstructionsDepth: 0
+		});
+		expect(edited.messages.at(-1)?.content).toBe('【历史后指令】\n贴在编辑后的末尾');
+		expect(edited.messages.at(-2)?.content).toBe('第二条');
 	});
 });

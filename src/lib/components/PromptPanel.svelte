@@ -2,6 +2,7 @@
 	import { defaultSystemPrompt } from '../context/pipeline';
 	import { getEditionRules } from '../platform/edition';
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
+	import Checkbox from './Checkbox.svelte';
 	import PageHeader from './PageHeader.svelte';
 
 	interface Props {
@@ -18,6 +19,20 @@
 	let userPrompt = $state('');
 	let worldPrompt = $state('');
 	let stylePrompt = $state('');
+	let creatorNotes = $state('');
+	let creatorNotesEnabled = $state(true);
+	let creatorNotesDepth = $state(DEFAULT_PROFILE.creatorNotesDepth ?? 4);
+	let creatorNotesPosition = $state<'before' | 'after'>('after');
+	let creatorNotesOrder = $state(0);
+	let postHistoryInstructions = $state('');
+	let postHistoryInstructionsEnabled = $state(true);
+	let postHistoryInstructionsDepth = $state(DEFAULT_PROFILE.postHistoryInstructionsDepth ?? 4);
+	let postHistoryInstructionsPosition = $state<'before' | 'after'>('after');
+	let postHistoryInstructionsOrder = $state(0);
+	let mesExample = $state('');
+	let mesExampleEnabled = $state(true);
+	let mesExampleDepth = $state(DEFAULT_PROFILE.mesExampleDepth ?? 2);
+	let mesExampleOrder = $state(0);
 	let saving = $state(false);
 
 	$effect(() => {
@@ -26,6 +41,28 @@
 		userPrompt = profile.userPrompt ?? '';
 		worldPrompt = profile.worldPrompt ?? '';
 		stylePrompt = profile.stylePrompt ?? '';
+		creatorNotes = profile.creatorNotes ?? '';
+		creatorNotesEnabled = profile.creatorNotesEnabled !== false;
+		creatorNotesDepth = profile.creatorNotesDepth ?? DEFAULT_PROFILE.creatorNotesDepth ?? 4;
+		creatorNotesPosition =
+			profile.creatorNotesPosition === 0 || profile.creatorNotesPosition === 'before'
+				? 'before'
+				: 'after';
+		creatorNotesOrder = profile.creatorNotesOrder ?? 0;
+		postHistoryInstructions = profile.postHistoryInstructions ?? '';
+		postHistoryInstructionsEnabled = profile.postHistoryInstructionsEnabled !== false;
+		postHistoryInstructionsDepth =
+			profile.postHistoryInstructionsDepth ?? DEFAULT_PROFILE.postHistoryInstructionsDepth ?? 4;
+		postHistoryInstructionsPosition =
+			profile.postHistoryInstructionsPosition === 0 ||
+			profile.postHistoryInstructionsPosition === 'before'
+				? 'before'
+				: 'after';
+		postHistoryInstructionsOrder = profile.postHistoryInstructionsOrder ?? 0;
+		mesExample = profile.mesExample ?? '';
+		mesExampleEnabled = profile.mesExampleEnabled !== false;
+		mesExampleDepth = profile.mesExampleDepth ?? DEFAULT_PROFILE.mesExampleDepth ?? 2;
+		mesExampleOrder = profile.mesExampleOrder ?? 0;
 	});
 
 	async function save(): Promise<void> {
@@ -37,7 +74,21 @@
 				characterPrompt: characterPrompt.trim() || null,
 				userPrompt: userPrompt.trim() || null,
 				worldPrompt: worldPrompt.trim() || null,
-				stylePrompt: stylePrompt.trim() || null
+				stylePrompt: stylePrompt.trim() || null,
+				creatorNotes: creatorNotes.trim() || null,
+				creatorNotesEnabled,
+				creatorNotesDepth,
+				creatorNotesPosition,
+				creatorNotesOrder,
+				postHistoryInstructions: postHistoryInstructions.trim() || null,
+				postHistoryInstructionsEnabled,
+				postHistoryInstructionsDepth,
+				postHistoryInstructionsPosition,
+				postHistoryInstructionsOrder,
+				mesExample: mesExample.trim() || null,
+				mesExampleEnabled,
+				mesExampleDepth,
+				mesExampleOrder
 			};
 			await onSaveProfile(next);
 		} finally {
@@ -57,7 +108,21 @@
 				characterPrompt: null,
 				userPrompt: null,
 				worldPrompt: null,
-				stylePrompt: null
+				stylePrompt: null,
+				creatorNotes: null,
+				creatorNotesEnabled: true,
+				creatorNotesDepth: DEFAULT_PROFILE.creatorNotesDepth ?? 4,
+				creatorNotesPosition: 'after',
+				creatorNotesOrder: 0,
+				postHistoryInstructions: null,
+				postHistoryInstructionsEnabled: true,
+				postHistoryInstructionsDepth: DEFAULT_PROFILE.postHistoryInstructionsDepth ?? 4,
+				postHistoryInstructionsPosition: 'after',
+				postHistoryInstructionsOrder: 0,
+				mesExample: null,
+				mesExampleEnabled: true,
+				mesExampleDepth: DEFAULT_PROFILE.mesExampleDepth ?? 2,
+				mesExampleOrder: 0
 			};
 			await onSaveProfile(next);
 		} finally {
@@ -137,6 +202,139 @@
 		</div>
 	</div>
 
+	<div class="card prompt-card">
+		<div class="row-actions prompt-card-head">
+			<h3 class="card-title">作者注释</h3>
+			<Checkbox
+				id="creator-notes-enabled"
+				checked={creatorNotesEnabled}
+				label="启用"
+				onChange={(checked) => (creatorNotesEnabled = checked)}
+			/>
+		</div>
+		<div class="field">
+			<textarea
+				id="prompt-creator-notes"
+				class="textarea prompt-textarea"
+				bind:value={creatorNotes}
+				placeholder="作者注释"></textarea>
+		</div>
+		<div class="grid-3 insertion-fields">
+			<div class="field">
+				<label for="creator-notes-depth">插入深度</label>
+				<input
+					id="creator-notes-depth"
+					class="input"
+					type="number"
+					min="0"
+					bind:value={creatorNotesDepth}
+				/>
+			</div>
+			<div class="field">
+				<label for="creator-notes-position">插入位置</label>
+				<select id="creator-notes-position" class="input" bind:value={creatorNotesPosition}>
+					<option value="before">消息之前</option>
+					<option value="after">消息之后</option>
+				</select>
+			</div>
+			<div class="field">
+				<label for="creator-notes-order">顺序</label>
+				<input
+					id="creator-notes-order"
+					class="input"
+					type="number"
+					bind:value={creatorNotesOrder}
+				/>
+			</div>
+		</div>
+	</div>
+
+	<div class="card prompt-card">
+		<div class="row-actions prompt-card-head">
+			<h3 class="card-title">历史后指令</h3>
+			<Checkbox
+				id="post-history-enabled"
+				checked={postHistoryInstructionsEnabled}
+				label="启用"
+				onChange={(checked) => (postHistoryInstructionsEnabled = checked)}
+			/>
+		</div>
+		<div class="field">
+			<textarea
+				id="prompt-post-history"
+				class="textarea prompt-textarea"
+				bind:value={postHistoryInstructions}
+				placeholder="历史后指令"></textarea>
+		</div>
+		<div class="grid-3 insertion-fields">
+			<div class="field">
+				<label for="post-history-depth">插入深度</label>
+				<input
+					id="post-history-depth"
+					class="input"
+					type="number"
+					min="0"
+					bind:value={postHistoryInstructionsDepth}
+				/>
+			</div>
+			<div class="field">
+				<label for="post-history-position">插入位置</label>
+				<select
+					id="post-history-position"
+					class="input"
+					bind:value={postHistoryInstructionsPosition}
+				>
+					<option value="before">消息之前</option>
+					<option value="after">消息之后</option>
+				</select>
+			</div>
+			<div class="field">
+				<label for="post-history-order">顺序</label>
+				<input
+					id="post-history-order"
+					class="input"
+					type="number"
+					bind:value={postHistoryInstructionsOrder}
+				/>
+			</div>
+		</div>
+	</div>
+
+	<div class="card prompt-card">
+		<div class="row-actions prompt-card-head">
+			<h3 class="card-title">示例对话</h3>
+			<Checkbox
+				id="example-enabled"
+				checked={mesExampleEnabled}
+				label="启用"
+				onChange={(checked) => (mesExampleEnabled = checked)}
+			/>
+		</div>
+		<div class="field">
+			<textarea
+				id="prompt-example"
+				class="textarea prompt-textarea"
+				bind:value={mesExample}
+				placeholder="<START>&#123;&#123;user&#125;&#125;：你好&#123;&#123;char&#125;&#125;：你好"
+			></textarea>
+		</div>
+		<div class="grid-2 insertion-fields">
+			<div class="field">
+				<label for="example-depth">插入深度</label>
+				<input
+					id="example-depth"
+					class="input"
+					type="number"
+					min="0"
+					bind:value={mesExampleDepth}
+				/>
+			</div>
+			<div class="field">
+				<label for="example-order">顺序</label>
+				<input id="example-order" class="input" type="number" bind:value={mesExampleOrder} />
+			</div>
+		</div>
+	</div>
 </div>
 
 <style>
@@ -147,5 +345,14 @@
 
 	.edition-notice {
 		margin: 0 0 12px;
+	}
+
+	.prompt-card-head {
+		justify-content: space-between;
+		margin-bottom: 12px;
+	}
+
+	.insertion-fields {
+		margin-top: 12px;
 	}
 </style>
