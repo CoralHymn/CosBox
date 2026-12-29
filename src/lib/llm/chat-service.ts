@@ -2,6 +2,11 @@ import { addMinutes, formatWorldTime, minutesSinceMidnight } from '../core/state
 import type { CharacterState, ChatMessageView, MessageSegment, WorldTime } from '../core/types';
 import { LlmError } from '../core/errors';
 import { buildContext, type ContextBundle, type ContextPipelineInput } from '../context/pipeline';
+import {
+	extendContextBreakdown,
+	resolveContextBreakdown,
+	type ContextBreakdown
+} from '../context/breakdown';
 import { excludeFromContext } from '../context/history';
 import type { StateSummaryOptions } from '../context/state-summary';
 import {
@@ -14,7 +19,7 @@ import {
 	DEFAULT_KEEP_RECENT,
 	type CompactionState
 } from './compaction';
-import { estimateMessagesTokens, sumUsage } from './model-info';
+import { estimateMessagesTokens, resolveContextWindow, sumUsage } from './model-info';
 import { isDeepSeekModel } from './providers';
 import {
 	executeStateTool,
@@ -64,6 +69,8 @@ export interface DebugLastResponse {
 export interface DebugPromptView {
 	systemMessage: string;
 	messages: ChatMessage[];
+	/** 本次请求的分类上下文统计（预览与实际发送共用同一套估算）。 */
+	breakdown?: ContextBreakdown;
 	request?: DebugRequestInfo;
 	lastResponse?: DebugLastResponse;
 }
@@ -206,6 +213,12 @@ export class ChatService {
 		let usage: TokenUsage | undefined;
 		let compaction: CompactionState | null = options.compaction?.state ?? null;
 		let decisionDebug: DecisionDebugView | null = null;
+		const contextWindow = resolveContextWindow(config.modelContextWindow, config.model);
+		// 与页面预览一致：启用状态工具且提供工具执行上下文时，工具声明随请求发送。
+		const toolDefinitions =
+			options.tools !== undefined && options.tools.length > 0 && options.toolContext !== undefined
+				? options.tools
+				: [];
 
 		// 1) 按当前压缩状态组装「本次发送的历史」；无状态 = 完整历史。
 		let sendHistory = this.buildSendHistory(input.conversation, compaction);
@@ -216,7 +229,9 @@ export class ChatService {
 			const bundle = buildContext({
 				...input,
 				conversation: sendHistory,
-				historyOptions: { maxMessages: Math.max(1, sendHistory.length) }
+				historyOptions: { maxMessages: Math.max(1, sendHistory.length) },
+				toolDefinitions,
+				contextWindow
 			});
 			const estimated = estimateMessagesTokens([
 				{ role: 'system', content: bundle.systemMessage },
@@ -242,7 +257,9 @@ export class ChatService {
 		let bundle = buildContext({
 			...input,
 			conversation: sendHistory,
-			historyOptions: { maxMessages: Math.max(1, sendHistory.length) }
+			historyOptions: { maxMessages: Math.max(1, sendHistory.length) },
+			toolDefinitions,
+			contextWindow
 		});
 		let messages: ChatMessage[] = [
 			{ role: 'system', content: bundle.systemMessage },
@@ -429,7 +446,11 @@ export class ChatService {
 							options.onMetric?.('reply.empty');
 						}
 						options.onPhase?.(null);
-						debug = { ...debug, lastResponse: buildLastResponse(result) };
+						debug = {
+							...debug,
+							breakdown: bundle.breakdown,
+							lastResponse: buildLastResponse(result)
+						};
 						return {
 							reply: finalReply,
 							protocolContent: result.content ?? '',
@@ -514,8 +535,22 @@ export class ChatService {
 						state: options.toolContext.getState(),
 						conversation: sendHistory,
 						toolFeedback: `【工具执行反馈】以下工具已成功调用并立即生效，当前状态已同步更新：\n${feedbackLines.join('\n')}`,
-						historyOptions: { maxMessages: Math.max(1, sendHistory.length) }
+						historyOptions: { maxMessages: Math.max(1, sendHistory.length) },
+						toolDefinitions,
+						contextWindow
 					});
+					// 实际请求还包含工具轮次追加的 assistant/tool 消息；在基础统计上追加，
+					// 避免重复计算基础系统消息与历史。
+					const baseBreakdown =
+						bundle.breakdown ??
+						resolveContextBreakdown(bundle, { contextWindow, toolDefinitions });
+					bundle = {
+						...bundle,
+						breakdown: extendContextBreakdown(baseBreakdown, {
+							messages: toolTurns,
+							contextWindow
+						})
+					};
 					messages = [{ role: 'system', content: bundle.systemMessage }, ...messages.slice(1)];
 				}
 				options.onPhase?.(null);
@@ -524,7 +559,7 @@ export class ChatService {
 					protocolContent: '',
 					bundle,
 					executedTools,
-					debug,
+					debug: { ...debug, breakdown: bundle.breakdown },
 					usage,
 					compaction,
 					thinking: undefined,
@@ -559,7 +594,11 @@ export class ChatService {
 				}
 			}
 		}
-		debug = { ...debug, lastResponse: buildLastResponse(result) };
+		debug = {
+			...debug,
+			breakdown: bundle.breakdown,
+			lastResponse: buildLastResponse(result)
+		};
 		if (options.enableDecisionConfirm === true && executedTools.length === 0) {
 			options.onPhase?.('正在检查状态是否需要同步…');
 			options.onMetric?.('decision.triggered');
