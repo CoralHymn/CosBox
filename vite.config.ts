@@ -216,6 +216,8 @@ function warmupFirstRequest(): Plugin {
 
 export default defineConfig({
 	plugins: [sveltekit(), llmRelay(), warmupFirstRequest()],
+	// Vitest runs Svelte components in jsdom; resolve the client build there.
+	resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
 	optimizeDeps: {
 		// 预打包清单：全部静态导入依赖 + svelte 子路径（组件编译产物会 import
 		// svelte/internal 等）+ Tauri 动态导入包。不列出的话，首屏模块加载时会
