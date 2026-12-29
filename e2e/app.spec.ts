@@ -1042,6 +1042,42 @@ test('开发者预览：展示输入框内容点击发送将发送给 AI 的完�
 	await expect(page.locator('.prompt-modal').getByText(/将以斜杠命令执行/)).toBeVisible();
 });
 
+test('作者注释预览与实际请求按相同深度和顺序发送', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openTab(page, 'prompts');
+	await page.locator('#prompt-creator-notes').fill('预览作者注释');
+	await page.locator('#creator-notes-depth').fill('0');
+	await page.locator('#creator-notes-position').selectOption('after');
+	await page.locator('#creator-notes-order').fill('20');
+	await page.locator('#prompt-post-history').fill('预览历史后指令');
+	await page.locator('#post-history-depth').fill('0');
+	await page.locator('#post-history-position').selectOption('after');
+	await page.locator('#post-history-order').fill('10');
+	await page.getByRole('button', { name: '保存提示词' }).click();
+	await expect(page.getByText('提示词已保存')).toBeVisible();
+
+	await openSettings(page, 'profile');
+	await page.locator('#dev-mode-enabled').check();
+	await expect(page.getByText('开发者功能已开启')).toBeVisible();
+	await openTab(page, 'chat');
+	await page.getByPlaceholder(/输入消息/).fill('早上好');
+	await page.getByRole('button', { name: '预览提示词' }).click();
+	const previewModal = page.locator('.prompt-modal');
+	const previewParts = await previewModal.locator('.prompt-modal-body pre').allTextContents();
+	const previewText = previewParts.join('\n');
+	expect(previewText).toContain('【历史后指令】\n预览历史后指令');
+	expect(previewText).toContain('【作者注释】\n预览作者注释');
+	expect(previewText.indexOf('【历史后指令】')).toBeLessThan(previewText.indexOf('【作者注释】'));
+	await previewModal.getByRole('button', { name: '关闭' }).click();
+
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	await expect(page.locator('.message.assistant').last()).toBeVisible();
+	await page.getByRole('button', { name: '开发者：查看最近一次完整提示词' }).click();
+	const actualParts = await page.locator('.prompt-modal-body pre').allTextContents();
+	expect(actualParts).toEqual(previewParts);
+});
+
 test('地点库与衣柜可维护并反映到状态', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);

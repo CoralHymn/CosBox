@@ -1607,7 +1607,13 @@ describe('ChatService', () => {
 			usage,
 			bundle
 		} = await service.generateReply(
-			{ state: createInitialState(), conversation, worldInfo: [] },
+			{
+				state: createInitialState(),
+				conversation,
+				worldInfo: [],
+				postHistoryInstructions: '压缩后仍贴在末尾',
+				postHistoryInstructionsDepth: 0
+			},
 			config,
 			{ compaction }
 		);
@@ -1616,6 +1622,7 @@ describe('ChatService', () => {
 		expect(resultState?.summary).toBe('延续摘要');
 		expect(resultState?.boundaryId).toBe('5');
 		expect(bundle.messages.some((message) => message.content.includes('延续摘要'))).toBe(true);
+		expect(bundle.messages.at(-1)?.content).toBe('【历史后指令】\n压缩后仍贴在末尾');
 		expect(usage).toEqual({ promptTokens: 150, completionTokens: 30, cachedTokens: 5 });
 	});
 

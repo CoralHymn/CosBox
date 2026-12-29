@@ -2,7 +2,16 @@ import { SvelteSet } from 'svelte/reactivity';
 import { ensureModelServiceBindings } from '../llm/model-services';
 import { normalizeLlmConfig } from '../llm/providers';
 import { DEFAULT_LLM_CONFIG, type LlmConfig } from '../llm/types';
-import { defaultSystemPrompt } from '../context/pipeline';
+import {
+	defaultSystemPrompt,
+	DEFAULT_CREATOR_NOTES_DEPTH,
+	DEFAULT_EXAMPLE_DEPTH,
+	DEFAULT_POST_HISTORY_DEPTH,
+	normalizeInsertionDepth,
+	normalizeInsertionOrder,
+	normalizeInsertionPosition,
+	type PromptInsertionPosition
+} from '../context/pipeline';
 import { DEFAULT_SYNC_SETTINGS, type SyncSettings } from '../sync/types';
 import {
 	DEFAULT_THEME_CONFIG,
@@ -17,7 +26,7 @@ import {
 import type { KvStore } from '../db/repository';
 import type { ScopedKv } from '../db/scoped-kv';
 
-/** 应用级角色档案：名字 + 五段提示词配置。 */
+/** 应用级角色档案：名字、五段提示词与导入提示配置。 */
 export interface AppProfile {
 	name: string;
 	/**
@@ -33,8 +42,25 @@ export interface AppProfile {
 	worldPrompt?: string | null;
 	/** 风格提示词：期望的文风（如鲁迅、余华的风格）。 */
 	stylePrompt?: string | null;
-	/** 角色卡原始元数据，仅用于兼容字段往返，不进入模型上下文。 */
+	/** 作者注释：按深度插入角色扮演历史。 */
+	creatorNotes?: string | null;
+	creatorNotesEnabled?: boolean;
+	creatorNotesDepth?: number;
+	creatorNotesPosition?: PromptInsertionPosition;
+	/** 角色卡原始扩展字段，供完整往返。 */
 	cardMetadata?: Record<string, unknown>;
+	creatorNotesOrder?: number;
+	/** 历史后指令：按深度插入最近对话之后。 */
+	postHistoryInstructions?: string | null;
+	postHistoryInstructionsEnabled?: boolean;
+	postHistoryInstructionsDepth?: number;
+	postHistoryInstructionsPosition?: PromptInsertionPosition;
+	postHistoryInstructionsOrder?: number;
+	/** 示例对话：支持 <START> 与 {{user}} / {{char}} 标记。 */
+	mesExample?: string | null;
+	mesExampleEnabled?: boolean;
+	mesExampleDepth?: number;
+	mesExampleOrder?: number;
 }
 
 /** 应用级键：模型服务 / 同步设置 / 主题颜色（不随工作区切换）。 */
@@ -55,7 +81,21 @@ export const DEFAULT_PROFILE: AppProfile = {
 	characterPrompt: null,
 	userPrompt: null,
 	worldPrompt: null,
-	stylePrompt: null
+	stylePrompt: null,
+	creatorNotes: null,
+	creatorNotesEnabled: true,
+	creatorNotesDepth: 4,
+	creatorNotesPosition: 'after',
+	creatorNotesOrder: 0,
+	postHistoryInstructions: null,
+	postHistoryInstructionsEnabled: true,
+	postHistoryInstructionsDepth: 4,
+	postHistoryInstructionsPosition: 'after',
+	postHistoryInstructionsOrder: 0,
+	mesExample: null,
+	mesExampleEnabled: true,
+	mesExampleDepth: 2,
+	mesExampleOrder: 0
 };
 
 /** 把任意存档档案规整为完整 AppProfile（老存档自动补齐新字段）。 */
@@ -68,6 +108,28 @@ export function normalizeProfile(profile: AppProfile): AppProfile {
 		userPrompt: profile.userPrompt ?? null,
 		worldPrompt: profile.worldPrompt ?? null,
 		stylePrompt: profile.stylePrompt ?? null,
+		creatorNotes: profile.creatorNotes ?? null,
+		creatorNotesEnabled: profile.creatorNotesEnabled !== false,
+		creatorNotesDepth: normalizeInsertionDepth(
+			profile.creatorNotesDepth,
+			DEFAULT_CREATOR_NOTES_DEPTH
+		),
+		creatorNotesPosition: normalizeInsertionPosition(profile.creatorNotesPosition),
+		creatorNotesOrder: normalizeInsertionOrder(profile.creatorNotesOrder),
+		postHistoryInstructions: profile.postHistoryInstructions ?? null,
+		postHistoryInstructionsEnabled: profile.postHistoryInstructionsEnabled !== false,
+		postHistoryInstructionsDepth: normalizeInsertionDepth(
+			profile.postHistoryInstructionsDepth,
+			DEFAULT_POST_HISTORY_DEPTH
+		),
+		postHistoryInstructionsPosition: normalizeInsertionPosition(
+			profile.postHistoryInstructionsPosition
+		),
+		postHistoryInstructionsOrder: normalizeInsertionOrder(profile.postHistoryInstructionsOrder),
+		mesExample: profile.mesExample ?? null,
+		mesExampleEnabled: profile.mesExampleEnabled !== false,
+		mesExampleDepth: normalizeInsertionDepth(profile.mesExampleDepth, DEFAULT_EXAMPLE_DEPTH),
+		mesExampleOrder: normalizeInsertionOrder(profile.mesExampleOrder),
 		...(profile.cardMetadata !== null &&
 		typeof profile.cardMetadata === 'object' &&
 		!Array.isArray(profile.cardMetadata)
