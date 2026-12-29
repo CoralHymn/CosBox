@@ -22,6 +22,16 @@ import {
 /** 决策来源：Jev 专业决策模型 / 未配置 Key / 请求失败。 */
 export type DecisionSource = 'jev' | 'unconfigured' | 'error';
 
+export type StateConfirmationStatus =
+	'unsupported' | 'no_tools' | 'completed' | 'partial_error' | 'error';
+
+/** 状态确认阶段的结构化诊断。 */
+export interface StateConfirmationDiagnostic {
+	status: StateConfirmationStatus;
+	/** 失败原因；没有失败时为 null。 */
+	error: string | null;
+}
+
 /** 状态决策的调试视图：发给 Jev 的请求、返回的概率与工具执行数据。 */
 export interface DecisionDebugView {
 	source: DecisionSource;
@@ -36,7 +46,7 @@ export interface DecisionDebugView {
 	response?: unknown;
 	error?: string;
 	/** 判定需要后，由智能体执行的工具环节（请求消息、调用数据与执行反馈）。 */
-	confirmation?: {
+	confirmation?: StateConfirmationDiagnostic & {
 		messages: ChatMessage[];
 		toolCalls: ToolCall[];
 		executed: ExecutedToolCall[];
@@ -280,11 +290,13 @@ export async function runStateConfirmation(input: {
 	onMetric?: (name: string) => void;
 	/** 文本形式工具调用双通道（缺省开启）。 */
 	textToolFallback?: boolean;
-}): Promise<{
-	messages: ChatMessage[];
-	toolCalls: ToolCall[];
-	executed: ExecutedToolCall[];
-}> {
+}): Promise<
+	StateConfirmationDiagnostic & {
+		messages: ChatMessage[];
+		toolCalls: ToolCall[];
+		executed: ExecutedToolCall[];
+	}
+> {
 	const messages: ChatMessage[] = [
 		{
 			role: 'system',
@@ -298,15 +310,47 @@ export async function runStateConfirmation(input: {
 	];
 	const toolCalls: ToolCall[] = [];
 	const executed: ExecutedToolCall[] = [];
+	const toolErrors: string[] = [];
+	let requestError: string | null = null;
 	const maxTurns = input.maxTurns ?? 3;
+	const diagnostic = (): StateConfirmationDiagnostic => {
+		const errors = [...toolErrors, ...(requestError === null ? [] : [requestError])];
+		if (errors.length === 0) {
+			return {
+				status: toolCalls.length === 0 ? 'no_tools' : 'completed',
+				error: null
+			};
+		}
+		const succeeded = executed.some((tool) => !isToolErrorOutput(tool.output));
+		return {
+			status: succeeded ? 'partial_error' : 'error',
+			error: errors.join('；')
+		};
+	};
+	const resultWithDiagnostic = () => ({ messages, toolCalls, executed, ...diagnostic() });
 	if (input.client.chatWithTools === undefined) {
-		return { messages, toolCalls, executed };
+		return {
+			...resultWithDiagnostic(),
+			status: 'unsupported',
+			error: '当前模型客户端不支持工具调用'
+		};
+	}
+	if (input.tools.length === 0 || maxTurns < 1) {
+		return {
+			...resultWithDiagnostic(),
+			status: 'unsupported',
+			error: input.tools.length === 0 ? '未提供状态工具' : '确认阶段未允许执行工具轮次'
+		};
 	}
 	for (let turn = 0; turn < maxTurns; turn += 1) {
 		let result;
 		try {
 			result = await input.client.chatWithTools(messages, input.tools, input.config, input.signal);
-		} catch {
+		} catch (err) {
+			if (input.signal?.aborted === true) {
+				throw err;
+			}
+			requestError = `确认模型请求失败：${err instanceof Error ? err.message : '未知错误'}`;
 			break;
 		}
 		// 双通道（护栏：结构化 tool_calls 永远优先）：完全没有结构化调用时才
@@ -328,6 +372,7 @@ export async function runStateConfirmation(input: {
 			const outcome = await executeStateTool(input.tools, call, input.toolContext);
 			input.onToolResult?.(outcome);
 			if (isToolErrorOutput(outcome.output)) {
+				toolErrors.push(`[${outcome.name}] ${outcome.output}`);
 				input.onMetric?.('tool.execution_error');
 			}
 			executed.push(outcome);
@@ -351,5 +396,5 @@ export async function runStateConfirmation(input: {
 			...toolMessages
 		);
 	}
-	return { messages, toolCalls, executed };
+	return resultWithDiagnostic();
 }

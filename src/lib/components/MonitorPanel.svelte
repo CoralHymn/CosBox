@@ -40,7 +40,22 @@
 		'judge.no_change': '状态判断：无需变更',
 		'reply.empty': '空回复',
 		'reply.finish_length': '正文被 Max Tokens 截断',
-		'compaction.triggered': '上下文压缩触发'
+		'compaction.triggered': '上下文压缩触发',
+		'memory.extract.attempted': '记忆提取请求',
+		'memory.extract.succeeded': '记忆提取成功',
+		'memory.extract.failed': '记忆提取失败',
+		'memory.extract.candidates': '提取候选条数',
+		'memory.extract.imported': '导入记忆条数',
+		'memory.extract.duplicate': '跳过重复条数',
+		'memory.extract.conflict': '发现记忆冲突',
+		'memory.extract.undo': '撤销自动提取条数',
+		'memory.inject.recalled': '记忆注入条数',
+		'memory.inject.conflict_suppressed': '冲突记忆抑制',
+		'memory.inject.expired_suppressed': '过期记忆抑制',
+		'decision.confirmation_error': '状态补执行请求失败',
+		'decision.confirmation_unsupported': '状态补执行不受支持',
+		'decision.no_tool': '状态确认未发出调用',
+		'decision.partial_error': '状态补执行部分失败'
 	};
 
 	function labelOf(name: string): string {
@@ -101,10 +116,7 @@
 </script>
 
 <div class="panel content-panel">
-	<PageHeader
-		title="监控"
-		badge={`${turns.length} 轮样本`}
-	>
+	<PageHeader title="监控" badge={`${turns.length} 轮样本`}>
 		{#snippet actions()}
 			<button class="btn btn-small" onclick={onReset}>清空数据</button>
 		{/snippet}
@@ -150,6 +162,9 @@
 							>{labelOf(event.name)}</span
 						>
 						<span class="muted event-key">{event.name}</span>
+						{#if event.detail !== undefined && event.detail !== ''}
+							<span class="event-detail">{event.detail}</span>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -207,5 +222,13 @@
 	}
 	.event-key {
 		font-size: 11px;
+	}
+	.event-detail {
+		min-width: 0;
+		color: var(--text-faint);
+		font-size: 11px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>

@@ -58,6 +58,8 @@
 		onRetry: (id: string) => void;
 		/** 手动触发决策模型状态补执行（判断 + 补执行工具）。 */
 		onConfirmState: (id: string) => void;
+		/** 打开状态编辑器，供自动更新失败后人工纠正。 */
+		onOpenStateEditor: () => void;
 		/** 切换到指定分支 tip。 */
 		onSwitchBranch: (tipId: string) => void;
 		/** 打断生成（busy 时发送按钮变为「停止」）。 */
@@ -101,6 +103,7 @@
 		allowStateTools,
 		onRetry,
 		onConfirmState,
+		onOpenStateEditor,
 		onSwitchBranch,
 		onStop,
 		demo = null,
@@ -274,6 +277,21 @@
 		}
 	}
 
+	function confirmationStatus(status: string): string {
+		switch (status) {
+			case 'unsupported':
+				return '当前客户端不支持工具调用';
+			case 'no_tools':
+				return '确认模型未发出工具调用';
+			case 'partial_error':
+				return '部分状态更新失败';
+			case 'error':
+				return '状态更新失败';
+			default:
+				return '状态更新完成';
+		}
+	}
+
 	/** 复制完整提示词到剪贴板（含 system 与工具调用）。 */
 	async function copyModal(): Promise<void> {
 		if (modal === null || !('view' in modal)) {
@@ -435,6 +453,26 @@
 									<pre>{JSON.stringify(modal.decision.response, null, 2)}</pre>
 								{/if}
 								{#if modal.decision.confirmation !== undefined}
+									<p class="muted" style="margin: 12px 0 4px;">
+										补执行诊断：{confirmationStatus(modal.decision.confirmation.status)}
+									</p>
+									{#if modal.decision.confirmation.status !== 'completed'}
+										<p
+											role="alert"
+											style="margin: 6px 0; color: var(--err); white-space: pre-wrap;"
+										>
+											{modal.decision.confirmation.error}
+										</p>
+										<button
+											class="btn btn-small"
+											onclick={() => {
+												modal = null;
+												onOpenStateEditor();
+											}}
+										>
+											手动纠正状态
+										</button>
+									{/if}
 									<p class="muted" style="margin: 12px 0 4px;">确认阶段的工具调用：</p>
 									<pre>{JSON.stringify(modal.decision.confirmation.toolCalls, null, 2)}</pre>
 									<p class="muted" style="margin: 10px 0 4px;">工具执行结果：</p>

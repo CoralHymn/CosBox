@@ -22,6 +22,8 @@ export interface TurnSample {
 export interface MetricEvent {
 	t: number;
 	name: string;
+	/** 本地诊断详情，如本次注入的记忆内容；不参与计数。 */
+	detail?: string;
 }
 
 /** 监控面板持久化数据。 */
@@ -94,7 +96,9 @@ export function createMetricsStore(kv: KvStore) {
 						typeof event === 'object' &&
 						event !== null &&
 						typeof (event as MetricEvent).t === 'number' &&
-						typeof (event as MetricEvent).name === 'string'
+						typeof (event as MetricEvent).name === 'string' &&
+						((event as MetricEvent).detail === undefined ||
+							typeof (event as MetricEvent).detail === 'string')
 				);
 			}
 		} catch {
@@ -102,10 +106,14 @@ export function createMetricsStore(kv: KvStore) {
 		}
 	}
 
-	/** 计数器 +1，并追加一条事件流水。 */
-	function record(name: string): void {
-		counters = { ...counters, [name]: (counters[name] ?? 0) + 1 };
-		events = [...events.slice(-(MAX_EVENTS - 1)), { t: Date.now(), name }];
+	/** 计数器累加，并追加一条事件流水；amount 用于记录候选条数等批量指标。 */
+	function record(name: string, detail?: string, amount = 1): void {
+		const increment = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+		counters = { ...counters, [name]: (counters[name] ?? 0) + increment };
+		events = [
+			...events.slice(-(MAX_EVENTS - 1)),
+			{ t: Date.now(), name, ...(detail !== undefined ? { detail } : {}) }
+		];
 		schedulePersist();
 	}
 

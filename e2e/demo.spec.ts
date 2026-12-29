@@ -57,6 +57,8 @@ test('桌面 Web：发布式导演层与真实 CosBox 六段流程', async ({ pa
 		.getByRole('button', { name: '记忆', exact: true })
 		.click();
 	await expect(page.getByRole('heading', { name: '长期记忆' })).toBeVisible();
+	await expect(page.getByText('记忆在工作区内共享，不随对话分支回滚。')).toBeVisible();
+	await expect(page.getByRole('heading', { name: '本地诊断' })).toBeVisible();
 	await continueScene(page);
 
 	await expectScene(page, '模型是能力，不是主角');

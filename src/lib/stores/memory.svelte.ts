@@ -1,5 +1,6 @@
 import { findDuplicateMemory } from '../memory/dedupe';
-import type { ExtractedMemory, MemoryEntry } from '../memory/types';
+import { memoriesConflict } from '../memory/conflicts';
+import type { ExtractedMemory, MemoryEntry, MemoryExtractionProvenance } from '../memory/types';
 import { newId } from '../utils/id';
 import type { MemoryStore } from '../db/repository';
 
@@ -16,12 +17,26 @@ export interface MemoryDraft {
 export interface MemoryImportResult {
 	imported: number;
 	skipped: number;
+	/** 新导入条目与既有记忆的冲突，供 UI 提示人工核对。 */
+	conflicts: Array<{ incomingId: string; existingId: string }>;
+}
+
+/** 单次自动提取的可撤销元信息。 */
+export interface AutoExtractionUndo {
+	extractionId: string;
+	count: number;
 }
 
 /** 记忆 store：长期记忆的加载、增删改、置顶与 LLM 提取结果导入。 */
 export function createMemoryStore(repo: MemoryStore) {
 	let entries = $state<MemoryEntry[]>([]);
 	let loaded = $state(false);
+	let lastTimestamp = 0;
+
+	function nextTimestamp(): number {
+		lastTimestamp = Math.max(Date.now(), lastTimestamp + 1);
+		return lastTimestamp;
+	}
 
 	/** 去空白并去重（保持顺序）。 */
 	function uniqueNonEmpty(values: ReadonlyArray<string>): string[] {
@@ -39,6 +54,12 @@ export function createMemoryStore(repo: MemoryStore) {
 				b.updatedAt - a.updatedAt
 		)
 	);
+	const lastAutoExtraction = $derived.by(() => {
+		const batches = entries.filter(
+			(entry) => entry.source === 'extract' && entry.extractionId !== undefined
+		);
+		return batches.sort((a, b) => b.createdAt - a.createdAt)[0];
+	});
 
 	/** 从本地库加载全部记忆。 */
 	async function load(): Promise<void> {
@@ -48,7 +69,7 @@ export function createMemoryStore(repo: MemoryStore) {
 
 	/** 手动添加一条记忆（返回新条目）。 */
 	async function add(draft: MemoryDraft): Promise<MemoryEntry> {
-		const now = Date.now();
+		const now = nextTimestamp();
 		const entry: MemoryEntry = {
 			id: newId(),
 			content: draft.content.trim(),
@@ -100,11 +121,11 @@ export function createMemoryStore(repo: MemoryStore) {
 			return;
 		}
 		const updated: MemoryEntry[] = targets.map((entry) => ({
-				...entry,
-				lastUsedAt: now,
-				useCount: entry.useCount + 1,
-				updatedAt: entry.updatedAt
-			}));
+			...entry,
+			lastUsedAt: now,
+			useCount: entry.useCount + 1,
+			updatedAt: entry.updatedAt
+		}));
 		entries = entries.map(
 			(entry) => updated.find((candidate) => candidate.id === entry.id) ?? entry
 		);
@@ -116,10 +137,12 @@ export function createMemoryStore(repo: MemoryStore) {
 	 * 返回导入/跳过数量，供 UI 提示。
 	 */
 	async function importExtracted(
-		items: ReadonlyArray<ExtractedMemory>
+		items: ReadonlyArray<ExtractedMemory>,
+		provenance: MemoryExtractionProvenance = {}
 	): Promise<MemoryImportResult> {
-		const now = Date.now();
+		const now = nextTimestamp();
 		const fresh: MemoryEntry[] = [];
+		const conflicts: MemoryImportResult['conflicts'] = [];
 		let skipped = 0;
 		for (const item of items) {
 			if (item.content.trim() === '') {
@@ -129,7 +152,7 @@ export function createMemoryStore(repo: MemoryStore) {
 				skipped += 1;
 				continue;
 			}
-			fresh.push({
+			const entry: MemoryEntry = {
 				id: newId(),
 				content: item.content.trim(),
 				category: item.category.trim() || '其他',
@@ -140,14 +163,46 @@ export function createMemoryStore(repo: MemoryStore) {
 				createdAt: now,
 				updatedAt: now,
 				lastUsedAt: 0,
-				useCount: 0
-			});
+				useCount: 0,
+				...(provenance.sourceMessageIds !== undefined
+					? { sourceMessageIds: [...provenance.sourceMessageIds] }
+					: {}),
+				...(provenance.sourceMessageAt !== undefined
+					? { sourceMessageAt: provenance.sourceMessageAt }
+					: {}),
+				...(provenance.sourceExcerpt !== undefined
+					? { sourceExcerpt: provenance.sourceExcerpt }
+					: {}),
+				...(provenance.automatic === true && provenance.extractionId !== undefined
+					? { extractionId: provenance.extractionId }
+					: {})
+			};
+			for (const existing of [...entries, ...fresh]) {
+				if (memoriesConflict(entry, existing)) {
+					conflicts.push({ incomingId: entry.id, existingId: existing.id });
+				}
+			}
+			fresh.push(entry);
 		}
 		if (fresh.length > 0) {
 			entries = [...entries, ...fresh];
 			await repo.bulkPut(fresh);
 		}
-		return { imported: fresh.length, skipped };
+		return { imported: fresh.length, skipped, conflicts };
+	}
+
+	/** 撤销最近一次自动提取；手动提取与更早批次不受影响。 */
+	async function undoLastAutoExtraction(): Promise<AutoExtractionUndo | null> {
+		const latest = lastAutoExtraction;
+		if (latest?.extractionId === undefined) {
+			return null;
+		}
+		const targets = entries.filter((entry) => entry.extractionId === latest.extractionId);
+		for (const target of targets) {
+			await repo.remove(target.id);
+		}
+		entries = entries.filter((entry) => entry.extractionId !== latest.extractionId);
+		return { extractionId: latest.extractionId, count: targets.length };
 	}
 
 	return {
@@ -160,12 +215,16 @@ export function createMemoryStore(repo: MemoryStore) {
 		get loaded() {
 			return loaded;
 		},
+		get lastAutoExtraction() {
+			return lastAutoExtraction;
+		},
 		load,
 		add,
 		update,
 		remove,
 		togglePinned,
 		markUsed,
-		importExtracted
+		importExtracted,
+		undoLastAutoExtraction
 	};
 }

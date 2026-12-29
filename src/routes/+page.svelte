@@ -60,8 +60,16 @@
 		type GeneratorKind
 	} from '../lib/llm/generator';
 	import { estimateMessagesTokens, resolveContextWindow } from '../lib/llm/model-info';
-	import { extractMemoriesFromConversation } from '../lib/memory/extract';
-	import type { ExtractedMemory, MemoryEntry } from '../lib/memory/types';
+	import {
+		extractMemoriesFromConversation,
+		memoryExtractionProvenance
+	} from '../lib/memory/extract';
+	import type {
+		ExtractedMemory,
+		MemoryEntry,
+		MemoryExtractionProvenance
+	} from '../lib/memory/types';
+	import { newId } from '../lib/utils/id';
 	import { sanitizeAssistantText } from '../lib/llm/message-time';
 	import { createLlmClient } from '../lib/llm/client';
 	import { findProviderPreset } from '../lib/llm/providers';
@@ -273,6 +281,8 @@
 	let memoryExtracting = $state(false);
 	/** 最近一次成功提取已覆盖的非系统消息数，避免无新消息时重复调用 LLM。 */
 	let lastAutoExtractCount = 0;
+	/** 手动提取候选待导入时保留来源，避免 UI 停留期间对话继续变化。 */
+	let pendingMemoryProvenance = $state<MemoryExtractionProvenance | null>(null);
 
 	/** 从当前角色档案提取提示词配置，供上下文组装与输入预览复用。 */
 	function promptOptionsFromProfile(): PromptSections {
@@ -1720,6 +1730,9 @@
 		);
 		debugPrompt = debug;
 		lastDecisionDebug = decisionDebug;
+		if (decisionDebug?.confirmation?.error != null) {
+			toasts.error(`状态补执行失败：${decisionDebug.confirmation.error}`);
+		}
 		const keptRecent = bundle.history.filter((message) => message.id !== 'context-summary').length;
 		lastContext = { bundle, usage: usage ?? null, compaction, keptRecent };
 		void persistCurrentContextUsage();
@@ -1858,9 +1871,28 @@
 		}
 		// 记忆：标记本次召回注入的条目（供排序衰减），并按设置后台自动提取新事实。
 		if (bundle.recalledMemories.length > 0) {
+			metrics.record(
+				'memory.inject.recalled',
+				bundle.recalledMemories.map((entry) => `${entry.id}:${entry.content}`).join(' | '),
+				bundle.recalledMemories.length
+			);
 			void memoryStore
 				.markUsed(bundle.recalledMemories.map((entry) => entry.id))
 				.catch(() => undefined);
+		}
+		if (bundle.memoryDiagnostics.conflicts.length > 0) {
+			metrics.record(
+				'memory.inject.conflict_suppressed',
+				undefined,
+				bundle.memoryDiagnostics.conflicts.length
+			);
+		}
+		if (bundle.memoryDiagnostics.expiredIds.length > 0) {
+			metrics.record(
+				'memory.inject.expired_suppressed',
+				undefined,
+				bundle.memoryDiagnostics.expiredIds.length
+			);
 		}
 		maybeAutoMemoryExtract();
 	}
@@ -1950,8 +1982,13 @@
 					toolTurns
 				);
 			}
-			if (executed.length === 0) {
+			const failedTools = executed.filter((tool) => isToolErrorOutput(tool.output));
+			if (debug?.confirmation?.error != null) {
+				toasts.error(`状态补执行失败：${debug.confirmation.error}`);
+			} else if (executed.length === 0) {
 				toasts.push('info', '决策模型判断：本轮无需变更状态');
+			} else if (failedTools.length > 0) {
+				toasts.error(`${failedTools.length} 项状态更新失败，可在状态页手动纠正`);
 			} else {
 				toasts.success(`决策模型已同步 ${executed.length} 项变更`);
 			}
@@ -2088,17 +2125,22 @@
 			return null;
 		}
 		memoryExtracting = true;
+		metrics.record('memory.extract.attempted');
 		try {
 			// 记忆由对话模型管理（生成模型仅用于地点/衣柜/日程生成）。
 			const chatConfig = agentConfig();
 			const client = chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig);
+			const sourceConversation = [...session.conversation];
 			const result = await extractMemoriesFromConversation({
 				client,
 				config: chatConfig,
-				conversation: session.conversation.slice(-12),
+				conversation: sourceConversation,
 				existing: memoryStore.entries,
 				stateSummary: summarizeState(session.state, editionSummaryOptions)
 			});
+			metrics.record('memory.extract.succeeded');
+			metrics.record('memory.extract.candidates', undefined, result.items.length);
+			pendingMemoryProvenance = memoryExtractionProvenance(sourceConversation);
 			lastAutoExtractCount = session.conversation.filter(
 				(message) => message.role !== 'system'
 			).length;
@@ -2108,6 +2150,7 @@
 			}
 			return result.items;
 		} catch (err) {
+			metrics.record('memory.extract.failed');
 			toasts.error(err);
 			return null;
 		} finally {
@@ -2116,20 +2159,28 @@
 	}
 
 	/** 导入勾选的提取候选；返回导入/跳过数量供面板提示。 */
-	async function handleMemoryImportExtracted(
-		items: ExtractedMemory[]
-	): Promise<{ imported: number; skipped: number }> {
+	async function handleMemoryImportExtracted(items: ExtractedMemory[]): Promise<{
+		imported: number;
+		skipped: number;
+		conflicts: Array<{ incomingId: string; existingId: string }>;
+	}> {
 		try {
-			const result = await memoryStore.importExtracted(items);
+			const result = await memoryStore.importExtracted(items, pendingMemoryProvenance ?? {});
+			pendingMemoryProvenance = null;
+			metrics.record('memory.extract.imported', undefined, result.imported);
+			metrics.record('memory.extract.duplicate', undefined, result.skipped);
+			metrics.record('memory.extract.conflict', undefined, result.conflicts.length);
+			const conflictNote =
+				result.conflicts.length > 0 ? `，发现 ${result.conflicts.length} 条冲突` : '';
 			toasts.success(
 				result.skipped > 0
-					? `已导入 ${result.imported} 条记忆，跳过重复 ${result.skipped} 条`
-					: `已导入 ${result.imported} 条记忆`
+					? `已导入 ${result.imported} 条记忆，跳过重复 ${result.skipped} 条${conflictNote}`
+					: `已导入 ${result.imported} 条记忆${conflictNote}`
 			);
 			return result;
 		} catch (err) {
 			toasts.error(err);
-			return { imported: 0, skipped: 0 };
+			return { imported: 0, skipped: 0, conflicts: [] };
 		}
 	}
 
@@ -2163,33 +2214,59 @@
 			return;
 		}
 		memoryExtracting = true;
+		metrics.record('memory.extract.attempted');
 		try {
 			// 记忆由对话模型管理（生成模型仅用于地点/衣柜/日程生成）。
 			const chatConfig = agentConfig();
 			const client = chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig);
+			const sourceConversation = [...session.conversation];
 			const result = await extractMemoriesFromConversation({
 				client,
 				config: chatConfig,
-				conversation: session.conversation.slice(-8),
+				conversation: sourceConversation,
 				existing: memoryStore.entries,
 				stateSummary: summarizeState(session.state, editionSummaryOptions)
 			});
+			metrics.record('memory.extract.succeeded');
+			metrics.record('memory.extract.candidates', undefined, result.items.length);
 			lastAutoExtractCount = nonSystemCount;
 			if (result.items.length > 0) {
-				const imported = await memoryStore.importExtracted(result.items);
+				const imported = await memoryStore.importExtracted(result.items, {
+					...memoryExtractionProvenance(sourceConversation, newId()),
+					automatic: true
+				});
+				metrics.record('memory.extract.imported', undefined, imported.imported);
+				metrics.record('memory.extract.duplicate', undefined, imported.skipped);
+				metrics.record('memory.extract.conflict', undefined, imported.conflicts.length);
 				if (imported.imported > 0) {
 					toasts.push(
 						'info',
 						`已自动记录 ${imported.imported} 条新记忆${
 							imported.skipped > 0 ? `，跳过重复 ${imported.skipped} 条` : ''
-						}`
+						}${imported.conflicts.length > 0 ? `，发现 ${imported.conflicts.length} 条冲突` : ''}`
 					);
 				}
 			}
 		} catch (err) {
+			metrics.record('memory.extract.failed');
 			toasts.push('info', `自动记忆提取失败：${err instanceof Error ? err.message : '未知错误'}`);
 		} finally {
 			memoryExtracting = false;
+		}
+	}
+
+	/** 撤销最近一次自动提取，保留手动添加与更早批次。 */
+	async function handleUndoAutoMemoryExtract(): Promise<void> {
+		try {
+			const undone = await memoryStore.undoLastAutoExtraction();
+			if (undone === null) {
+				toasts.push('info', '没有可撤销的自动提取');
+				return;
+			}
+			metrics.record('memory.extract.undo', undefined, undone.count);
+			toasts.success(`已撤销最近一次自动提取的 ${undone.count} 条记忆`);
+		} catch (err) {
+			toasts.error(err);
 		}
 	}
 
@@ -3425,6 +3502,7 @@
 			allowStateTools={settings.config.allowAiStateTools === true}
 			onRetry={handleRetry}
 			onConfirmState={handleConfirmState}
+			onOpenStateEditor={() => openTab('state')}
 			onSwitchBranch={handleSwitchBranch}
 			onStop={handleStop}
 			demo={demoDockModel}
@@ -3518,6 +3596,10 @@
 			onRemove={handleMemoryRemove}
 			onExtract={handleMemoryExtract}
 			onImportExtracted={handleMemoryImportExtracted}
+			canUndoAutoExtract={memoryStore.lastAutoExtraction !== undefined}
+			onUndoAutoExtract={handleUndoAutoMemoryExtract}
+			counters={metrics.counters}
+			memoryEvents={metrics.events.filter((event) => event.name.startsWith('memory.'))}
 		/>
 	{:else if tab === 'monitor'}
 		{@render monitorPanel()}
@@ -3554,6 +3636,7 @@
 			allowStateTools={settings.config.allowAiStateTools === true}
 			onRetry={handleRetry}
 			onConfirmState={handleConfirmState}
+			onOpenStateEditor={() => openTab('state')}
 			onSwitchBranch={handleSwitchBranch}
 			onStop={handleStop}
 			demo={demoDockModel}

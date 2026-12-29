@@ -1168,6 +1168,7 @@ describe('ChatService', () => {
 		expect(ctx.getState().schedule.time).toEqual({ day: 0, hour: 9, minute: 0 });
 		expect(result.debug?.needsTool).toBe(true);
 		expect(result.debug?.source).toBe('jev');
+		expect(result.debug?.confirmation).toMatchObject({ status: 'completed', error: null });
 		expect(result.rounds[0]!.tools[0]!.name).toBe('advance_time');
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
@@ -1206,6 +1207,99 @@ describe('ChatService', () => {
 		expect(result.debug).toBeNull();
 		expect(chat).not.toHaveBeenCalled();
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('手动状态补执行：客户端不支持工具时仍返回诊断', async () => {
+		mockJev(0.9);
+		const onMetric = vi.fn();
+		const service = new ChatService({ chat: vi.fn() });
+		const result = await service.confirmStateForTurn({
+			state: createInitialState(),
+			lastUser: undefined,
+			lastAssistant: undefined,
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext(),
+			onMetric
+		});
+		expect(result.debug?.confirmation).toMatchObject({ status: 'unsupported' });
+		expect(result.debug?.confirmation?.error).toContain('不支持工具调用');
+		expect(onMetric).toHaveBeenCalledWith('decision.confirmation_unsupported');
+	});
+
+	it('手动状态补执行：确认请求异常时传递错误诊断与指标', async () => {
+		mockJev(0.9);
+		const onMetric = vi.fn();
+		const service = new ChatService({
+			chat: vi.fn(),
+			chatWithTools: vi.fn(async () => {
+				throw new Error('确认服务不可用');
+			})
+		});
+		const result = await service.confirmStateForTurn({
+			state: createInitialState(),
+			lastUser: undefined,
+			lastAssistant: undefined,
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext(),
+			onMetric
+		});
+		expect(result.executed).toEqual([]);
+		expect(result.debug?.confirmation).toMatchObject({ status: 'error' });
+		expect(result.debug?.confirmation?.error).toContain('确认服务不可用');
+		expect(onMetric).toHaveBeenCalledWith('decision.confirmation_error');
+	});
+
+	it('手动状态补执行：确认无工具调用时传递诊断与 no_tool 指标', async () => {
+		mockJev(0.9);
+		const onMetric = vi.fn();
+		const service = new ChatService({
+			chat: vi.fn(),
+			chatWithTools: vi.fn(async () => ({ content: '无需变更', toolCalls: [] }))
+		});
+		const result = await service.confirmStateForTurn({
+			state: createInitialState(),
+			lastUser: undefined,
+			lastAssistant: undefined,
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext(),
+			onMetric
+		});
+		expect(result.debug?.confirmation).toMatchObject({ status: 'no_tools', error: null });
+		expect(onMetric).toHaveBeenCalledWith('decision.no_tool');
+	});
+
+	it('手动状态补执行：部分工具失败时传递诊断与 partial_error 指标', async () => {
+		mockJev(0.9);
+		const onMetric = vi.fn();
+		const service = new ChatService({
+			chat: vi.fn(),
+			chatWithTools: vi
+				.fn()
+				.mockResolvedValueOnce({
+					content: null,
+					toolCalls: [
+						{ id: 'c1', name: 'advance_time', arguments: { minutes: 60 } },
+						{ id: 'c2', name: 'goto_location', arguments: {} }
+					]
+				})
+				.mockResolvedValueOnce({ content: '完成', toolCalls: [] })
+		});
+		const result = await service.confirmStateForTurn({
+			state: createInitialState(),
+			lastUser: undefined,
+			lastAssistant: undefined,
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext(),
+			onMetric
+		});
+		expect(result.executed).toHaveLength(2);
+		expect(result.debug?.confirmation?.status).toBe('partial_error');
+		expect(result.debug?.confirmation?.error).toContain('goto_location 需要');
+		expect(onMetric).toHaveBeenCalledWith('decision.partial_error');
 	});
 
 	it('调试视图携带本次实际请求参数', async () => {

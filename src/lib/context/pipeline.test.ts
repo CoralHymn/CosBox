@@ -533,6 +533,40 @@ describe('buildContext', () => {
 		expect(bundle.systemMessage).not.toContain('【长期记忆】');
 		expect(bundle.recalledMemories).toEqual([]);
 	});
+
+	it('冲突记忆只注入一条并给出提示，过期记忆不注入', () => {
+		const base: MemoryEntry = {
+			id: 'old',
+			content: '绫音喜欢咖啡',
+			category: '角色偏好',
+			keywords: ['咖啡'],
+			importance: 3,
+			pinned: false,
+			source: 'manual',
+			createdAt: 1,
+			updatedAt: 1,
+			lastUsedAt: 0,
+			useCount: 0
+		};
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation: [{ id: 'u', role: 'user', content: '咖啡', timestamp: 1 }],
+			worldInfo: [],
+			memories: [
+				base,
+				{ ...base, id: 'new', content: '绫音讨厌咖啡', updatedAt: 2 },
+				{ ...base, id: 'expired', content: '绫音以前怕咖啡', expiresAt: 1 }
+			],
+			memoryLimit: 5
+		});
+		expect(bundle.recalledMemories.map((entry) => entry.id)).toEqual(['new']);
+		expect(bundle.systemMessage).not.toContain('绫音喜欢咖啡');
+		expect(bundle.systemMessage).not.toContain('绫音以前怕咖啡');
+		expect(bundle.systemMessage).toContain('冲突记忆');
+		expect(bundle.systemMessage).toContain('已过期');
+		expect(bundle.memoryDiagnostics.conflicts).toHaveLength(1);
+		expect(bundle.memoryDiagnostics.expiredIds).toEqual(['expired']);
+	});
 });
 
 describe('作者注释与历史后指令', () => {
