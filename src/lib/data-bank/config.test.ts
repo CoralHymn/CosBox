@@ -32,6 +32,16 @@ describe('data bank config', () => {
 		expect(canUseDataBank(settings)).toBe(false);
 	});
 
+	it('每次创建独立且可变的模型配置', () => {
+		const first = createDefaultDataBankSettings();
+		const second = createDefaultDataBankSettings();
+		first.model.model = 'embed-model';
+
+		expect(first.model.model).toBe('embed-model');
+		expect(second.model.model).toBe('');
+		expect(first.model).not.toBe(second.model);
+	});
+
 	it('归一化尾斜杠、无效值和检索参数', () => {
 		const settings = normalizeDataBankSettings({
 			model: { ...model, baseUrl: ' https://example.test/v1/// ' },

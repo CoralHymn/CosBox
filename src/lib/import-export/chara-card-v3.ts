@@ -49,8 +49,19 @@ export interface CharaCardV3BookEntry {
 	comment?: string;
 	constant?: boolean;
 	selective?: boolean;
+	secondary_keys?: string[];
 	insertion_order?: number;
 	enabled?: boolean;
+	case_sensitive?: boolean;
+	match_whole_words?: boolean;
+	use_probability?: boolean;
+	probability?: number;
+	position?: number | string;
+	insertion_position?: number | string;
+	insertion_depth?: number;
+	recursive?: boolean;
+	exclude_recursion?: boolean;
+	extensions?: Record<string, unknown>;
 	[key: string]: unknown;
 }
 
@@ -364,9 +375,69 @@ function createEntry(
 	content: string,
 	comment: string,
 	priority: number,
+	sourceId: string,
 	enabled = true
 ): WorldInfoEntry {
-	return { id: newId(), keys, content, comment, priority, enabled };
+	return { id: newId(), keys, content, comment, priority, enabled, cardSourceId: sourceId };
+}
+
+function cardEntryPosition(entry: CharaCardV3BookEntry): WorldInfoEntry['insertionPosition'] {
+	const extensions = entry.extensions;
+	const extensionPosition =
+		typeof extensions?.position === 'number' || typeof extensions?.position === 'string'
+			? extensions.position
+			: undefined;
+	const rawValue = entry.insertion_position ?? entry.position ?? extensionPosition;
+	const value = typeof rawValue === 'string' ? rawValue.toLowerCase() : rawValue;
+	if (
+		value === 0 ||
+		value === 2 ||
+		value === 4 ||
+		value === '0' ||
+		value === '2' ||
+		value === '4' ||
+		value === 'before' ||
+		value === 'before_history' ||
+		value === 'before_char' ||
+		value === 'before_an' ||
+		value === 'before_em'
+	) {
+		return 0;
+	}
+	if (
+		value === 1 ||
+		value === 3 ||
+		value === 5 ||
+		value === 6 ||
+		value === '1' ||
+		value === '3' ||
+		value === '5' ||
+		value === '6' ||
+		value === 'after' ||
+		value === 'after_history' ||
+		value === 'after_char' ||
+		value === 'after_an' ||
+		value === 'after_em' ||
+		value === 'in_chat'
+	) {
+		return 1;
+	}
+	return 'system';
+}
+
+function cardEntryDepth(entry: CharaCardV3BookEntry): number | undefined {
+	const value = entry.insertion_depth ?? entry.extensions?.depth;
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0
+		? Math.floor(value)
+		: undefined;
+}
+
+function cardEntryBoolean(
+	entry: CharaCardV3BookEntry,
+	key: 'case_sensitive' | 'match_whole_words' | 'use_probability' | 'recursive' | 'exclude_recursion'
+): boolean | undefined {
+	const value = entry[key];
+	return typeof value === 'boolean' ? value : undefined;
 }
 
 function reportItem(path: string, reason?: string): ImportImpactItem {
@@ -403,6 +474,7 @@ export function mapCardToCosBox(
 	if (data.tags?.length === 0) ignored.push(reportItem('data.tags', '空数组不写入属性'));
 
 	const worldInfo: WorldInfoEntry[] = [];
+	const sourceId = cardFingerprint(card);
 	const textFields = [
 		['description', '角色背景', 100],
 		['personality', '性格', 90],
@@ -411,14 +483,15 @@ export function mapCardToCosBox(
 	for (const [field, comment, priority] of textFields) {
 		const value = data[field];
 		if (value?.trim()) {
-			worldInfo.push(createEntry([data.name], value, comment, priority));
+			worldInfo.push(createEntry([data.name], value, comment, priority, sourceId));
 			converted.push(reportItem(`data.${field}`));
 		} else if (value !== undefined) {
 			ignored.push(reportItem(`data.${field}`, '空白内容不注入运行时'));
 		}
 	}
-	const sourceId = cardFingerprint(card);
 	for (const [index, entry] of (data.character_book?.entries ?? []).entries()) {
+		const position = cardEntryPosition(entry);
+		const insertionDepth = cardEntryDepth(entry);
 		worldInfo.push({
 			id: newId(),
 			cardSourceId: sourceId,
@@ -427,7 +500,20 @@ export function mapCardToCosBox(
 			content: entry.content,
 			comment: entry.comment,
 			priority: entry.insertion_order ?? 50,
-			enabled: entry.enabled ?? !entry.constant
+			enabled: entry.enabled ?? true,
+			constant: entry.constant,
+			secondaryKeys: entry.secondary_keys ? [...entry.secondary_keys] : undefined,
+			selective: entry.selective,
+			insertionPosition: position,
+			insertionDepth,
+			insertionOrder: entry.insertion_order,
+			probability: entry.probability,
+			useProbability: cardEntryBoolean(entry, 'use_probability'),
+			caseSensitive: cardEntryBoolean(entry, 'case_sensitive'),
+			matchWholeWords: cardEntryBoolean(entry, 'match_whole_words'),
+			recursive: cardEntryBoolean(entry, 'recursive'),
+			excludeRecursion: cardEntryBoolean(entry, 'exclude_recursion'),
+			extensions: entry.extensions
 		});
 		converted.push(reportItem(`data.character_book.entries[${index}]`));
 	}
@@ -498,7 +584,25 @@ export function mapCardToCosBox(
 		for (const [index, entry] of sourceBook.entries.entries()) {
 			for (const key of Object.keys(entry)) {
 				if (
-					!['keys', 'content', 'comment', 'insertion_order', 'enabled', 'constant'].includes(key)
+					![
+						'keys',
+						'content',
+						'comment',
+						'insertion_order',
+						'enabled',
+						'constant',
+						'selective',
+						'secondary_keys',
+						'case_sensitive',
+						'match_whole_words',
+						'use_probability',
+						'probability',
+						'position',
+						'insertion_position',
+						'insertion_depth',
+						'recursive',
+						'exclude_recursion'
+					].includes(key)
 				) {
 					preserved.push(
 						reportItem(`data.character_book.entries[${index}].${key}`, '原样保存，当前运行时不执行')
@@ -511,7 +615,14 @@ export function mapCardToCosBox(
 	else if (data.system_prompt !== undefined) {
 		ignored.push(reportItem('data.system_prompt', '空白内容不写入系统提示'));
 	}
-	const profilePatch: CharaCardProfilePatch = {};
+	const profilePatch: CharaCardProfilePatch = {
+		creatorNotes: null,
+		creatorNotesEnabled: false,
+		postHistoryInstructions: null,
+		postHistoryInstructionsEnabled: false,
+		mesExample: null,
+		mesExampleEnabled: false
+	};
 	const runtimeTextFields = [
 		['creator_notes', 'creatorNotes', 'creatorNotesDepth', 4],
 		['post_history_instructions', 'postHistoryInstructions', 'postHistoryInstructionsDepth', 4],
@@ -521,6 +632,8 @@ export function mapCardToCosBox(
 		const value = data[source];
 		if (value === undefined) continue;
 		if (value.trim() === '') {
+			profilePatch[target] = null;
+			profilePatch[`${target}Enabled`] = false;
 			ignored.push(reportItem(`data.${source}`, '空白内容不写入运行时配置'));
 			continue;
 		}
@@ -594,18 +707,81 @@ function entrySignature(entry: WorldInfoEntry): string {
 		entry.content,
 		entry.comment ?? null,
 		entry.priority,
-		entry.enabled
+		entry.enabled,
+		entry.constant ?? false,
+		entry.secondaryKeys ?? [],
+		entry.selective ?? false,
+		entry.caseSensitive ?? false,
+		entry.matchWholeWords ?? false,
+		entry.useProbability ?? false,
+		entry.probability ?? 1,
+		entry.insertionPosition ?? 'system',
+		entry.insertionDepth ?? null,
+		entry.insertionOrder ?? null,
+		entry.recursive ?? false,
+		entry.excludeRecursion ?? false
 	]);
 }
 
 function sourceEntrySignature(entry: CharaCardV3BookEntry): string {
+	const position = cardEntryPosition(entry);
 	return JSON.stringify([
 		entry.keys,
 		entry.content,
 		entry.comment ?? null,
 		entry.insertion_order ?? 50,
-		entry.enabled ?? !entry.constant
+		entry.enabled ?? true,
+		entry.constant ?? false,
+		entry.secondary_keys ?? [],
+		entry.selective ?? false,
+		entry.case_sensitive ?? false,
+		entry.match_whole_words ?? false,
+		entry.use_probability ?? false,
+		entry.probability ?? 1,
+		position,
+		cardEntryDepth(entry) ?? null,
+		entry.insertion_order ?? null,
+		entry.recursive ?? false,
+		entry.exclude_recursion ?? false
 	]);
+}
+
+function writeCardEntry(target: CharaCardV3BookEntry, entry: WorldInfoEntry): void {
+	target.keys = [...entry.keys];
+	target.content = entry.content;
+	setOptional(target, 'comment', entry.comment);
+	target.enabled = entry.enabled;
+	target.insertion_order = entry.insertionOrder ?? entry.priority;
+	setOptional(target, 'constant', entry.constant);
+	setOptional(target, 'secondary_keys', entry.secondaryKeys);
+	setOptional(target, 'selective', entry.selective);
+	setOptional(target, 'case_sensitive', entry.caseSensitive);
+	setOptional(target, 'match_whole_words', entry.matchWholeWords);
+	setOptional(target, 'use_probability', entry.useProbability);
+	setOptional(target, 'probability', entry.probability);
+	setOptional(target, 'recursive', entry.recursive);
+	setOptional(target, 'exclude_recursion', entry.excludeRecursion);
+	setOptional(target, 'insertion_depth', entry.insertionDepth);
+	const position = entry.insertionPosition;
+	if (position === undefined || position === 'system') {
+		delete target.position;
+		delete target.insertion_position;
+	} else {
+		const value = position === 0 || position === 'before' || position === 'before_history' ? 0 : 1;
+		if ('position' in target) target.position = value;
+		if ('insertion_position' in target) target.insertion_position = value;
+	}
+	const extensions = { ...(target.extensions ?? {}), ...(entry.extensions ?? {}) };
+	if (position === 0 || position === 'before' || position === 'before_history') {
+		extensions.position = 'before_char';
+	} else if (position === 1 || position === 'after' || position === 'after_history') {
+		extensions.position = 'after_char';
+	} else {
+		delete extensions.position;
+	}
+	if (entry.insertionDepth !== undefined) extensions.depth = entry.insertionDepth;
+	else delete extensions.depth;
+	setOptional(target, 'extensions', Object.keys(extensions).length > 0 ? extensions : undefined);
 }
 
 /** 把 CosBox 当前内容序列化为 V3 角色卡，并恢复导入时保存的未执行字段。 */
@@ -615,13 +791,13 @@ export function buildCharaCardV3(input: ExportCharacterInput): CharaCardV3 {
 		metadata === undefined
 			? { spec: CHARA_CARD_SPEC, spec_version: '3.0', data: { name: input.name } }
 			: cloneCard(metadata.sourceCard);
+	const sourceId = cardFingerprint(card);
 	card.spec = CHARA_CARD_SPEC;
 	card.spec_version = '3.0';
 	const data = card.data;
 	const byComment = new Map<string, string>();
 	const bookEntries: CharaCardV3BookEntry[] = [];
 	const sourceEntries = data.character_book?.entries ?? [];
-	const sourceId = cardFingerprint(card);
 	const usedSourceEntries = new Set<number>();
 	for (const entry of input.worldInfo) {
 		const comment = entry.comment ?? '';
@@ -648,14 +824,15 @@ export function buildCharaCardV3(input: ExportCharacterInput): CharaCardV3 {
 					);
 		const source = sourceIndex >= 0 ? sourceEntries[sourceIndex] : undefined;
 		if (sourceIndex >= 0) usedSourceEntries.add(sourceIndex);
-		bookEntries.push({
+		const exported: CharaCardV3BookEntry = {
 			...(source ?? {}),
 			keys: [...entry.keys],
 			content: entry.content,
-			comment: comment || undefined,
-			enabled: entry.enabled,
-			insertion_order: entry.priority
-		});
+			enabled: entry.enabled
+		};
+		setOptional(exported, 'comment', comment || undefined);
+		writeCardEntry(exported, entry);
+		bookEntries.push(exported);
 	}
 
 	setOptional(data, 'name', input.name);

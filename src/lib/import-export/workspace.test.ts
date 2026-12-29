@@ -19,6 +19,20 @@ function makeWorkspace(): WorkspaceData {
 			userPrompt: '用户是同学',
 			worldPrompt: '现代虚拟学园',
 			stylePrompt: '余华式白描',
+			creatorNotes: '作者注释',
+			creatorNotesEnabled: true,
+			creatorNotesDepth: 4,
+			creatorNotesPosition: 1,
+			creatorNotesOrder: 0,
+			postHistoryInstructions: '历史后指令',
+			postHistoryInstructionsEnabled: true,
+			postHistoryInstructionsDepth: 3,
+			postHistoryInstructionsPosition: 0,
+			postHistoryInstructionsOrder: 2,
+			mesExample: '{{char}}: 示例',
+			mesExampleEnabled: true,
+			mesExampleDepth: 2,
+			mesExampleOrder: 1,
 			cardMetadata: {
 				sourceFormat: 'png-ccv3',
 				sourceCard: {
@@ -36,7 +50,19 @@ function makeWorkspace(): WorkspaceData {
 				content: '校园传说',
 				enabled: true,
 				priority: 10,
-				cardEntryIndex: 0
+				cardEntryIndex: 0,
+				cardSourceId: 'card-1',
+				constant: true,
+				secondaryKeys: ['禁地'],
+				selective: true,
+				insertionPosition: 1,
+				insertionDepth: 2,
+				insertionOrder: 4,
+				caseSensitive: true,
+				matchWholeWords: true,
+				useProbability: true,
+				probability: 0.5,
+				extensions: { x_keep: true }
 			}
 		],
 		memories: [
@@ -51,7 +77,14 @@ function makeWorkspace(): WorkspaceData {
 				createdAt: 1,
 				updatedAt: 1,
 				lastUsedAt: 0,
-				useCount: 0
+				useCount: 0,
+				enabled: true,
+				expiresAt: 9999999999999,
+				sourceMessageIds: ['root'],
+				sourceMessageAt: 1,
+				sourceExcerpt: '记得带伞',
+				extractionId: 'extract-1',
+				conflictsWith: []
 			}
 		],
 		config: {
@@ -118,10 +151,15 @@ describe('workspace', () => {
 			}
 		];
 		const bytes = serializeWorkspace(data);
-		const exported = new TextDecoder().decode(unzipEntries(bytes).get('data-bank.json')).toLowerCase();
-		expect(exported).not.toContain('apikey');
-		expect(exported).not.toContain('secret');
+		for (const [name, file] of unzipEntries(bytes)) {
+			const exported = new TextDecoder().decode(file).toLowerCase();
+			expect(exported, name).not.toContain('apikey');
+			expect(exported, name).not.toContain('secret');
+		}
 		expect(parseWorkspace(bytes).dataBank).toEqual(data.dataBank);
+		expect(parseWorkspace(bytes).profile.creatorNotes).toBe('作者注释');
+		expect(parseWorkspace(bytes).worldInfo[0]?.insertionOrder).toBe(4);
+		expect(parseWorkspace(bytes).memories[0]?.conflictsWith).toEqual([]);
 	});
 
 	it('v1 文件兼容：无 memories.json 时记忆为空、无名称', () => {

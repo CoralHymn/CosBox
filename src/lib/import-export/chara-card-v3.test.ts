@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ImportError } from '../core/errors';
 import type { WorldInfoEntry } from '../core/types';
+import { createInitialState } from '../core/state';
+import { buildContext } from '../context/pipeline';
+import { evaluateWorldInfo } from '../context/world-info';
 import {
 	buildCharaCardPng,
 	buildCharaCardV3,
@@ -111,11 +114,156 @@ describe('mapCardToCosBox', () => {
 		expect(mapped.greeting).toBeNull();
 	});
 
-	it('constant 条目默认禁用', () => {
+	it('constant 条目缺省 enabled 时默认启用', () => {
 		const card = sampleCard();
 		card.data.character_book = { entries: [{ keys: ['k'], content: 'c', constant: true }] };
 		const mapped = mapCardToCosBox(card);
-		expect(mapped.worldInfo.find((w) => w.keys[0] === 'k')!.enabled).toBe(false);
+		expect(mapped.worldInfo.find((w) => w.keys[0] === 'k')!.enabled).toBe(true);
+	});
+
+	it('角色卡世界书语义端到端映射到运行时与作者注释', () => {
+		const card = sampleCard();
+		card.spec_version = '3.1';
+		card.data.creator_notes = '作者注记';
+		card.data.character_book = {
+			entries: [
+				{
+					keys: ['图书馆'],
+					content: '图书馆三楼是禁地',
+					secondary_keys: ['禁地'],
+					selective: true,
+					constant: false,
+					case_sensitive: true,
+					match_whole_words: true,
+					use_probability: true,
+					probability: 1,
+					insertion_order: 2,
+					extensions: { position: 'after_char', depth: 1, x_keep: 42 }
+				},
+				{
+					keys: ['图书馆'],
+					constant: true,
+					insertion_order: 1,
+					content: '常驻世界书'
+				}
+			]
+		};
+		const mapped = mapCardToCosBox(card);
+		const book = mapped.worldInfo.filter((entry) => entry.cardEntryIndex !== undefined);
+		expect(book[0]).toMatchObject({
+			enabled: true,
+			secondaryKeys: ['禁地'],
+			selective: true,
+			caseSensitive: true,
+			matchWholeWords: true,
+			useProbability: true,
+			probability: 1,
+			insertionPosition: 1,
+			insertionDepth: 1,
+			insertionOrder: 2
+		});
+		const hits = evaluateWorldInfo(['图书馆 禁地'], book).injected;
+		expect(hits.map((hit) => hit.entryId)).toEqual([book[1]!.id, book[0]!.id]);
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation: [
+				{ id: 'u', role: 'user', content: '图书馆 禁地', timestamp: 1 },
+				{ id: 'a', role: 'assistant', content: '好的', timestamp: 2 }
+			],
+			worldInfo: mapped.worldInfo,
+			...mapped.profilePatch
+		});
+		expect(bundle.systemMessage).toContain('常驻世界书');
+		expect(bundle.messages.some((message) => message.content.includes('作者注记'))).toBe(true);
+		expect(bundle.messages.some((message) => message.content.includes('图书馆三楼是禁地'))).toBe(true);
+	});
+
+	it('V3 数字注入位置按历史前或历史后兼容映射', () => {
+		const card = sampleCard();
+		card.data.character_book = {
+			entries: [0, 1, 2, 3, 4, 5, 6].map((position) => ({
+				keys: [`k${position}`],
+				content: `c${position}`,
+				position,
+				extensions: { depth: 2 }
+			}))
+		};
+		const mapped = mapCardToCosBox(card);
+		const entries = mapped.worldInfo.filter((entry) => entry.cardEntryIndex !== undefined);
+		expect(entries.map((entry) => entry.insertionPosition)).toEqual([0, 1, 0, 1, 0, 1, 1]);
+		expect(entries.every((entry) => entry.insertionDepth === 2)).toBe(true);
+	});
+
+	it('编辑后的世界书语义与作者注释可导出且未知字段保真', () => {
+		const card = sampleCard();
+		card.spec_version = '3.1';
+		card.data.character_book = {
+			entries: [
+				{
+					keys: ['图书馆'],
+					content: '旧内容',
+					insertion_order: 9,
+					secondary_keys: ['旧次级'],
+					extensions: { position: 'before_char', depth: 2, x_keep: { ok: true } },
+					x_future: ['保留']
+				}
+			]
+		};
+		const mapped = mapCardToCosBox(card);
+		const entry = mapped.worldInfo.find((item) => item.cardEntryIndex === 0)!;
+		entry.content = '新内容';
+		entry.constant = true;
+		entry.secondaryKeys = ['新次级'];
+		entry.selective = true;
+		entry.insertionPosition = 1;
+		entry.insertionDepth = 3;
+		entry.insertionOrder = 4;
+		entry.caseSensitive = true;
+		entry.matchWholeWords = true;
+		entry.useProbability = true;
+		entry.probability = 0.5;
+		const exported = buildCharaCardV3({
+			name: card.data.name,
+			systemPrompt: null,
+			worldInfo: mapped.worldInfo,
+			conversation: [],
+			metadata: mapped.metadata as unknown as Record<string, unknown>,
+			profile: { ...mapped.profilePatch, creatorNotes: '新作者注释' }
+		});
+		expect(exported.data.creator_notes).toBe('新作者注释');
+		expect(exported.data.character_book?.entries[0]).toMatchObject({
+			content: '新内容',
+			constant: true,
+			secondary_keys: ['新次级'],
+			selective: true,
+			case_sensitive: true,
+			match_whole_words: true,
+			use_probability: true,
+			probability: 0.5,
+			insertion_order: 4,
+			x_future: ['保留'],
+			extensions: { position: 'after_char', depth: 3, x_keep: { ok: true } }
+		});
+	});
+
+	it('新卡缺省作者字段时清除旧卡配置', () => {
+		const first = sampleCard();
+		first.data.creator_notes = '旧注释';
+		first.data.post_history_instructions = '旧后指令';
+		first.data.mes_example = '旧示例';
+		const second = sampleCard();
+		delete second.data.creator_notes;
+		delete second.data.post_history_instructions;
+		delete second.data.mes_example;
+		const profile = { ...mapCardToCosBox(first).profilePatch, ...mapCardToCosBox(second).profilePatch };
+		expect(profile).toMatchObject({
+			creatorNotes: null,
+			creatorNotesEnabled: false,
+			postHistoryInstructions: null,
+			postHistoryInstructionsEnabled: false,
+			mesExample: null,
+			mesExampleEnabled: false
+		});
 	});
 });
 
@@ -306,8 +454,8 @@ describe('导入影响报告与兼容配置', () => {
 		expect(mapped.report.preserved.map((item) => item.path)).toContain(
 			'data.character_book.scan_depth'
 		);
-		expect(mapped.report.preserved.map((item) => item.path)).toContain(
-			'data.character_book.entries[0].secondary_keys'
+		expect(mapped.report.converted.map((item) => item.path)).toContain(
+			'data.character_book.entries[0]'
 		);
 		expect(mapped.report.ignored.map((item) => item.path)).toContain('data.first_mes');
 	});

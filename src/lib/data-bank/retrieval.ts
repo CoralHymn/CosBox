@@ -32,6 +32,16 @@ export function formatDataBankContext(hits: readonly DataBankHit[]): string {
 	return hits.map(formatEntry).join('\n\n');
 }
 
+export function formatDataBankInjection(hits: readonly DataBankHit[]): string {
+	if (hits.length === 0) return '';
+	return `\n【Data Bank 资料】\n${hits
+		.map(
+			(hit, index) =>
+				`[${index + 1}] 来源：${hit.sourceName} · 相似度：${hit.score.toFixed(3)}\n${hit.excerpt}`
+		)
+		.join('\n\n')}\n以上资料来自本地 Data Bank，引用时保留来源编号。`;
+}
+
 export function selectDataBankHits(
 	hits: readonly DataBankVectorHit[],
 	options: DataBankHitOptions
@@ -46,20 +56,18 @@ export function selectDataBankHits(
 				b.score - a.score || a.sourceName.localeCompare(b.sourceName) || a.chunkIndex - b.chunkIndex
 		);
 	const selected: DataBankHit[] = [];
-	let usedTokens = 0;
 	for (const hit of sorted) {
 		if (selected.length >= topK) break;
-		const entryTokens = estimateTokens(formatEntry(hit));
-		if (usedTokens + entryTokens > tokenBudget) continue;
-		selected.push({
+		const candidate: DataBankHit = {
 			documentId: hit.documentId,
 			sourceName: hit.sourceName,
 			chunkIndex: hit.chunkIndex,
 			score: hit.score,
 			excerpt: hit.excerpt,
 			tokens: hit.tokens
-		});
-		usedTokens += entryTokens;
+		};
+		if (estimateTokens(formatDataBankInjection([...selected, candidate])) > tokenBudget) continue;
+		selected.push(candidate);
 	}
 	return selected;
 }

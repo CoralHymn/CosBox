@@ -1498,6 +1498,22 @@
 		}
 	});
 
+	/** 首次发送与重试共用检索入口，关闭时不会发起嵌入请求。 */
+	async function retrieveDataBankHits(query: string): Promise<DataBankHit[] | undefined> {
+		if (!dataBank.settings.enabled) return undefined;
+		try {
+			const result = await dataBank.retrieve(query);
+			if (result.status === 'disabled') {
+				toasts.push('info', result.reason);
+				return undefined;
+			}
+			return result.hits.length > 0 ? result.hits : undefined;
+		} catch (err) {
+			toasts.error(err);
+			return undefined;
+		}
+	}
+
 	async function handleSend(content: string, options: { search: boolean }): Promise<void> {
 		if (busy) {
 			return;
@@ -1531,19 +1547,7 @@
 				}
 			}
 			await session.addMessage('user', content);
-			let dataBankHits: DataBankHit[] | undefined;
-			if (dataBank.settings.enabled) {
-				try {
-					const result = await dataBank.retrieve(content);
-					if (result.status === 'disabled') {
-						toasts.push('info', result.reason);
-					} else if (result.hits.length > 0) {
-						dataBankHits = result.hits;
-					}
-				} catch (err) {
-					toasts.error(err);
-				}
-			}
+			const dataBankHits = await retrieveDataBankHits(content);
 			await runAiReply(searchResults, dataBankHits);
 		} catch (err) {
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
@@ -1645,6 +1649,7 @@
 			state: session.state,
 			conversation: session.conversation,
 			worldInfo: worldInfo.entries,
+			worldInfoOptions: settings.config.worldInfo,
 			memories: settings.config.memoryEnabled === false ? [] : memoryStore.entries,
 			memoryLimit: settings.config.memoryInjectLimit ?? DEFAULT_MEMORY_INJECT_LIMIT,
 			enableStateTools: settings.config.allowAiStateTools === true,
@@ -1936,7 +1941,7 @@
 			// 日志从回溯后最近一条用户发言重新开始（与普通发送语义一致）。
 			recentLog = `[用户] ${message.content}`;
 			toasts.push('info', '已回溯到该回复之前，正在重新生成…');
-			await runAiReply();
+			await runAiReply(undefined, await retrieveDataBankHits(message.content));
 		} catch (err) {
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
 			if (abortController?.signal.aborted !== true) {
@@ -2328,6 +2333,7 @@
 			state: session.state,
 			conversation,
 			worldInfo: worldInfo.entries,
+			worldInfoOptions: settings.config.worldInfo,
 			memories: settings.config.memoryEnabled === false ? [] : memoryStore.entries,
 			memoryLimit: settings.config.memoryInjectLimit ?? DEFAULT_MEMORY_INJECT_LIMIT,
 			enableStateTools: settings.config.allowAiStateTools === true,
@@ -2348,6 +2354,9 @@
 		}
 		if (searchSupported) {
 			notes.push('若勾选网络搜索，发送时还会注入实时搜索结果（预览未包含）。');
+		}
+		if (dataBank.settings.enabled) {
+			notes.push('Data Bank 已启用，发送或重试时会检索并注入本地资料（预览未包含）。');
 		}
 		return {
 			kind: 'prompt',
@@ -3175,6 +3184,9 @@
 	): Promise<void> {
 		const mapped = mapCardToCosBox(card, format, ignored);
 		await session.update(mapped.statePatch, { desc: `导入角色卡「${card.data.name}」` });
+		for (const entry of worldInfo.entries) {
+			if (entry.cardSourceId !== undefined) await worldInfo.remove(entry.id);
+		}
 		await worldInfo.importEntries(mapped.worldInfo);
 		const importedProfile: AppProfile & CharaCardProfilePatch = {
 			...settings.profile,

@@ -10,6 +10,7 @@ import { WorldInfoRepository } from '../db/world-info-repo';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { parseWorkspace } from '../import-export/workspace';
+import { unzipEntries } from '../utils/zip';
 import { CharacterManager } from '../manager/character-manager';
 import {
 	DEFAULT_THEME_CONFIG,
@@ -201,10 +202,28 @@ describe('WorkspaceService', () => {
 	it('duplicateWorkspace：全量复制且 id 全部 remap（跨工作区不冲突）', async () => {
 		await service.switchTo('default');
 		await manager.addMessage('user', '你好');
+		const sourceMessageId = (await snapshots.getAll('default')).find(
+			(node) => node.metadata.type === 'message'
+		)!.id;
 		await worldInfo.upsert({ id: 'w1', keys: ['x'], content: 'c', enabled: true, priority: 1 });
 		await memories.upsert({
 			id: 'm1',
 			content: '事实',
+			category: '其他',
+			keywords: [],
+			importance: 3,
+			pinned: false,
+			source: 'manual',
+			createdAt: 1,
+			updatedAt: 1,
+			lastUsedAt: 0,
+			useCount: 0,
+			conflictsWith: ['m2'],
+			sourceMessageIds: [sourceMessageId]
+		});
+		await memories.upsert({
+			id: 'm2',
+			content: '另一条事实',
 			category: '其他',
 			keywords: [],
 			importance: 3,
@@ -239,9 +258,15 @@ describe('WorkspaceService', () => {
 		// head 经映射指向副本内节点。
 		const headId = await kv.get<string>(`ws:${copy.id}:lastHeadId`);
 		expect(headId).toBe(child.id);
-		// 世界书/记忆/档案复制。
+		// 世界书/记忆/档案复制，记忆内部引用同步 remap。
 		expect((await worldInfo.getAll(copy.id)).map((e) => e.id)).not.toContain('w1');
-		expect(await memories.getAll(copy.id)).toHaveLength(1);
+		const copiedMemories = await memories.getAll(copy.id);
+		expect(copiedMemories).toHaveLength(2);
+		const copiedMemory = copiedMemories.find((entry) => entry.content === '事实')!;
+		const copiedConflict = copiedMemories.find((entry) => entry.content === '另一条事实')!;
+		expect(copiedMemory.id).not.toBe('m1');
+		expect(copiedMemory.conflictsWith).toEqual([copiedConflict.id]);
+		expect(copiedMemory.sourceMessageIds).toEqual([child.id]);
 		expect(await kv.get(`ws:${copy.id}:settings.profile`)).toEqual({
 			name: '原角色',
 			systemPrompt: null
@@ -301,6 +326,34 @@ describe('WorkspaceService', () => {
 		);
 		expect(manager.getConversation()).toHaveLength(1);
 		expect(switchedCount).toBe(1);
+	});
+
+	it('importAsNewWorkspace：记忆冲突与来源消息引用随 id remap', async () => {
+		const data = makeWorkspaceData();
+		data.memories[0] = {
+			...data.memories[0]!,
+			conflictsWith: ['m2'],
+			sourceMessageIds: ['msg']
+		};
+		data.memories.push({
+			...data.memories[0]!,
+			id: 'm2',
+			content: '另一条事实',
+			conflictsWith: ['m1']
+		});
+
+		const meta = await service.importAsNewWorkspace(data);
+		const nodes = await snapshots.getAll(meta.id);
+		const copiedMessage = nodes.find((node) => node.metadata.type === 'message')!;
+		const copiedMemories = await memories.getAll(meta.id);
+		const copiedMemory = copiedMemories.find((entry) => entry.content === '事实')!;
+		const copiedConflict = copiedMemories.find((entry) => entry.content === '另一条事实')!;
+
+		expect(copiedMemory.id).not.toBe('m1');
+		expect(copiedConflict.id).not.toBe('m2');
+		expect(copiedMemory.conflictsWith).toEqual([copiedConflict.id]);
+		expect(copiedConflict.conflictsWith).toEqual([copiedMemory.id]);
+		expect(copiedMemory.sourceMessageIds).toEqual([copiedMessage.id]);
 	});
 
 	it('importAsNewWorkspace：旧文件缺少背景时使用默认背景', async () => {
@@ -378,6 +431,20 @@ describe('WorkspaceService', () => {
 
 		await expect(service.restoreCurrentWorkspace(invalid)).rejects.toThrow();
 		expect(await service.collectWorkspaceData('default')).toEqual(before);
+	});
+
+	it('导出压缩包的所有文件均不包含模型与嵌入密钥', async () => {
+		const meta = await service.createWorkspace('密钥隔离');
+		const scoped = createWorkspaceKv(kv, meta.id);
+		await scoped.set('settings.llm', { apiKey: 'llm-secret' });
+		await scoped.set('settings.dataBank', { apiKey: 'embedding-secret' });
+		const bytes = await service.exportWorkspace(meta.id);
+		for (const [name, file] of unzipEntries(bytes)) {
+			const text = new TextDecoder().decode(file).toLowerCase();
+			expect(text, name).not.toContain('llm-secret');
+			expect(text, name).not.toContain('embedding-secret');
+			expect(text, name).not.toContain('apikey');
+		}
 	});
 
 	it('collectWorkspaceData 与 exportWorkspace 往返完整数据', async () => {

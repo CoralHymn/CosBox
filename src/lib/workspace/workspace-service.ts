@@ -8,6 +8,7 @@ import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { serializeWorkspace } from '../import-export/workspace';
 import type { CharacterManager } from '../manager/character-manager';
+import type { MemoryEntry } from '../memory/types';
 import {
 	DEFAULT_PROFILE,
 	WORKSPACE_BACKGROUND_KEY,
@@ -125,8 +126,10 @@ export class WorkspaceService {
 			await this.deps.registry.patch(meta.id, { avatar: source.avatar });
 		}
 		try {
-			const idMap = buildIdMap(sourceNodes);
-			const nodes = sourceNodes.map((node) => remapNode(node, idMap, idMap.get(node.id)!));
+			const snapshotIdMap = buildIdMap(sourceNodes);
+			const nodes = sourceNodes.map((node) =>
+				remapNode(node, snapshotIdMap, snapshotIdMap.get(node.id)!)
+			);
 			await this.deps.snapshots.bulkAdd(nodes, meta.id);
 
 			const worldInfo = (await this.deps.worldInfo.getAll(sourceId)).map((entry) => ({
@@ -135,10 +138,11 @@ export class WorkspaceService {
 			}));
 			await this.deps.worldInfo.bulkPut(worldInfo, meta.id);
 
-			const memories = (await this.deps.memories.getAll(sourceId)).map((entry) => ({
-				...entry,
-				id: newId()
-			}));
+			const sourceMemories = await this.deps.memories.getAll(sourceId);
+			const memoryIdMap = buildIdMap(sourceMemories);
+			const memories = sourceMemories.map((entry) =>
+				remapMemory(entry, memoryIdMap, snapshotIdMap)
+			);
 			await this.deps.memories.bulkPut(memories, meta.id);
 
 			const sourceKv = createWorkspaceKv(this.deps.kv, sourceId);
@@ -155,7 +159,7 @@ export class WorkspaceService {
 			}
 			const headId = await sourceKv.get<string>('lastHeadId');
 			if (headId !== undefined && headId !== null) {
-				await targetKv.set('lastHeadId', idMap.get(headId) ?? headId);
+				await targetKv.set('lastHeadId', snapshotIdMap.get(headId) ?? headId);
 			}
 			await this.switchTo(meta.id);
 			return meta;
@@ -189,15 +193,18 @@ export class WorkspaceService {
 		const base = name?.trim() || data.workspaceName?.trim() || '导入的工作区';
 		const meta = await this.deps.registry.create(uniqueWorkspaceName(this.deps.registry, base));
 		try {
-			const idMap = buildIdMap(data.snapshots);
-			const nodes = data.snapshots.map((node) => remapNode(node, idMap, idMap.get(node.id)!));
+			const snapshotIdMap = buildIdMap(data.snapshots);
+			const nodes = data.snapshots.map((node) =>
+				remapNode(node, snapshotIdMap, snapshotIdMap.get(node.id)!)
+			);
 			await this.deps.snapshots.bulkAdd(nodes, meta.id);
 			await this.deps.worldInfo.bulkPut(
 				data.worldInfo.map((entry) => ({ ...entry, id: newId() })),
 				meta.id
 			);
+			const memoryIdMap = buildIdMap(data.memories);
 			await this.deps.memories.bulkPut(
-				data.memories.map((entry) => ({ ...entry, id: newId() })),
+				data.memories.map((entry) => remapMemory(entry, memoryIdMap, snapshotIdMap)),
 				meta.id
 			);
 			const targetKv = createWorkspaceKv(this.deps.kv, meta.id);
@@ -214,7 +221,7 @@ export class WorkspaceService {
 				normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
 			);
 			if (data.headId !== null) {
-				await targetKv.set('lastHeadId', idMap.get(data.headId) ?? data.headId);
+				await targetKv.set('lastHeadId', snapshotIdMap.get(data.headId) ?? data.headId);
 			}
 			await this.switchTo(meta.id);
 			return meta;
@@ -313,5 +320,23 @@ function remapNode(node: SnapshotNode, idMap: Map<string, string>, nextId: strin
 		id: nextId,
 		parentId: node.parentId === null ? null : (idMap.get(node.parentId) ?? node.parentId),
 		workspaceId: undefined
+	};
+}
+
+/** remap 记忆：换新 id，并同步改写记忆冲突与来源消息引用。 */
+function remapMemory(
+	entry: MemoryEntry,
+	memoryIdMap: Map<string, string>,
+	snapshotIdMap: Map<string, string>
+): MemoryEntry {
+	return {
+		...entry,
+		id: memoryIdMap.get(entry.id)!,
+		...(entry.conflictsWith !== undefined
+			? { conflictsWith: entry.conflictsWith.map((id) => memoryIdMap.get(id) ?? id) }
+			: {}),
+		...(entry.sourceMessageIds !== undefined
+			? { sourceMessageIds: entry.sourceMessageIds.map((id) => snapshotIdMap.get(id) ?? id) }
+			: {})
 	};
 }

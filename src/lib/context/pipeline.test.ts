@@ -169,6 +169,52 @@ describe('buildContext', () => {
 		expect(bundle.worldInfoHits).toEqual([]);
 	});
 
+	it('真实上下文遵守世界书预算与截断内容', () => {
+		const entry: WorldInfoEntry = {
+			id: 'long',
+			keys: ['图书馆'],
+			content: 'ABCDEFGH',
+			enabled: true,
+			priority: 50
+		};
+		const conversation = [{ id: '1', role: 'user' as const, content: '图书馆', timestamp: 1 }];
+		const disabled = buildContext({
+			state: createInitialState(),
+			conversation,
+			worldInfo: [entry],
+			worldInfoOptions: { tokenBudget: 0 }
+		});
+		expect(disabled.systemMessage).not.toContain('ABCDEFGH');
+		expect(disabled.messages.every((message) => !message.content.includes('ABCDEFGH'))).toBe(true);
+		const truncated = buildContext({
+			state: createInitialState(),
+			conversation,
+			worldInfo: [entry],
+			worldInfoOptions: { tokenBudget: 1 }
+		});
+		expect(truncated.systemMessage).toContain('ABCD');
+		expect(truncated.systemMessage).not.toContain('ABCDEFGH');
+	});
+
+	it('旧版 position 字段与深度注入在真实消息中生效', () => {
+		const entry: WorldInfoEntry = {
+			id: 'legacy',
+			keys: ['图书馆'],
+			content: '旧版深度设定',
+			enabled: true,
+			priority: 50,
+			position: 'after_history',
+			insertionDepth: 1
+		};
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation: [{ id: '1', role: 'user', content: '图书馆', timestamp: 1 }],
+			worldInfo: [entry]
+		});
+		expect(bundle.systemMessage).not.toContain('旧版深度设定');
+		expect(bundle.messages.some((message) => message.content.includes('旧版深度设定'))).toBe(true);
+	});
+
 	it('角色名回退到 attributes.name', () => {
 		const bundle = buildContext({
 			state: createInitialState(),

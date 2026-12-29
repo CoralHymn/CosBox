@@ -64,12 +64,20 @@ test('Data Bank 默认关闭，验证后可索引并持久化，关闭后零嵌�
 	await expect(page.getByText('设定.md', { exact: true })).toBeVisible();
 	await expect(page.getByText('1 条可检索')).toBeVisible();
 
+	const beforeEnable = embeddingRequests;
+	await page.locator('.sm-close-btn').click();
+	await page.getByPlaceholder(/输入消息/).fill('图书馆有什么规则？');
+	await page.getByRole('button', { name: '发送' }).click();
+	await expect(page.locator('.message.assistant')).toHaveCount(1);
+	expect(embeddingRequests).toBeGreaterThan(beforeEnable);
+
+	await openSettings(page, 'data-bank');
 	const beforeDisable = embeddingRequests;
 	await page.getByRole('button', { name: '已开启' }).click();
 	await expect(page.getByRole('button', { name: '已关闭' })).toBeVisible();
 	await page.locator('.sm-close-btn').click();
 	await page.getByPlaceholder(/输入消息/).fill('图书馆有什么规则？');
 	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.locator('.message.assistant')).toHaveCount(1);
+	await expect(page.locator('.message.assistant')).toHaveCount(2);
 	expect(embeddingRequests).toBe(beforeDisable);
 });

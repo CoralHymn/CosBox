@@ -78,11 +78,16 @@ function normalizeContent(text: string, caseSensitive: boolean): string {
 	return caseSensitive ? text : normalizeTrigger(text);
 }
 
-function entryPosition(entry: WorldInfoEntry): WorldInfoPosition {
+/** 世界书 V3 与旧版字段共用的注入位置解析。 */
+export function resolveWorldInfoPosition(entry: WorldInfoEntry): WorldInfoPosition {
 	const value = entry.insertionPosition ?? entry.position;
 	if (value === 0 || value === 'before' || value === 'before_history') return 'before_history';
-	if (value === 1 || value === 'after') return 'after_history';
+	if (value === 1 || value === 'after' || value === 'after_history') return 'after_history';
 	return 'system';
+}
+
+function entryPosition(entry: WorldInfoEntry): WorldInfoPosition {
+	return resolveWorldInfoPosition(entry);
 }
 
 function entryOrder(entry: WorldInfoEntry): number {

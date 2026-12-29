@@ -1,6 +1,6 @@
 import {
 	canUseDataBank,
-	DEFAULT_DATA_BANK_SETTINGS,
+	createDefaultDataBankSettings,
 	modelIdentity,
 	normalizeDataBankSettings,
 	type DataBankDocument,
@@ -17,7 +17,7 @@ const SETTINGS_KEY = 'settings.dataBank';
 
 /** Data Bank 状态：模型配置全局保存，资料与向量按工作区隔离。 */
 export function createDataBankStore(kv: KvStore, scopedKv: ScopedKv) {
-	let settings = $state<DataBankSettings>({ ...DEFAULT_DATA_BANK_SETTINGS });
+	let settings = $state<DataBankSettings>(createDefaultDataBankSettings());
 	let documents = $state<DataBankDocument[]>([]);
 	let loaded = $state(false);
 	let busy = $state(false);
@@ -48,7 +48,7 @@ export function createDataBankStore(kv: KvStore, scopedKv: ScopedKv) {
 		]);
 		settings =
 			savedSettings === undefined
-				? { ...DEFAULT_DATA_BANK_SETTINGS }
+				? createDefaultDataBankSettings()
 				: normalizeDataBankSettings(savedSettings);
 		documents = savedDocuments;
 		loaded = true;

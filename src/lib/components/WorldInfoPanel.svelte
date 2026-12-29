@@ -4,7 +4,7 @@
 	import Checkbox from './Checkbox.svelte';
 	import type { WorldInfoEntry } from '../core/types';
 	import type { WorldInfoEvaluation, WorldInfoOptions, WorldInfoSkip } from '../context/world-info';
-	import { DEFAULT_WORLD_INFO_OPTIONS } from '../context/world-info';
+	import { DEFAULT_WORLD_INFO_OPTIONS, resolveWorldInfoPosition } from '../context/world-info';
 	import { newId } from '../utils/id';
 	import PageHeader from './PageHeader.svelte';
 
@@ -37,9 +37,9 @@
 	}
 
 	function positionValue(entry: WorldInfoEntry): string {
-		const value = entry.insertionPosition ?? entry.position;
-		if (value === 0 || value === 'before' || value === 'before_history') return '0';
-		if (value === 1 || value === 'after') return '1';
+		const position = resolveWorldInfoPosition(entry);
+		if (position === 'before_history') return '0';
+		if (position === 'after_history') return '1';
 		return 'system';
 	}
 

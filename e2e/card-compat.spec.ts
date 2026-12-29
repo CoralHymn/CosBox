@@ -48,6 +48,13 @@ const CARD = {
 					keys: ['港口'],
 					content: '港口在暴风雨后关闭',
 					secondary_keys: ['关闭'],
+					selective: true,
+					insertion_order: 7,
+					case_sensitive: true,
+					match_whole_words: true,
+					use_probability: true,
+					probability: 1,
+					extensions: { position: 'after_char', depth: 2 },
 					x_entry: { keep: 42 }
 				}
 			]
@@ -82,7 +89,17 @@ test('角色卡 JSON/PNG 导入导出闭环与影响报告', async ({ page }) =>
 	expect(exportedJson.data.mes_example).toBe(CARD.data.mes_example);
 	expect(exportedJson.data.alternate_greetings).toEqual(CARD.data.alternate_greetings);
 	expect(exportedJson.data.character_book.scan_depth).toBe(5);
-	expect(exportedJson.data.character_book.entries[0].x_entry).toEqual({ keep: 42 });
+	expect(exportedJson.data.character_book.entries[0]).toMatchObject({
+		secondary_keys: ['关闭'],
+		selective: true,
+		insertion_order: 7,
+		case_sensitive: true,
+		match_whole_words: true,
+		use_probability: true,
+		probability: 1,
+		extensions: { position: 'after_char', depth: 2 },
+		x_entry: { keep: 42 }
+	});
 
 	const pngDownloadPromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: '导出 PNG 角色卡' }).click();
@@ -103,4 +120,25 @@ test('角色卡 JSON/PNG 导入导出闭环与影响报告', async ({ page }) =>
 		/已转换 \d+ · 保留 \d+ · 已忽略 \d+/
 	);
 	await expect(page.getByText('data.x_future', { exact: true })).toBeVisible();
+
+	const replacement = {
+		spec: 'chara_card_v3',
+		spec_version: '3.0',
+		data: { name: '无作者配置角色', description: '新的背景' }
+	};
+	await page.getByLabel('粘贴角色卡 JSON').fill(JSON.stringify(replacement));
+	await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
+	await expect(page.locator('.import-impact strong')).toContainText(
+		/已转换 \d+ · 保留 \d+ · 已忽略 \d+/
+	);
+	const replacementDownloadPromise = page.waitForEvent('download');
+	await page.getByRole('button', { name: '导出 .chara-v3.json' }).click();
+	const replacementDownload = await replacementDownloadPromise;
+	const replacementPath = await replacementDownload.path();
+	const replacementJson = JSON.parse(readFileSync(replacementPath!, 'utf8'));
+	expect(replacementJson.data.name).toBe('无作者配置角色');
+	expect(replacementJson.data.creator_notes).toBeUndefined();
+	expect(replacementJson.data.post_history_instructions).toBeUndefined();
+	expect(replacementJson.data.mes_example).toBeUndefined();
+	expect(replacementJson.data.character_book).toBeUndefined();
 });

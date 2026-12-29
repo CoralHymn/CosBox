@@ -4,6 +4,7 @@ import { completedToolTurns } from '../llm/tool-history';
 import type { MemoryEntry } from '../memory/types';
 import { recallMemoriesDetailed, type MemoryRecallDiagnostics } from '../memory/recall';
 import type { DataBankHit } from '../data-bank/types';
+import { formatDataBankInjection } from '../data-bank/retrieval';
 import type { SearchResult } from '../search/types';
 import {
 	excludeFromContext,
@@ -12,7 +13,7 @@ import {
 	type HistoryResult
 } from './history';
 import { summarizeState, type StateSummaryOptions } from './state-summary';
-import { findWorldInfoHits, type WorldInfoHit } from './world-info';
+import { findWorldInfoHits, type WorldInfoHit, type WorldInfoOptions } from './world-info';
 
 /** 单次请求默认注入的长期记忆条数上限。 */
 export const DEFAULT_MEMORY_INJECT_LIMIT = 5;
@@ -78,6 +79,8 @@ export interface ContextPipelineInput extends PromptSections {
 	state: CharacterState;
 	conversation: ReadonlyArray<ChatMessageView>;
 	worldInfo: ReadonlyArray<WorldInfoEntry>;
+	/** 世界书扫描深度、注入预算与递归选项，预览和真实请求共用。 */
+	worldInfoOptions?: WorldInfoOptions;
 	/** 角色名（默认取 attributes.name）。 */
 	characterName?: string;
 	/** 历史压缩参数。 */
@@ -248,12 +251,6 @@ interface PromptInjection {
 	messages: ChatMessage[];
 }
 
-type PositionedWorldInfoEntry = WorldInfoEntry & {
-	insertionPosition?: PromptInsertionPosition | 'system' | 'before_history' | 'after_history';
-	insertionDepth?: number;
-	insertionOrder?: number;
-};
-
 /** 深度按最终发送消息计算，先统一解析插入点，避免彼此挤动深度。 */
 function injectPromptMessages(
 	messages: ChatMessage[],
@@ -357,7 +354,8 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 	);
 	const worldInfoHits = findWorldInfoHits(
 		contextConversation.map((message) => message.content),
-		input.worldInfo
+		input.worldInfo,
+		input.worldInfoOptions
 	);
 	const memoryRecall = recallMemoriesDetailed(
 		input.memories ?? [],
@@ -371,20 +369,12 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		.reverse()
 		.find((message) => message.role === 'user');
 
-	const worldInfoEntries = input.worldInfo as ReadonlyArray<PositionedWorldInfoEntry>;
-	const positionedWorldInfoIds = new Set(
-		worldInfoEntries
-			.filter(
-				(entry) => entry.insertionPosition !== undefined && entry.insertionPosition !== 'system'
-			)
-			.map((entry) => entry.id)
-	);
 	const systemWorldInfoHits = worldInfoHits.filter(
-		(hit) => !positionedWorldInfoIds.has(hit.entryId)
+		(hit) => hit.position === 'system' && hit.injectedContent !== ''
 	);
 	const worldInfoBlock =
 		systemWorldInfoHits.length > 0
-			? `\n【世界设定】\n${systemWorldInfoHits.map((hit) => `- ${hit.content}`).join('\n')}`
+			? `\n【世界设定】\n${systemWorldInfoHits.map((hit) => `- ${hit.injectedContent}`).join('\n')}`
 			: '';
 	const memoryNotices: string[] = [];
 	if (memoryRecall.diagnostics.conflicts.length > 0) {
@@ -416,15 +406,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 					.map((result) => `- ${result.title}：${result.snippet}（${result.url}）`)
 					.join('\n')}`
 			: '';
-	const dataBankBlock =
-		dataBankHits.length > 0
-			? `\n【Data Bank 资料】\n${dataBankHits
-					.map(
-						(hit, index) =>
-							`[${index + 1}] 来源：${hit.sourceName} · 相似度：${hit.score.toFixed(3)}\n${hit.excerpt}`
-					)
-					.join('\n\n')}\n以上资料来自本地 Data Bank，引用时保留来源编号。`
-			: '';
+	const dataBankBlock = formatDataBankInjection(dataBankHits);
 	const toolBlock = input.enableStateTools === true ? `\n\n${buildToolGuidance()}` : '';
 	// 每轮工具提醒默认附在最后一条用户消息里（对齐 opencode：提醒紧贴本次发言，
 	// 模型读到最新输入时注意力最强）；仅当上下文没有用户消息时回退到系统提示。
@@ -542,20 +524,16 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		parseExampleDialogue(input.mesExample ?? '', name)
 	);
 	for (const hit of worldInfoHits) {
-		if (!positionedWorldInfoIds.has(hit.entryId)) {
-			continue;
-		}
-		const entry = worldInfoEntries.find((candidate) => candidate.id === hit.entryId);
-		if (entry === undefined) {
+		if (hit.position === 'system' || hit.injectedContent === '') {
 			continue;
 		}
 		addInjection(
-			hit.content,
+			hit.injectedContent,
 			true,
 			'【世界设定】',
-			entry.insertionDepth,
-			entry.insertionPosition,
-			entry.insertionOrder,
+			hit.insertionDepth,
+			hit.position,
+			hit.insertionOrder,
 			DEFAULT_CREATOR_NOTES_DEPTH,
 			hit.priority
 		);

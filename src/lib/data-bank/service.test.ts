@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultDataBankSettings, modelIdentity } from './config';
+import { estimateTokens, formatDataBankInjection } from './retrieval';
 import { DataBankService } from './service';
 import type { DataBankDocument, DataBankRepository, DataBankSettings } from './types';
 
@@ -232,6 +233,25 @@ describe('DataBankService', () => {
 		expect(await service.retrieve('甲内容', { topK: 0 })).toMatchObject({
 			status: 'empty',
 			hits: []
+		});
+	});
+
+	it('检索预算包含最终注入格式的标题和结尾', async () => {
+		stubFetch();
+		const config = settings();
+		const repo = new MemoryRepository();
+		const service = new DataBankService({ settings: config, repo });
+		await service.addText('甲来源', '甲内容');
+		await service.rebuild();
+
+		const full = await service.retrieve('甲内容');
+		expect(full.hits).toHaveLength(1);
+		config.tokenBudget = estimateTokens(formatDataBankInjection(full.hits)) - 1;
+
+		expect(await service.retrieve('甲内容')).toMatchObject({
+			status: 'empty',
+			hits: [],
+			reason: '没有达到阈值且符合预算的检索结果'
 		});
 	});
 
