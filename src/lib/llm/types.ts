@@ -132,6 +132,8 @@ export interface LlmConfig {
 	 * 关闭后强制只认结构化 tool_calls，供排查「模型主流程偷懒」问题。
 	 */
 	textToolFallback?: boolean;
+	/** 世界书扫描深度、递归与总 token 预算。 */
+	worldInfo?: import('../context/world-info').WorldInfoOptions;
 	/** 长期记忆：启用召回注入（缺失视为开启）。 */
 	memoryEnabled?: boolean;
 	/** 长期记忆：单次请求最多注入的条数（默认 5）。 */
@@ -278,6 +280,7 @@ export const DEFAULT_LLM_CONFIG: LlmConfig = {
 	decisionConfirm: false,
 	decisionModel: { ...DEFAULT_DECISION_MODEL_CONFIG },
 	textToolFallback: true,
+	worldInfo: { scanDepth: 0, tokenBudget: 2048, recursive: true },
 	memoryEnabled: true,
 	memoryInjectLimit: 5,
 	memoryAutoExtract: false,

@@ -28,6 +28,26 @@ describe('WorldInfoRepository', () => {
 		expect(all[0]!.content).toBe('更新');
 	});
 
+	it('V3 语义字段与未知扩展字段原样持久化和整体替换', async () => {
+		const extended = {
+			...entry('a'),
+			constant: true,
+			secondaryKeys: ['安静'],
+			selective: true,
+			insertionPosition: 'after' as const,
+			insertionDepth: 4,
+			insertionOrder: 99,
+			extensions: { vendor_flag: '保留' },
+			unknownFutureField: { nested: true }
+		};
+		await repo.upsert(extended);
+		expect((await repo.getAll())[0]).toMatchObject(extended);
+		await repo.upsert({ ...entry('a'), content: '更新' });
+		const updated = (await repo.getAll())[0]!;
+		expect(updated.content).toBe('更新');
+		expect(updated).not.toHaveProperty('constant');
+	});
+
 	it('remove 按 id 删除', async () => {
 		await repo.upsert(entry('a'));
 		await repo.remove('a');

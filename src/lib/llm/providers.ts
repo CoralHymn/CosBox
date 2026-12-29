@@ -394,6 +394,7 @@ export interface LlmConfigPatch {
 	llmStateConfirm?: boolean;
 	decisionModel?: Partial<DecisionModelConfig>;
 	textToolFallback?: boolean;
+	worldInfo?: LlmConfig['worldInfo'];
 	memoryEnabled?: boolean;
 	memoryInjectLimit?: number;
 	memoryAutoExtract?: boolean;
@@ -457,6 +458,11 @@ export function normalizeLlmConfig(partial: LlmConfigPatch): LlmConfig {
 		decisionConfirm: partial.decisionConfirm ?? partial.llmStateConfirm ?? false,
 		decisionModel,
 		textToolFallback: partial.textToolFallback ?? defaults.textToolFallback ?? true,
+		worldInfo: {
+			scanDepth: partial.worldInfo?.scanDepth ?? defaults.worldInfo?.scanDepth ?? 0,
+			tokenBudget: partial.worldInfo?.tokenBudget ?? defaults.worldInfo?.tokenBudget ?? 2048,
+			recursive: partial.worldInfo?.recursive ?? defaults.worldInfo?.recursive ?? true
+		},
 		memoryEnabled: partial.memoryEnabled ?? defaults.memoryEnabled ?? true,
 		memoryInjectLimit: partial.memoryInjectLimit ?? defaults.memoryInjectLimit ?? 5,
 		memoryAutoExtract: partial.memoryAutoExtract ?? defaults.memoryAutoExtract ?? false,
