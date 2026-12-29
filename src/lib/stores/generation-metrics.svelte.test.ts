@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { KvStore } from '../db/repository';
 import type { GenerationSnapshot } from '../llm/generation-metrics';
 import { createGenerationMetricsStore, isGenerationSnapshot } from './generation-metrics.svelte';
@@ -133,6 +133,24 @@ describe('createGenerationMetricsStore', () => {
 		expect(store.lastCompleted).toBeNull();
 		expect(store.history).toEqual([]);
 		expect(isGenerationSnapshot({ id: 'x' })).toBe(false);
+	});
+
+	it('读取失败时暴露错误并在重试成功后清除', async () => {
+		const kv = createKv();
+		const get = kv.get.bind(kv);
+		let fail = true;
+		vi.spyOn(kv, 'get').mockImplementation(async (key) => {
+			if (fail) throw new Error('读取生成指标失败');
+			return get(key);
+		});
+		const store = createGenerationMetricsStore(kv);
+		await store.load();
+		expect(store.loaded).toBe(true);
+		expect(store.error).toBe('读取生成指标失败');
+
+		fail = false;
+		await store.load();
+		expect(store.error).toBeNull();
 	});
 
 	it('reset 清空内存态与持久化数据', async () => {

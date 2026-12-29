@@ -96,6 +96,7 @@ export function createGenerationMetricsStore(kv: GenerationMetricsKv) {
 	let lastCompleted = $state<GenerationSnapshot | null>(null);
 	let history = $state<GenerationSnapshot[]>([]);
 	let loaded = $state(false);
+	let error = $state<string | null>(null);
 	let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function persistedData(): PersistedGenerationMetrics {
@@ -130,6 +131,7 @@ export function createGenerationMetricsStore(kv: GenerationMetricsKv) {
 
 	/** 记录一份快照（活跃中或终态）；终态时归档为最近一次完成快照。 */
 	function record(snapshot: GenerationSnapshot): void {
+		error = null;
 		if (isTerminalPhase(snapshot.phase)) {
 			if (active?.id === snapshot.id) {
 				active = null;
@@ -145,6 +147,7 @@ export function createGenerationMetricsStore(kv: GenerationMetricsKv) {
 
 	/** 从本地库恢复最近一次完成快照与历史；缺失或损坏时保持空态。 */
 	async function load(): Promise<void> {
+		error = null;
 		try {
 			const saved = await kv.get<unknown>(KEY);
 			if (isPersistedGenerationMetrics(saved)) {
@@ -154,9 +157,10 @@ export function createGenerationMetricsStore(kv: GenerationMetricsKv) {
 				lastCompleted = null;
 				history = [];
 			}
-		} catch {
+		} catch (err) {
 			lastCompleted = null;
 			history = [];
+			error = err instanceof Error ? err.message : '读取生成指标失败';
 		} finally {
 			active = null;
 			loaded = true;
@@ -172,6 +176,7 @@ export function createGenerationMetricsStore(kv: GenerationMetricsKv) {
 		active = null;
 		lastCompleted = null;
 		history = [];
+		error = null;
 		try {
 			await kv.remove(KEY);
 		} catch {
@@ -191,6 +196,9 @@ export function createGenerationMetricsStore(kv: GenerationMetricsKv) {
 		},
 		get loaded() {
 			return loaded;
+		},
+		get error() {
+			return error;
 		},
 		load,
 		record,

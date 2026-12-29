@@ -112,6 +112,11 @@
 	import { createDataBankStore } from '../lib/stores/data-bank.svelte';
 	import type { DataBankHit } from '../lib/data-bank/types';
 	import { createMetricsStore } from '../lib/stores/metrics.svelte';
+	import { createGenerationMetricsStore } from '../lib/stores/generation-metrics.svelte';
+	import {
+		buildContextPanelView,
+		buildMonitorPanelView
+	} from '../lib/components/context-panel/view-models';
 	import { createSettingsStore } from '../lib/stores/settings.svelte';
 	import { createToasts, type TabId } from '../lib/stores/ui.svelte';
 	import { requestConfirmation } from '../lib/stores/confirm.svelte';
@@ -209,6 +214,7 @@
 	const memoryRepo = storage.memories;
 	const memoryStore = createMemoryStore(memoryRepo);
 	const metrics = createMetricsStore(kv);
+	const generationMetrics = createGenerationMetricsStore(scopedKv);
 	const session = createCharacterSession(manager);
 	const settings = createSettingsStore(kv, scopedKv);
 	const dataBank = createDataBankStore(kv, scopedKv);
@@ -387,11 +393,14 @@
 		compaction: CompactionState | null;
 		/** 压缩时保留的最近完整消息数；重启后由持久化数据恢复。 */
 		keptRecent: number;
+		/** 摘要已生效但尚未重新发送：占比待下一轮回复后重新测量。 */
+		compacted: boolean;
 	}>({
 		bundle: null,
 		usage: null,
 		compaction: null,
-		keptRecent: 0
+		keptRecent: 0,
+		compacted: false
 	});
 	/** 跨请求延续的压缩状态（摘要 + 边界）；只影响发送给模型的内容。 */
 	let compactState = $state<CompactionState | null>(null);
@@ -457,6 +466,56 @@
 			? { keptRecent: lastContext.keptRecent }
 			: null
 	);
+
+	/** 真实上下文用量视图：来自 buildContext/send 的分类统计与用量。 */
+	const contextPanelView = $derived(
+		buildContextPanelView({
+			bundle: lastContext.bundle,
+			usage: lastContext.usage,
+			config: activeChatConfig,
+			compaction: lastContext.compaction,
+			compacted: lastContext.compacted,
+			keptRecent: lastContext.keptRecent,
+			autoCompact: settings.config.autoCompact === true,
+			compactThreshold: settings.config.compactThreshold ?? DEFAULT_COMPACT_THRESHOLD,
+			compacting,
+			restored: restoredContextSummary,
+			loading: !contextUsage.loaded,
+			error: contextUsage.error
+		})
+	);
+
+	/** 真实生成指标视图：来自 generation metrics store 的活跃/最近完成快照。 */
+	const monitorPanelView = $derived(
+		buildMonitorPanelView({
+			active: generationMetrics.active,
+			lastCompleted: generationMetrics.lastCompleted,
+			loaded: generationMetrics.loaded,
+			error: generationMetrics.error
+		})
+	);
+
+	/** 上下文面板失败重试：重新从本地读取持久化用量。 */
+	async function reloadContextUsage(): Promise<void> {
+		await contextUsage.load();
+		const restored = contextUsage.usage;
+		if (restored === null) {
+			return;
+		}
+		lastContext = {
+			bundle: null,
+			usage: restored.usage,
+			compaction: restored.compaction,
+			keptRecent: restored.keptRecent,
+			compacted: restored.compaction !== null
+		};
+		compactState = restored.compaction ?? compactState;
+	}
+
+	/** 工作状态面板重试：重新读取持久化的生成指标。 */
+	async function reloadGenerationMetrics(): Promise<void> {
+		await generationMetrics.load();
+	}
 
 	/** 当前一级导航：由当前内容页与设置浮层状态统一推导。 */
 	const primary = $derived<PrimaryId>(settingsOpen ? 'settings' : primaryForTab(tab));
@@ -1334,6 +1393,7 @@
 			memoryStore.load(),
 			dataBank.load(),
 			contextUsage.load(),
+			generationMetrics.load(),
 			settings.reloadWorkspaceScoped()
 		]);
 		const restored = contextUsage.usage;
@@ -1343,9 +1403,10 @@
 						bundle: null,
 						usage: restored.usage,
 						compaction: restored.compaction,
-						keptRecent: restored.keptRecent
+						keptRecent: restored.keptRecent,
+						compacted: restored.compaction !== null
 					}
-				: { bundle: null, usage: null, compaction: null, keptRecent: 0 };
+				: { bundle: null, usage: null, compaction: null, keptRecent: 0, compacted: false };
 		compactState = restored?.compaction ?? null;
 		debugPrompt = null;
 		lastDecisionDebug = null;
@@ -1744,6 +1805,9 @@
 						turnFallbacks += 1;
 					}
 				},
+				onGeneration: (snapshot) => {
+					generationMetrics.record(snapshot);
+				},
 				textToolFallback: settings.config.textToolFallback !== false,
 				tools: settings.config.allowAiStateTools === true ? [...editionStateTools] : [],
 				toolContext: {
@@ -1764,7 +1828,7 @@
 			toasts.error(`状态补执行失败：${decisionDebug.confirmation.error}`);
 		}
 		const keptRecent = bundle.history.filter((message) => message.id !== 'context-summary').length;
-		lastContext = { bundle, usage: usage ?? null, compaction, keptRecent };
+		lastContext = { bundle, usage: usage ?? null, compaction, keptRecent, compacted: false };
 		void persistCurrentContextUsage();
 		compactState = compaction;
 		streamingSegments = null;
@@ -2062,7 +2126,7 @@
 			if (result.state === null) {
 				toasts.push('info', '对话较短，暂无需压缩');
 			} else {
-				lastContext = { ...lastContext, compaction: result.state };
+				lastContext = { ...lastContext, compaction: result.state, compacted: true };
 				void persistCurrentContextUsage();
 				toasts.success('已生成上下文摘要，将在下次请求使用');
 			}
@@ -3295,7 +3359,8 @@
 			memoryStore.load(),
 			dataBank.load(),
 			settings.reloadWorkspaceScoped(),
-			contextUsage.load()
+			contextUsage.load(),
+			generationMetrics.load()
 		]);
 		// 导入整体替换了剧情数据：压缩边界/调试视图/最近日志一并复位。
 		compactState = null;
@@ -3303,7 +3368,13 @@
 		lastDecisionDebug = null;
 		lastAutoExtractCount = 0;
 		recentLog = '';
-		lastContext = { bundle: null, usage: null, compaction: null, keptRecent: 0 };
+		lastContext = {
+			bundle: null,
+			usage: null,
+			compaction: null,
+			keptRecent: 0,
+			compacted: false
+		};
 	}
 
 	/** 导出当前工作区：除模型配置外的全部数据打包为 .cbox。 */
@@ -3413,9 +3484,12 @@
 
 {#snippet monitorPanel()}
 	<MonitorPanel
+		view={monitorPanelView}
+		variant="page"
 		counters={metrics.counters}
 		turns={metrics.turns}
 		events={metrics.events}
+		onRetry={() => void reloadGenerationMetrics()}
 		onReset={() => {
 			void metrics.reset().then(() => toasts.success('已清空监控数据'));
 		}}
@@ -3513,12 +3587,16 @@
 		config={activeChatConfig}
 		context={lastContext.bundle}
 		usage={lastContext.usage}
+		contextView={contextPanelView}
+		monitorView={monitorPanelView}
 		restored={restoredContextSummary}
 		compaction={lastContext.compaction}
 		autoCompact={settings.config.autoCompact === true}
 		compactThreshold={settings.config.compactThreshold ?? DEFAULT_COMPACT_THRESHOLD}
 		{compacting}
 		onCompactNow={handleCompactNow}
+		onRetryContext={() => void reloadContextUsage()}
+		onRetryMonitor={() => void reloadGenerationMetrics()}
 		cue={versionCue}
 	/>
 {/snippet}
@@ -4130,7 +4208,7 @@
 			workspaceName={currentWorkspaceName}
 			onManageWorkspace={() => openWorkspaceModal(false)}
 			config={settings.config}
-			dataBank={dataBank}
+			{dataBank}
 			profile={settings.profile}
 			developerMode={settings.developerMode}
 			syncSettings={settings.sync}

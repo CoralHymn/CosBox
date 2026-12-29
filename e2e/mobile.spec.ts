@@ -81,7 +81,12 @@ test('移动端：对话根 Tab、推送聊天页、底部 Sheet、输入条与�
 	await sheet.getByRole('radio', { name: '时间线', exact: true }).click();
 	await expect(sheet.getByRole('heading', { name: '版本与分支' })).toBeVisible();
 	await sheet.getByRole('radio', { name: '上下文', exact: true }).click();
-	await expect(sheet.getByText('上下文用量（估算）')).toBeVisible();
+	await expect(sheet.locator('.ctxp-title')).toHaveText('上下文用量');
+	await expect(sheet.locator('.ctxp-used-value')).not.toHaveText('—');
+	await expect(sheet.locator('.ctxp-legend-row')).toHaveCount(4);
+	await expect(sheet.locator('.wsp-title')).toHaveText('工作状态');
+	await expect(sheet.locator('.wsp-model-value')).not.toHaveText('未记录模型');
+	await expect(sheet.locator('.wsp-metric-value')).toHaveCount(4);
 
 	// 返回键：先关底部 Sheet，再退出聊天页回到会话列表。
 	await page.goBack();

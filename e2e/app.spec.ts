@@ -252,17 +252,43 @@ test('版本页删除分支后快照数减少且分支消失', async ({ page }) 
 
 	await openTab(page, 'versions');
 	await expect(page.locator('.branch-card')).toHaveCount(2);
-	const snapshotsBefore = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
 
-	await page.getByRole('button', { name: '删除', exact: true }).first().click();
+	const snapshotCount = async (): Promise<number> => {
+		const text = await page.locator('.chip').filter({ hasText: '快照' }).textContent();
+		const count = Number.parseInt(text?.match(/(\d+)\s*快照/)?.[1] ?? '', 10);
+		expect(Number.isFinite(count)).toBe(true);
+		return count;
+	};
+	const targetBranch = page.locator('.branch-card').first();
+	const remainingBranch = page.locator('.branch-card').last();
+	const targetHandle = await targetBranch.elementHandle();
+	const remainingHandle = await remainingBranch.elementHandle();
+	const remainingDescription = await remainingBranch
+		.locator('.branch-header > .version-desc')
+		.innerText();
+	const expandTarget = targetBranch.getByRole('button', { name: '展开' });
+	if ((await expandTarget.count()) > 0) await expandTarget.click();
+	await expect(targetBranch.locator('.branch-chain .version-row')).not.toHaveCount(0);
+	const targetSnapshotCount = await targetBranch
+		.locator('.branch-chain .version-row:not(.shared)')
+		.count();
+	expect(targetSnapshotCount).toBeGreaterThan(0);
+	const snapshotsBefore = await snapshotCount();
+
+	await targetBranch.getByRole('button', { name: '删除', exact: true }).click();
 	const confirmation = page.getByRole('alertdialog', { name: '删除分支' });
 	await expect(confirmation).toBeVisible();
 	await confirmation.getByRole('button', { name: '删除', exact: true }).click();
 
 	await expect(page.locator('.branch-card')).toHaveCount(1);
+	await expect(page.locator('.branch-card .branch-header > .version-desc')).toHaveText([
+		remainingDescription
+	]);
 	await expect
-		.poll(async () => page.locator('.chip').filter({ hasText: '快照' }).textContent())
-		.toContain(String((snapshotsBefore ? parseInt(snapshotsBefore, 10) : 5) - 2));
+		.poll(() => targetHandle?.evaluate((element) => document.contains(element)))
+		.toBe(false);
+	expect(await remainingHandle?.evaluate((element) => document.contains(element))).toBe(true);
+	await expect.poll(snapshotCount).toBe(snapshotsBefore - targetSnapshotCount);
 });
 
 test('版本页批量删除：勾选分支后删除所选分支', async ({ page }) => {
@@ -1436,14 +1462,21 @@ test('对话后侧栏显示上下文用量、费用估算与压缩状态', async
 	await expect(page.locator('.messages').getByText(/我在听/)).toBeVisible();
 
 	await openInspectorTab(page, 'context');
-	await expect(page.getByText('上下文用量（估算）')).toBeVisible();
-	await expect(page.getByText('输入 / 已缓存')).toBeVisible();
-	// 演示模式默认模型不在本地定价表 → 费用显示「—」
-	const costRow = page.locator('.ctx-row').filter({ hasText: '费用（USD）' });
-	await expect(costRow).toContainText('—');
+	const context = page.locator('.inspector .ctxp');
+	await expect(context).toBeVisible();
+	await expect(context.locator('.ctxp-title')).toHaveText('上下文用量');
+	await expect(context.locator('.ctxp-used-value')).not.toHaveText('—');
+	await expect(context.locator('.ctxp-used-total')).toContainText('/ 窗口');
+	await expect(context.locator('.ctxp-used-total')).not.toContainText('未知');
+	await expect(context.locator('.ctxp-percent')).not.toHaveText('—');
+	await expect(context.locator('.ctxp-legend-row')).toHaveCount(4);
+	// 演示模式默认模型不在本地定价表 → 不显示费用芯片
+	await expect(context).not.toContainText('费用');
+	await expect(page.locator('.inspector .wsp')).toBeVisible();
+	await expect(page.locator('.inspector .wsp-title')).toHaveText('工作状态');
 
 	// 默认未压缩（对话很短），侧栏显示完整发送；手动压缩给出提示且不动聊天记录
-	await expect(page.getByText(/未压缩（阈值/).first()).toBeVisible();
+	await expect(context).toContainText('自动压缩阈值 80%');
 	await page.getByRole('button', { name: '立即压缩' }).click();
 	await expect(page.getByText('对话较短，暂无需压缩')).toBeVisible();
 	await expect(page.locator('.message.user')).toHaveCount(1);
@@ -1526,7 +1559,8 @@ test('检视器四标签只读：状态对齐原型不可编辑，衣柜日程�
 	await expect(inspector.getByRole('heading', { name: '版本与分支' })).toBeVisible();
 	await expect(inspector.getByText(/增量快照存储|只剩一个分支时不可删除/)).toHaveCount(0);
 	await openInspectorTab(page, 'context');
-	await expect(inspector.getByText('上下文用量（估算）')).toBeVisible();
+	await expect(inspector.locator('.ctxp-title')).toHaveText('上下文用量');
+	await expect(inspector.locator('.wsp-title')).toHaveText('工作状态');
 });
 
 test('检视器为聊天页专用：非聊天页面不挂载 Inspector 与切换按钮', async ({ page }) => {

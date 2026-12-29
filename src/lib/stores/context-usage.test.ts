@@ -67,6 +67,24 @@ describe('createContextUsageStore', () => {
 		expect(store.usage).toBeNull();
 	});
 
+	it('读取失败时暴露错误并在重试成功后清除', async () => {
+		let fail = true;
+		const store = createContextUsageStore({
+			get: async () => {
+				if (fail) throw new Error('读取上下文用量失败');
+				return SAMPLE;
+			}
+		} as unknown as KvRepository);
+		await store.load();
+		expect(store.loaded).toBe(true);
+		expect(store.error).toBe('读取上下文用量失败');
+
+		fail = false;
+		await store.load();
+		expect(store.usage).toEqual(SAMPLE);
+		expect(store.error).toBeNull();
+	});
+
 	it('非法 usage 类型（非数字）load 时忽略', async () => {
 		await kv.set('context.usage', {
 			usage: { promptTokens: 'many', completionTokens: 0, cachedTokens: 0 },

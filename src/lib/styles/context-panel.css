@@ -24,7 +24,9 @@
 
 /* Inspector already supplies a surface card around its blocks. */
 .inspector-body .insp-block:has(> .ctxp),
-.mp-sheet .insp-block:has(> .ctxp) {
+.inspector-body .insp-block:has(> .wsp),
+.mp-sheet .insp-block:has(> .ctxp),
+.mp-sheet .insp-block:has(> .wsp) {
 	background: transparent;
 	box-shadow: none;
 	padding: 0;

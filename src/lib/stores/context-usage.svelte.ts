@@ -58,9 +58,11 @@ function isPersistedContextUsage(value: unknown): value is PersistedContextUsage
 export function createContextUsageStore(kv: ScopedKv) {
 	let usage = $state<PersistedContextUsage | null>(null);
 	let loaded = $state(false);
+	let error = $state<string | null>(null);
 
 	/** 从本地库读取上次保存的用量；缺失或损坏时保持为空。 */
 	async function load(): Promise<void> {
+		error = null;
 		try {
 			const saved = await kv.get<unknown>(KEY);
 			if (isPersistedContextUsage(saved)) {
@@ -68,8 +70,8 @@ export function createContextUsageStore(kv: ScopedKv) {
 			} else {
 				usage = null;
 			}
-		} catch {
-			// 读取失败不阻断启动，面板保持空态。
+		} catch (err) {
+			error = err instanceof Error ? err.message : '读取上下文用量失败';
 		} finally {
 			loaded = true;
 		}
@@ -87,6 +89,9 @@ export function createContextUsageStore(kv: ScopedKv) {
 		},
 		get loaded() {
 			return loaded;
+		},
+		get error() {
+			return error;
 		},
 		load,
 		save
