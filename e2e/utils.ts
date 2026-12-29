@@ -24,6 +24,7 @@ export type E2eTab =
 export type E2eSettingsSection =
 	| 'model'
 	| 'websearch'
+	| 'data-bank'
 	| 'behavior'
 	| 'memory'
 	| 'theme'

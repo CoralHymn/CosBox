@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '../core/types';
-import { zipEntries } from '../utils/zip';
+import { unzipEntries, zipEntries } from '../utils/zip';
 import { parseWorkspace, serializeWorkspace, type WorkspaceData } from './workspace';
 
 function makeWorkspace(): WorkspaceData {
@@ -100,6 +100,30 @@ describe('workspace', () => {
 		expect(parsed).toEqual(data);
 	});
 
+	it('v4 往返 Data Bank 内容与向量，不包含嵌入模型密钥', () => {
+		const data = makeWorkspace();
+		data.dataBank = [
+			{
+				id: 'doc-1',
+				sourceName: '设定.md',
+				content: '本地资料',
+				enabled: true,
+				status: 'ready',
+				modelIdentity: 'https://embedding.test/v1::mock::auto',
+				dimensions: 2,
+				chunkCount: 1,
+				lastIndexedAt: '2026-01-01T00:00:00.000Z',
+				error: null,
+				chunks: [{ index: 0, text: '本地资料', vector: [1, 0] }]
+			}
+		];
+		const bytes = serializeWorkspace(data);
+		const exported = new TextDecoder().decode(unzipEntries(bytes).get('data-bank.json')).toLowerCase();
+		expect(exported).not.toContain('apikey');
+		expect(exported).not.toContain('secret');
+		expect(parseWorkspace(bytes).dataBank).toEqual(data.dataBank);
+	});
+
 	it('v1 文件兼容：无 memories.json 时记忆为空、无名称', () => {
 		const parsed = parseWorkspace(zipWith(goodFiles()));
 		expect(parsed.memories).toEqual([]);
@@ -149,7 +173,7 @@ describe('workspace', () => {
 
 		expect(() =>
 			parseWorkspace(
-				zipWith({ ...goodFiles(), 'manifest.json': JSON.stringify({ app: 'cosbox', version: 4 }) })
+				zipWith({ ...goodFiles(), 'manifest.json': JSON.stringify({ app: 'cosbox', version: 5 }) })
 			)
 		).toThrow('不支持的工作区版本');
 	});

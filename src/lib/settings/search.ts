@@ -55,6 +55,20 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		]
 	},
 	{
+		id: 'data-bank.model',
+		section: 'data-bank',
+		title: 'Data Bank 嵌入模型',
+		description: '验证端点、模型与向量维度',
+		keywords: ['Data Bank', '向量', '嵌入', 'embedding', '模型', '维度', '端点']
+	},
+	{
+		id: 'data-bank.content',
+		section: 'data-bank',
+		title: 'Data Bank 资料',
+		description: '粘贴文本、导入文件、重建索引',
+		keywords: ['Data Bank', '资料', '文本', 'TXT', 'Markdown', '索引', '重建']
+	},
+	{
 		id: 'behavior.stream',
 		section: 'behavior',
 		title: '流式输出',

@@ -3,6 +3,7 @@ import type { IconName } from '../components/icons';
 export type SettingsSectionId =
 	| 'model'
 	| 'websearch'
+	| 'data-bank'
 	| 'behavior'
 	| 'memory'
 	| 'theme'
@@ -47,6 +48,15 @@ export const SETTINGS_GROUPS: readonly SettingsGroupMeta[] = [
 				group: '模型与能力',
 				kind: 'single',
 				keywords: ['网页搜索', '联网', 'Exa', 'Firecrawl', 'Parallel', 'Tavily', 'TinyFish']
+			},
+			{
+				id: 'data-bank',
+				label: 'Data Bank',
+				desc: '本地向量资料与检索注入',
+				icon: 'database',
+				group: '模型与能力',
+				kind: 'single',
+				keywords: ['Data Bank', '向量', '嵌入', '资料', '检索', 'embedding', 'RAG']
 			},
 			{
 				id: 'behavior',

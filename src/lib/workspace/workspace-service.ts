@@ -3,6 +3,7 @@ import { validateSnapshotGraph } from '../core/snapshot';
 import type { ConfigOverrides, SnapshotNode } from '../core/types';
 import type { KvStore, MemoryStore, SnapshotStore, WorldInfoStore } from '../db/repository';
 import { createWorkspaceKv, workspaceKvPrefix } from '../db/scoped-kv';
+import { DATA_BANK_DOCUMENTS_KEY } from '../db/data-bank-repo';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { serializeWorkspace } from '../import-export/workspace';
@@ -148,6 +149,10 @@ export class WorkspaceService {
 					await targetKv.set(key, value);
 				}
 			}
+			const dataBank = await sourceKv.get<unknown>(DATA_BANK_DOCUMENTS_KEY);
+			if (dataBank !== undefined) {
+				await targetKv.set(DATA_BANK_DOCUMENTS_KEY, dataBank);
+			}
 			const headId = await sourceKv.get<string>('lastHeadId');
 			if (headId !== undefined && headId !== null) {
 				await targetKv.set('lastHeadId', idMap.get(headId) ?? headId);
@@ -199,6 +204,11 @@ export class WorkspaceService {
 			await targetKv.set('settings.profile', data.profile);
 			await targetKv.set('settings.developer', data.developerMode);
 			await targetKv.set('config.overrides', data.config);
+			if (data.dataBank === undefined) {
+				await targetKv.remove(DATA_BANK_DOCUMENTS_KEY);
+			} else {
+				await targetKv.set(DATA_BANK_DOCUMENTS_KEY, data.dataBank);
+			}
 			await targetKv.set(
 				WORKSPACE_BACKGROUND_KEY,
 				normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
@@ -226,6 +236,7 @@ export class WorkspaceService {
 		const profile = (await scoped.get<AppProfile>('settings.profile')) ?? { ...DEFAULT_PROFILE };
 		const developerMode = (await scoped.get<boolean>('settings.developer')) ?? false;
 		const config = (await scoped.get<ConfigOverrides>('config.overrides')) ?? {};
+		const dataBank = await scoped.get<WorkspaceData['dataBank']>(DATA_BANK_DOCUMENTS_KEY);
 		const background = normalizeWorkspaceBackground(
 			(await scoped.get<WorkspaceBackground>(WORKSPACE_BACKGROUND_KEY)) ??
 				DEFAULT_WORKSPACE_BACKGROUND
@@ -237,6 +248,7 @@ export class WorkspaceService {
 			developerMode,
 			worldInfo,
 			memories,
+			...(dataBank !== undefined ? { dataBank } : {}),
 			config,
 			background,
 			headId,

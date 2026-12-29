@@ -109,6 +109,8 @@
 	import { createCharacterSession } from '../lib/stores/character.svelte';
 	import { createContextUsageStore } from '../lib/stores/context-usage.svelte';
 	import { createMemoryStore } from '../lib/stores/memory.svelte';
+	import { createDataBankStore } from '../lib/stores/data-bank.svelte';
+	import type { DataBankHit } from '../lib/data-bank/types';
 	import { createMetricsStore } from '../lib/stores/metrics.svelte';
 	import { createSettingsStore } from '../lib/stores/settings.svelte';
 	import { createToasts, type TabId } from '../lib/stores/ui.svelte';
@@ -173,6 +175,7 @@
 	import ProfileSettings from '../lib/components/settings/pages/ProfileSettings.svelte';
 	import AboutSettings from '../lib/components/settings/pages/AboutSettings.svelte';
 	import WebSearchSettings from '../lib/components/settings/pages/WebSearchSettings.svelte';
+	import DataBankSettings from '../lib/components/settings/pages/DataBankSettings.svelte';
 	import AppearanceSettings from '../lib/components/settings/pages/AppearanceSettings.svelte';
 	import type { SettingsSearchItem } from '../lib/settings/search';
 	import StatePanel from '../lib/components/StatePanel.svelte';
@@ -203,6 +206,7 @@
 	const metrics = createMetricsStore(kv);
 	const session = createCharacterSession(manager);
 	const settings = createSettingsStore(kv, scopedKv);
+	const dataBank = createDataBankStore(kv, scopedKv);
 	const worldInfoRepo = storage.worldInfo;
 	const worldInfo = createWorldInfoStore(worldInfoRepo);
 	const worldInfoEvaluation = $derived(
@@ -1316,6 +1320,7 @@
 		await Promise.all([
 			worldInfo.init(),
 			memoryStore.load(),
+			dataBank.load(),
 			contextUsage.load(),
 			settings.reloadWorkspaceScoped()
 		]);
@@ -1407,6 +1412,7 @@
 			workspaces.subscribe(refreshWorkspaceList);
 			await workspaceService.migrateWorkspaceBackgrounds();
 			await settings.load();
+			await dataBank.load();
 			await metrics.load();
 			await syncService.load();
 			const startupWorkspaceId = currentWorkspaceId ?? workspaceList[0]?.id ?? null;
@@ -1525,7 +1531,20 @@
 				}
 			}
 			await session.addMessage('user', content);
-			await runAiReply(searchResults);
+			let dataBankHits: DataBankHit[] | undefined;
+			if (dataBank.settings.enabled) {
+				try {
+					const result = await dataBank.retrieve(content);
+					if (result.status === 'disabled') {
+						toasts.push('info', result.reason);
+					} else if (result.hits.length > 0) {
+						dataBankHits = result.hits;
+					}
+				} catch (err) {
+					toasts.error(err);
+				}
+			}
+			await runAiReply(searchResults, dataBankHits);
 		} catch (err) {
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
 			if (abortController?.signal.aborted !== true) {
@@ -1611,7 +1630,10 @@
 	}
 
 	/** 用当前会话状态生成回复并落库（普通发送与消息重试共用）；调用方需已设置 busy。 */
-	async function runAiReply(searchResults?: SearchResult[]): Promise<void> {
+	async function runAiReply(
+		searchResults?: SearchResult[],
+		dataBankHits?: DataBankHit[]
+	): Promise<void> {
 		streamedAny = false;
 		streamingSegments = [];
 		const turnStartAt = Date.now();
@@ -1633,7 +1655,8 @@
 					? session.state.attributes.name
 					: undefined),
 			...promptOptionsFromProfile(),
-			...(searchResults !== undefined ? { searchResults } : {})
+			...(searchResults !== undefined ? { searchResults } : {}),
+			...(dataBankHits !== undefined ? { dataBankHits } : {})
 		};
 		const chatConfig = agentConfig();
 		const service = new ChatService(
@@ -3250,6 +3273,7 @@
 		await Promise.all([
 			worldInfo.init(),
 			memoryStore.load(),
+			dataBank.load(),
 			settings.reloadWorkspaceScoped(),
 			contextUsage.load()
 		]);
@@ -3390,6 +3414,8 @@
 		<AboutSettings />
 	{:else if section === 'websearch'}
 		<WebSearchSettings config={settings.config} onAutoSaveConfig={handleAutoSaveConfig} />
+	{:else if section === 'data-bank'}
+		<DataBankSettings store={dataBank} />
 	{:else if section === 'theme'}
 		<AppearanceSettings theme={settings.theme} onSaveTheme={handleSaveTheme} />
 	{:else if section === 'monitor'}
@@ -4081,6 +4107,7 @@
 			workspaceName={currentWorkspaceName}
 			onManageWorkspace={() => openWorkspaceModal(false)}
 			config={settings.config}
+			dataBank={dataBank}
 			profile={settings.profile}
 			developerMode={settings.developerMode}
 			syncSettings={settings.sync}

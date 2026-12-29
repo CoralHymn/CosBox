@@ -9,6 +9,8 @@
 	import ProfileSettings from './settings/pages/ProfileSettings.svelte';
 	import AboutSettings from './settings/pages/AboutSettings.svelte';
 	import WebSearchSettings from './settings/pages/WebSearchSettings.svelte';
+	import DataBankSettings from './settings/pages/DataBankSettings.svelte';
+	import type { DataBankStore } from '../stores/data-bank.svelte';
 	import AppearanceSettings from './settings/pages/AppearanceSettings.svelte';
 	import type { SettingsSearchItem } from '../settings/search';
 	import type { AppProfile } from '../stores/settings.svelte';
@@ -26,6 +28,7 @@
 		workspaceName: string;
 		onManageWorkspace: () => void;
 		config: LlmConfig;
+		dataBank: DataBankStore;
 		profile: AppProfile;
 		developerMode: boolean;
 		syncSettings: SyncSettings;
@@ -54,6 +57,7 @@
 		workspaceName,
 		onManageWorkspace,
 		config,
+		dataBank,
 		profile,
 		developerMode,
 		syncSettings,
@@ -246,6 +250,8 @@
 					<AboutSettings />
 				{:else if section === 'websearch'}
 					<WebSearchSettings {config} {onAutoSaveConfig} />
+				{:else if section === 'data-bank'}
+					<DataBankSettings store={dataBank} />
 				{:else if section === 'theme'}
 					<div class="appearance-settings-page">
 						<AppearanceSettings {theme} {onSaveTheme} />

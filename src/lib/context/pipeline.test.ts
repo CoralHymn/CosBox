@@ -118,6 +118,28 @@ describe('buildPerTurnToolReminder', () => {
 });
 
 describe('buildContext', () => {
+	it('注入带来源与分数的 Data Bank 命中', () => {
+		const bundle = buildContext({
+			state: createInitialState(),
+			conversation: history(),
+			worldInfo: worldInfo(),
+			dataBankHits: [
+				{
+					documentId: 'doc-1',
+					sourceName: '设定.md',
+					chunkIndex: 2,
+					score: 0.912,
+					excerpt: '图书馆禁止携带食物。',
+					tokens: 12
+				}
+			]
+		});
+		expect(bundle.dataBankHits).toHaveLength(1);
+		expect(bundle.systemMessage).toContain('【Data Bank 资料】');
+		expect(bundle.systemMessage).toContain('来源：设定.md · 相似度：0.912');
+		expect(bundle.systemMessage).toContain('图书馆禁止携带食物。');
+	});
+
 	it('组装系统消息：基础提示 + 状态摘要 + 世界信息命中', () => {
 		const conversation = [
 			{ id: '1', role: 'user' as const, content: '我们去图书馆吧', timestamp: 1 },

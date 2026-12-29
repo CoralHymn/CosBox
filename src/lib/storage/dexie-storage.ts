@@ -3,6 +3,7 @@ import { MemoryRepository } from '../db/memory-repo';
 import { SnapshotRepository } from '../db/snapshot-repo';
 import { WorldInfoRepository } from '../db/world-info-repo';
 import { getDb } from '../db/schema';
+import { DATA_BANK_DOCUMENTS_KEY } from '../db/data-bank-repo';
 import { createWorkspaceKv } from '../db/scoped-kv';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
@@ -37,6 +38,11 @@ export async function openDexieStorage(scope: WorkspaceScope): Promise<AppStorag
 				await scoped.set('settings.profile', data.profile);
 				await scoped.set('settings.developer', data.developerMode);
 				await scoped.set('config.overrides', data.config);
+				if (data.dataBank === undefined) {
+					await scoped.remove(DATA_BANK_DOCUMENTS_KEY);
+				} else {
+					await scoped.set(DATA_BANK_DOCUMENTS_KEY, data.dataBank);
+				}
 				await scoped.set(
 					WORKSPACE_BACKGROUND_KEY,
 					normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
