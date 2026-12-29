@@ -6,6 +6,7 @@ import {
 	ChevronDown,
 	Command,
 	Copy,
+	Database,
 	Download,
 	Ellipsis,
 	FileText,
@@ -71,6 +72,8 @@ export const ICONS = {
 	'book-open': BookOpen,
 	/** 记忆。 */
 	brain: Brain,
+	/** Data Bank。 */
+	database: Database,
 	/** 监控。 */
 	activity: Activity,
 	/** 导入导出。 */

@@ -1,5 +1,6 @@
 import type { ConfigOverrides, SnapshotNode, WorldInfoEntry } from '../core/types';
 import type { MemoryEntry } from '../memory/types';
+import type { DataBankDocument } from '../data-bank/types';
 import type { AppProfile } from '../stores/settings.svelte';
 import type { WorkspaceBackground } from '../theme/theme';
 import { zipEntries, unzipEntries, type ZipEntry } from '../utils/zip';
@@ -9,8 +10,9 @@ import { zipEntries, unzipEntries, type ZipEntry } from '../utils/zip';
  * v1：manifest/profile/developer/world-info/config/snapshots（无记忆、无工作区名）。
  * v2：新增 memories.json 与 manifest.workspaceName；解析兼容 v1。
  * v3：新增 background.json（工作区背景）；解析兼容 v1/v2。
+ * v4：新增 data-bank.json（本地内容与向量，不含嵌入端点密钥）；解析兼容 v1–v3。
  */
-export const WORKSPACE_VERSION = 3;
+export const WORKSPACE_VERSION = 4;
 /** .cbox 文件内的应用标识。 */
 export const WORKSPACE_APP = 'cosbox';
 
@@ -21,6 +23,8 @@ export interface WorkspaceData {
 	worldInfo: WorldInfoEntry[];
 	/** 长期记忆（v1 文件解析时补空数组）。 */
 	memories: MemoryEntry[];
+	/** Data Bank 内容与向量；不含嵌入模型 API Key。 */
+	dataBank?: DataBankDocument[];
 	config: ConfigOverrides;
 	/** 工作区背景；v1/v2 文件缺失时由导入方使用默认值。 */
 	background?: WorkspaceBackground;
@@ -54,6 +58,9 @@ export function serializeWorkspace(data: WorkspaceData): Uint8Array {
 			data: encodeText(JSON.stringify({ headId: data.headId, nodes: data.snapshots }))
 		}
 	];
+	if (data.dataBank !== undefined) {
+		entries.push({ name: 'data-bank.json', data: encodeText(JSON.stringify(data.dataBank)) });
+	}
 	if (data.background !== undefined) {
 		entries.push({
 			name: 'background.json',
@@ -70,7 +77,12 @@ export function parseWorkspace(bytes: Uint8Array): WorkspaceData {
 	if (manifest.app !== WORKSPACE_APP) {
 		throw new Error('不是 CosBox 工作区文件');
 	}
-	if (manifest.version !== WORKSPACE_VERSION && manifest.version !== 1 && manifest.version !== 2) {
+	if (
+		manifest.version !== WORKSPACE_VERSION &&
+		manifest.version !== 1 &&
+		manifest.version !== 2 &&
+		manifest.version !== 3
+	) {
 		throw new Error(`不支持的工作区版本：${String(manifest.version)}`);
 	}
 	const profile = readJsonObject(
@@ -88,6 +100,13 @@ export function parseWorkspace(bytes: Uint8Array): WorkspaceData {
 			? []
 			: readJsonArray(files.get('memories.json'), 'memories.json')
 	) as MemoryEntry[];
+	const dataBank =
+		files.get('data-bank.json') === undefined
+			? undefined
+			: (readJsonArray(
+					files.get('data-bank.json'),
+					'data-bank.json'
+				) as DataBankDocument[]);
 	const config = readJsonObject(
 		files.get('config.json'),
 		'config.json'
@@ -119,6 +138,7 @@ export function parseWorkspace(bytes: Uint8Array): WorkspaceData {
 		developerMode,
 		worldInfo,
 		memories,
+		...(dataBank !== undefined ? { dataBank } : {}),
 		config,
 		...(background !== undefined ? { background } : {}),
 		headId,

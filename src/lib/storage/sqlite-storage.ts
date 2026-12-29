@@ -1,4 +1,5 @@
 import { getDb, type CosBoxDatabase } from '../db/schema';
+import { DATA_BANK_DOCUMENTS_KEY } from '../db/data-bank-repo';
 import { WorkspaceScope } from '../db/workspace-scope';
 import type { WorkspaceData } from '../import-export/workspace';
 import { WORKSPACE_BACKGROUND_KEY } from '../stores/settings.svelte';
@@ -290,6 +291,9 @@ export function restoreStatements(data: WorkspaceData, workspaceId: string): Sql
 			normalizeWorkspaceBackground(data.background ?? DEFAULT_WORKSPACE_BACKGROUND)
 		]
 	];
+	if (data.dataBank !== undefined) {
+		kvValues.push([`${prefix}${DATA_BANK_DOCUMENTS_KEY}`, data.dataBank]);
+	}
 	for (const [key, value] of kvValues) {
 		statements.push({
 			sql: 'INSERT INTO kv (key, value_json) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json',
@@ -297,6 +301,12 @@ export function restoreStatements(data: WorkspaceData, workspaceId: string): Sql
 		});
 	}
 	statements.push({ sql: 'DELETE FROM kv WHERE key = $1', values: [`${prefix}context.usage`] });
+	if (data.dataBank === undefined) {
+		statements.push({
+			sql: 'DELETE FROM kv WHERE key = $1',
+			values: [`${prefix}${DATA_BANK_DOCUMENTS_KEY}`]
+		});
+	}
 	if (data.headId === null) {
 		statements.push({ sql: 'DELETE FROM kv WHERE key = $1', values: [`${prefix}lastHeadId`] });
 	} else {

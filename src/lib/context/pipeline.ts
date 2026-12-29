@@ -2,6 +2,7 @@ import type { CharacterState, ChatMessageView, WorldInfoEntry } from '../core/ty
 import type { ChatMessage } from '../llm/types';
 import { completedToolTurns } from '../llm/tool-history';
 import type { MemoryEntry } from '../memory/types';
+import type { DataBankHit } from '../data-bank/types';
 import { recallMemories } from '../memory/recall';
 import type { SearchResult } from '../search/types';
 import {
@@ -45,6 +46,8 @@ export interface ContextPipelineInput extends PromptSections {
 	toolFeedback?: string;
 	/** 可选的网络搜索结果，命中时注入系统提示。 */
 	searchResults?: ReadonlyArray<SearchResult>;
+	/** Data Bank 已按相似度、阈值与预算筛选的本地资料命中。 */
+	dataBankHits?: ReadonlyArray<DataBankHit>;
 	/** 长期记忆库：按最近对话召回后注入系统提示，弥补压缩丢失的细节。 */
 	memories?: ReadonlyArray<MemoryEntry>;
 	/** 单次请求最多注入的记忆条数（默认 5）。 */
@@ -65,6 +68,8 @@ export interface ContextBundle {
 	history: ChatMessageView[];
 	compressedCount: number;
 	searchResults: SearchResult[];
+	/** 本次实际注入的 Data Bank 命中（供 UI 检查来源与分数）。 */
+	dataBankHits: DataBankHit[];
 	/** 本次实际召回注入的记忆条目（供 UI 标记使用情况）。 */
 	recalledMemories: MemoryEntry[];
 }
@@ -218,6 +223,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		input.memoryLimit ?? DEFAULT_MEMORY_INJECT_LIMIT
 	);
 	const searchResults = [...(input.searchResults ?? [])];
+	const dataBankHits = [...(input.dataBankHits ?? [])];
 	const lastUserMessage = [...contextConversation]
 		.reverse()
 		.find((message) => message.role === 'user');
@@ -245,6 +251,15 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 					.map((result) => `- ${result.title}：${result.snippet}（${result.url}）`)
 					.join('\n')}`
 			: '';
+	const dataBankBlock =
+		dataBankHits.length > 0
+			? `\n【Data Bank 资料】\n${dataBankHits
+					.map(
+						(hit, index) =>
+							`[${index + 1}] 来源：${hit.sourceName} · 相似度：${hit.score.toFixed(3)}\n${hit.excerpt}`
+					)
+					.join('\n\n')}\n以上资料来自本地 Data Bank，引用时保留来源编号。`
+			: '';
 	const toolBlock = input.enableStateTools === true ? `\n\n${buildToolGuidance()}` : '';
 	// 每轮工具提醒默认附在最后一条用户消息里（对齐 opencode：提醒紧贴本次发言，
 	// 模型读到最新输入时注意力最强）；仅当上下文没有用户消息时回退到系统提示。
@@ -256,7 +271,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		input.toolFeedback !== undefined && input.toolFeedback.trim() !== ''
 			? `\n\n${input.toolFeedback.trim()}`
 			: '';
-	const systemMessage = `${basePrompt}\n\n${stateSummary}${worldInfoBlock}${memoryBlock}${searchBlock}${toolBlock}${turnReminderBlock}${feedbackBlock}\n\n${TIME_MARKER_GUIDANCE}`;
+	const systemMessage = `${basePrompt}\n\n${stateSummary}${worldInfoBlock}${memoryBlock}${searchBlock}${dataBankBlock}${toolBlock}${turnReminderBlock}${feedbackBlock}\n\n${TIME_MARKER_GUIDANCE}`;
 	const messages: ChatMessage[] = [];
 	for (const message of historyResult.messages) {
 		// 分段消息（AI 一轮回复）：把思考/正文合并回 assistant 消息、工具调用还原为
@@ -309,6 +324,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		history: historyResult.messages,
 		compressedCount: historyResult.compressedCount,
 		searchResults,
+		dataBankHits,
 		recalledMemories
 	};
 }
