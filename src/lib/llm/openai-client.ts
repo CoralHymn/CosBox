@@ -1,6 +1,13 @@
 import { LlmError } from '../core/errors';
 import { platformFetch } from '../platform/http';
 import type { MessageSegment } from '../core/types';
+import {
+	emitGenerationChunk,
+	emitGenerationFinish,
+	emitGenerationResult,
+	emitGenerationUsage,
+	type LlmGenerationEventSink
+} from './generation-metrics';
 import { annotateWorldTime } from './message-time';
 import { isDeepSeekModel } from './providers';
 import { effectiveModelMaxTokens } from './types';
@@ -9,7 +16,9 @@ import type {
 	LlmChatResult,
 	LlmClient,
 	LlmConfig,
+	LlmRequestOptions,
 	LlmSummaryResult,
+	LlmToolRequestOptions,
 	StateToolSchema,
 	ToolCall,
 	TokenUsage
@@ -31,7 +40,7 @@ export class OpenAiCompatibleClient implements LlmClient {
 		config: LlmConfig,
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
-		options?: { jsonMode?: boolean; onThinkingDelta?: (delta: string) => void }
+		options?: LlmRequestOptions
 	): Promise<LlmChatResult> {
 		return this.chatWithTools(messages, [], config, signal, onDelta, options);
 	}
@@ -57,11 +66,7 @@ export class OpenAiCompatibleClient implements LlmClient {
 		config: LlmConfig,
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
-		options?: {
-			forceToolCall?: boolean;
-			jsonMode?: boolean;
-			onThinkingDelta?: (delta: string) => void;
-		}
+		options?: LlmToolRequestOptions
 	): Promise<LlmChatResult> {
 		const baseUrl = config.baseUrl.trim().replace(/\/+$/, '');
 		if (baseUrl === '') {
@@ -104,7 +109,12 @@ export class OpenAiCompatibleClient implements LlmClient {
 		}
 
 		if (config.stream === true) {
-			return await parseStreamedResult(response, onDelta, options?.onThinkingDelta);
+			return await parseStreamedResult(
+				response,
+				onDelta,
+				options?.onThinkingDelta,
+				options?.onGenerationEvent
+			);
 		}
 
 		let data: unknown;
@@ -115,7 +125,9 @@ export class OpenAiCompatibleClient implements LlmClient {
 				`模型服务返回了无法解析的响应：${err instanceof Error ? err.message : 'JSON 错误'}`
 			);
 		}
-		return buildChatResult(data);
+		const result = buildChatResult(data);
+		emitGenerationResult(options?.onGenerationEvent, result);
+		return result;
 	}
 }
 
@@ -199,7 +211,8 @@ function buildChatResult(data: unknown): LlmChatResult {
 async function parseStreamedResult(
 	response: Response,
 	onDelta: ((delta: string) => void) | undefined,
-	onThinkingDelta: ((delta: string) => void) | undefined
+	onThinkingDelta: ((delta: string) => void) | undefined,
+	onGenerationEvent: LlmGenerationEventSink | undefined
 ): Promise<LlmChatResult> {
 	let content = '';
 	const thinkingParts: string[] = [];
@@ -239,6 +252,7 @@ async function parseStreamedResult(
 			}
 			if (delta.content !== undefined && delta.content !== '') {
 				content += delta.content;
+				emitGenerationChunk(onGenerationEvent, delta.content);
 				onDelta?.(delta.content);
 				if (lastSegmentKind === 'text' && segments.length > 0) {
 					segments[segments.length - 1]!.content += delta.content;
@@ -249,6 +263,7 @@ async function parseStreamedResult(
 			}
 			if (delta.thinking !== undefined && delta.thinking !== '') {
 				thinkingParts.push(delta.thinking);
+				emitGenerationChunk(onGenerationEvent, delta.thinking);
 				onThinkingDelta?.(delta.thinking);
 				if (lastSegmentKind === 'thinking' && segments.length > 0) {
 					segments[segments.length - 1]!.content += delta.thinking;
@@ -260,12 +275,16 @@ async function parseStreamedResult(
 			if (delta.toolCalls !== undefined) {
 				sawToolCallDeltas = true;
 				accumulateStreamToolCalls(toolMap, delta.toolCalls);
+				if (delta.toolCalls.length > 0) {
+					emitGenerationChunk(onGenerationEvent, JSON.stringify(delta.toolCalls));
+				}
 			}
 			if (delta.reasoningDetails !== undefined) {
 				reasoningDetails.push(...delta.reasoningDetails);
 			}
 			if (delta.usage !== undefined) {
 				usage = delta.usage;
+				emitGenerationUsage(onGenerationEvent, usage);
 			}
 			if (delta.finishReason !== undefined) {
 				finishReason = delta.finishReason;
@@ -287,7 +306,9 @@ async function parseStreamedResult(
 		} catch {
 			throw new LlmError('模型服务返回了无法解析的响应');
 		}
-		return buildChatResult(data);
+		const result = buildChatResult(data);
+		emitGenerationResult(onGenerationEvent, result);
+		return result;
 	}
 
 	const toolEntries = [...toolMap.entries()].sort((a, b) => a[0] - b[0]);
@@ -312,6 +333,8 @@ async function parseStreamedResult(
 	const finalSegments = segments.length > 0 ? segments : undefined;
 	const thinking = thinkingParts.join('').trim() || undefined;
 	const finalReasoningDetails = reasoningDetails.length > 0 ? reasoningDetails : undefined;
+	emitGenerationUsage(onGenerationEvent, usage);
+	emitGenerationFinish(onGenerationEvent, finishReason);
 	if (toolCalls.length > 0) {
 		return {
 			content: content === '' ? null : content,

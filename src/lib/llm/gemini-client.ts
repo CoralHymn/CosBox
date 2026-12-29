@@ -1,6 +1,13 @@
 import { LlmError } from '../core/errors';
 import type { MessageSegment } from '../core/types';
 import { platformFetch } from '../platform/http';
+import {
+	emitGenerationChunk,
+	emitGenerationFinish,
+	emitGenerationResult,
+	emitGenerationUsage,
+	type LlmGenerationEventSink
+} from './generation-metrics';
 import { annotateWorldTime } from './message-time';
 import { effectiveModelMaxTokens } from './types';
 import type {
@@ -9,6 +16,7 @@ import type {
 	LlmClient,
 	LlmConfig,
 	LlmSummaryResult,
+	LlmToolRequestOptions,
 	StateToolSchema,
 	ToolCall,
 	TokenUsage
@@ -22,10 +30,9 @@ export interface GeminiClientOptions {
 	apiKeyInQuery?: boolean;
 }
 
-export interface GeminiChatOptions {
-	forceToolCall?: boolean;
-	jsonMode?: boolean;
-	onThinkingDelta?: (delta: string) => void;
+export interface GeminiChatOptions extends LlmToolRequestOptions {
+	/** 生成指标事件回调（与其余协议一致）。 */
+	onGenerationEvent?: LlmGenerationEventSink;
 }
 
 interface GeminiSignatureDetail {
@@ -134,7 +141,13 @@ export class GeminiNativeClient implements LlmClient {
 		}
 
 		if (stream) {
-			return parseStreamedResult(response, signal, onDelta, options?.onThinkingDelta);
+			return parseStreamedResult(
+				response,
+				signal,
+				onDelta,
+				options?.onThinkingDelta,
+				options?.onGenerationEvent
+			);
 		}
 
 		let data: unknown;
@@ -146,7 +159,9 @@ export class GeminiNativeClient implements LlmClient {
 			}
 			throw new LlmError(`模型服务返回了无法解析的响应：${errorMessage(err)}`);
 		}
-		return buildChatResult(data);
+		const result = buildChatResult(data);
+		emitGenerationResult(options?.onGenerationEvent, result);
+		return result;
 	}
 }
 
@@ -401,7 +416,8 @@ async function parseStreamedResult(
 	response: Response,
 	signal: AbortSignal | undefined,
 	onDelta: ((delta: string) => void) | undefined,
-	onThinkingDelta: ((delta: string) => void) | undefined
+	onThinkingDelta: ((delta: string) => void) | undefined,
+	onGenerationEvent: LlmGenerationEventSink | undefined
 ): Promise<LlmChatResult> {
 	// 部分兼容端点忽略 stream 参数，直接返回完整 JSON。
 	if (response.headers?.get('content-type')?.toLowerCase().includes('application/json') === true) {
@@ -414,7 +430,9 @@ async function parseStreamedResult(
 			}
 			throw new LlmError(`模型服务返回了无法解析的响应：${errorMessage(err)}`);
 		}
-		return buildChatResult(data);
+		const result = buildChatResult(data);
+		emitGenerationResult(onGenerationEvent, result);
+		return result;
 	}
 
 	let content = '';
@@ -448,6 +466,7 @@ async function parseStreamedResult(
 			const nextUsage = extractUsage(data);
 			if (nextUsage !== undefined) {
 				usage = nextUsage;
+				emitGenerationUsage(onGenerationEvent, nextUsage);
 				sawMeaningfulEvent = true;
 			}
 			const candidate = firstCandidate(data);
@@ -465,6 +484,7 @@ async function parseStreamedResult(
 					return;
 				}
 				if (typeof part.text === 'string' && part.text !== '') {
+					emitGenerationChunk(onGenerationEvent, part.text);
 					if (part.thought === true) {
 						thinkingParts.push(part.text);
 						onThinkingDelta?.(part.text);
@@ -518,6 +538,7 @@ async function parseStreamedResult(
 				if (isRecord(part.functionCall)) {
 					sawFunctionCall = true;
 					accumulateFunctionCall(toolMap, index, part.functionCall, part.thoughtSignature);
+					emitGenerationChunk(onGenerationEvent, JSON.stringify(part.functionCall));
 				} else if (isToolSignature && isNonEmptyString(part.thoughtSignature)) {
 					toolMap.get(index)!.thoughtSignature = part.thoughtSignature;
 				}
@@ -532,7 +553,9 @@ async function parseStreamedResult(
 			} catch {
 				throw new LlmError('模型服务返回了无法解析的响应');
 			}
-			return buildChatResult(data);
+			const result = buildChatResult(data);
+			emitGenerationResult(onGenerationEvent, result);
+			return result;
 		}
 	} catch (err) {
 		if (isAbortError(err) || signal?.aborted === true) {
@@ -563,6 +586,8 @@ async function parseStreamedResult(
 	if (!sawMeaningfulEvent) {
 		throw new LlmError('模型响应缺少 candidates（无有效内容块）');
 	}
+	emitGenerationUsage(onGenerationEvent, usage);
+	emitGenerationFinish(onGenerationEvent, finishReason);
 	return {
 		content: toolCalls.length > 0 && content === '' ? null : content,
 		toolCalls,

@@ -1,6 +1,7 @@
 import type { MessageRole, MessageSegment, WorldTime } from '../core/types';
 import { DEFAULT_WEB_SEARCH_CONFIG, type WebSearchConfig } from '../search/types';
 import { DEFAULT_COMPACT_THRESHOLD } from './compaction';
+import type { LlmGenerationEventSink } from './generation-metrics';
 
 /** 模型输出预算缺省值：空值、0 与非法值都按 32k 处理。 */
 export const DEFAULT_MODEL_MAX_TOKENS = 32_768;
@@ -231,6 +232,22 @@ export interface LlmChatResult {
 	malformedToolCall?: boolean;
 }
 
+/** 单次模型请求的可选参数（所有协议客户端共享）。 */
+export interface LlmRequestOptions {
+	/** 强制模型输出 JSON 对象（response_format: json_object）；部分端点不支持。 */
+	jsonMode?: boolean;
+	/** 流式思考增量回调（reasoning_content / reasoning），用于实时展示思考过程。 */
+	onThinkingDelta?: (delta: string) => void;
+	/** 生成指标事件回调（首 token / 流式块 / 用量 / 结束）；四个协议一致发出。 */
+	onGenerationEvent?: LlmGenerationEventSink;
+}
+
+/** 带工具声明的模型请求可选参数。 */
+export interface LlmToolRequestOptions extends LlmRequestOptions {
+	/** 强制模型至少发出一个工具调用（tool_choice=required）或 JSON 对象输出。 */
+	forceToolCall?: boolean;
+}
+
 /** 统一的 LLM 客户端接口。chatWithTools 可选：客户端不支持工具时退化为纯文本对话。 */
 export interface LlmClient {
 	chat(
@@ -239,7 +256,7 @@ export interface LlmClient {
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
 		/** 强制模型输出 JSON 对象（response_format: json_object）；部分端点不支持。 */
-		options?: { jsonMode?: boolean; onThinkingDelta?: (delta: string) => void }
+		options?: LlmRequestOptions
 	): Promise<LlmChatResult>;
 	/** 上下文压缩用的延续摘要；不实现时由 ChatService 用 chat 兜底。 */
 	summarize?(
@@ -254,12 +271,7 @@ export interface LlmClient {
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
 		/** 强制模型至少发出一个工具调用（tool_choice=required）或 JSON 对象输出。 */
-		options?: {
-			forceToolCall?: boolean;
-			jsonMode?: boolean;
-			/** 流式思考增量回调（reasoning_content / reasoning），用于实时展示思考过程。 */
-			onThinkingDelta?: (delta: string) => void;
-		}
+		options?: LlmToolRequestOptions
 	): Promise<LlmChatResult>;
 }
 
