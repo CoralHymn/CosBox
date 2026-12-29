@@ -641,9 +641,11 @@
 }
 
 .mobile-chat-layout .message-row.assistant .message {
-	background: var(--bubble-ai);
-	border: 1px solid var(--border-1);
-	border-top-left-radius: 5px;
+	padding: 2px 0;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
 }
 
 .mobile-chat-layout .message-row.user .message {

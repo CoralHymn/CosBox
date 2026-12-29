@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import type { ChatMessageView, MessageSegment } from '../core/types';
 	import { formatWorldTime } from '../core/state';
 	import { formatTimestamp } from '../utils/format';
+	import Icon from './Icon.svelte';
+	import MarkdownContent from './MarkdownContent.svelte';
 
 	interface Props {
 		message: ChatMessageView;
@@ -110,15 +113,40 @@
 			message.role === 'assistant' &&
 			onConfirmState !== undefined
 	);
+	const canCopy = $derived(
+		!disabled &&
+			message.id !== 'stream-draft' &&
+			(message.role === 'user' || message.role === 'assistant') &&
+			message.content.trim() !== ''
+	);
 	const showControls = $derived(
 		!disabled &&
 			message.id !== 'stream-draft' &&
-			(editable || branchNav !== null || canRetry || canConfirm)
+			(editable || branchNav !== null || canRetry || canConfirm || canCopy)
 	);
+	let copied = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 	let editing = $state(false);
 	let draft = $state('');
 	let saving = $state(false);
 	let editEl = $state<HTMLTextAreaElement | null>(null);
+
+	onDestroy(() => {
+		if (copyTimer !== null) clearTimeout(copyTimer);
+	});
+
+	async function copyMessage(): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(message.content);
+			copied = true;
+			if (copyTimer !== null) clearTimeout(copyTimer);
+			copyTimer = setTimeout(() => {
+				copied = false;
+			}, 1500);
+		} catch {
+			copied = false;
+		}
+	}
 
 	/** 进入编辑态，草稿预填当前正文。 */
 	function startEdit(): void {
@@ -242,14 +270,14 @@
 									>
 								</div>
 							{:else if segment.content !== ''}
-								<div class="segment-text">{segment.content}</div>
+								<div class="segment-text"><MarkdownContent text={segment.content} /></div>
 							{/if}
 						{/each}
 					</details>
 				{/if}
 				{#if display.finals.length > 0}
 					{#each display.finals as segment, i (i)}
-						<div class="segment-text">{segment.content}</div>
+						<div class="segment-text"><MarkdownContent text={segment.content} /></div>
 					{/each}
 				{:else if message.id === 'stream-draft'}
 					<span class="stream-wait" aria-label="AI 正在工作">
@@ -266,7 +294,11 @@
 					</details>
 				{/if}
 				{#if message.content !== ''}
-					{message.content}
+					{#if message.role === 'assistant'}
+						<MarkdownContent text={message.content} />
+					{:else}
+						{message.content}
+					{/if}
 				{:else if message.id === 'stream-draft'}
 					<span class="stream-wait" aria-label="AI 正在思考">
 						<span class="dot"></span>思考中…
@@ -380,6 +412,16 @@
 							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
 						</svg>
 					</button>
+					{#if canCopy}
+						<button
+							class="icon-btn"
+							title={copied ? '已复制' : '复制消息'}
+							aria-label="复制消息"
+							onclick={copyMessage}
+						>
+							<Icon name="copy" size={14} />
+						</button>
+					{/if}
 					{#if canRetry && onRetry !== undefined}
 						<button
 							class="icon-btn"

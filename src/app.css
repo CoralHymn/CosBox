@@ -705,9 +705,11 @@ button:disabled {
 
 .message.assistant {
 	align-self: flex-start;
-	background: var(--bg-app-surface, var(--panel));
-	border: 1px solid var(--border);
-	border-bottom-left-radius: 4px;
+	padding: 2px 0;
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
 }
 
 .message.system {

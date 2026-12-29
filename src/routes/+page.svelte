@@ -416,6 +416,8 @@
 	 * 「AI 还在做什么」；null 表示无进行中的后处理。
 	 */
 	let streamingPhase = $state<string | null>(null);
+	/** 最近一次生成错误；在消息流内显示并提供重试。 */
+	let generationError = $state<string | null>(null);
 	/** 当前生成任务的取消控制器（发送按钮在 busy 时变为「停止」）。 */
 	let abortController: AbortController | null = null;
 	/** 最近消息日志：从最近一次用户发言开始实时记录，再次发言时重置。 */
@@ -1582,6 +1584,7 @@
 			return;
 		}
 		busy = true;
+		generationError = null;
 		let searchResults: SearchResult[] | undefined;
 		try {
 			const command = parseSlashCommand(content);
@@ -1615,6 +1618,7 @@
 		} catch (err) {
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
 			if (abortController?.signal.aborted !== true) {
+				generationError = err instanceof Error ? err.message : String(err);
 				toasts.error(err);
 			}
 		} finally {
@@ -1634,6 +1638,7 @@
 		abortController?.abort();
 		streamingSegments = null;
 		streamingPhase = null;
+		generationError = null;
 		busy = false;
 		toasts.push('info', '已停止生成');
 	}
@@ -1703,6 +1708,7 @@
 	): Promise<void> {
 		streamedAny = false;
 		streamingSegments = [];
+		generationError = null;
 		const turnStartAt = Date.now();
 		let turnRetries = 0;
 		let turnFallbacks = 0;
@@ -2002,6 +2008,7 @@
 			return;
 		}
 		busy = true;
+		generationError = null;
 		try {
 			await session.checkout(message.id);
 			// 日志从回溯后最近一条用户发言重新开始（与普通发送语义一致）。
@@ -2011,6 +2018,7 @@
 		} catch (err) {
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
 			if (abortController?.signal.aborted !== true) {
+				generationError = err instanceof Error ? err.message : String(err);
 				toasts.error(err);
 			}
 		} finally {
@@ -2101,6 +2109,7 @@
 		}
 		try {
 			await session.checkout(tipId);
+			generationError = null;
 			toasts.success('已切换到该分支');
 		} catch (err) {
 			toasts.error(err);
@@ -3620,6 +3629,7 @@
 			onExportLog={handleExportLog}
 			{streamingSegments}
 			{streamingPhase}
+			{generationError}
 			branches={session.branches}
 			snapshots={session.snapshots}
 			headId={session.headId}
@@ -3754,6 +3764,7 @@
 			onExportLog={handleExportLog}
 			{streamingSegments}
 			{streamingPhase}
+			{generationError}
 			branches={session.branches}
 			snapshots={session.snapshots}
 			headId={session.headId}

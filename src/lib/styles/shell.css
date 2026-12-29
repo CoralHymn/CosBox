@@ -1419,7 +1419,11 @@ button.world-switcher:hover {
 }
 
 .message.assistant {
+	padding: 2px 0;
 	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
 }
 
 .message.system {
@@ -1520,6 +1524,37 @@ button.world-switcher:hover {
 	display: inline-flex;
 	align-items: center;
 	gap: 7px;
+}
+
+.chat-error {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--danger) 32%, transparent);
+	border-radius: var(--radius-sm);
+	background: var(--danger-soft);
+	color: var(--text-2);
+	font-size: 12.5px;
+}
+
+.chat-error strong {
+	color: var(--danger);
+}
+
+.chat-error p {
+	margin: 2px 0 0;
+}
+
+.chat-error button {
+	flex: none;
+	padding: 6px 10px;
+	border: 1px solid color-mix(in srgb, var(--danger) 38%, transparent);
+	border-radius: 7px;
+	background: transparent;
+	color: var(--danger);
+	font-size: 12px;
 }
 
 .debug-bar {

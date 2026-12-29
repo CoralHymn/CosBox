@@ -46,6 +46,8 @@
 		streamingSegments: MessageSegment[] | null;
 		/** 后处理阶段文案（补调重试/状态确认等）；非 null 时气泡下方显示状态条。 */
 		streamingPhase: string | null;
+		/** 最近一次生成错误；在消息流内显示并可重试。 */
+		generationError?: string | null;
 		/** 全部分支 tip（用于消息气泡下方的分支切换）。 */
 		branches: BranchSummary[];
 		/** 全部快照节点（用于计算分支备选路径）。 */
@@ -97,6 +99,7 @@
 		onExportLog,
 		streamingSegments,
 		streamingPhase,
+		generationError = null,
 		branches,
 		snapshots,
 		headId,
@@ -221,10 +224,16 @@
 		};
 	}
 
+	function retryLastReply(): void {
+		const lastUser = [...conversation].reverse().find((message) => message.role === 'user');
+		if (lastUser !== undefined) onRetry(lastUser.id);
+	}
+
 	$effect(() => {
 		void conversation;
 		void streamingSegments;
 		void streamingPhase;
+		void generationError;
 		if (listEl !== null) {
 			listEl.scrollTop = listEl.scrollHeight;
 		}
@@ -376,6 +385,15 @@
 						<div class="phase-bar" role="status">
 							<span class="phase-dot"></span>
 							{streamingPhase}
+						</div>
+					{/if}
+					{#if generationError !== null}
+						<div class="chat-error" role="alert">
+							<div>
+								<strong>回复失败</strong>
+								<p>{generationError}</p>
+							</div>
+							<button type="button" onclick={retryLastReply}>重新生成</button>
 						</div>
 					{/if}
 				</div>
