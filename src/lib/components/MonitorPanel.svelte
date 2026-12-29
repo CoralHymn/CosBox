@@ -1,16 +1,37 @@
 <script lang="ts">
 	import LineChart, { type ChartSeries } from './LineChart.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import WorkStatusCard from './context-panel/WorkStatusCard.svelte';
+	import type { MonitorPanelView } from './context-panel/types';
 	import type { MetricEvent, TurnSample } from '../stores/metrics.svelte';
 
 	interface Props {
-		counters: Record<string, number>;
-		turns: TurnSample[];
-		events: MetricEvent[];
-		onReset: () => void;
+		/** 新版工作状态视图；传入时在监控页顶部渲染工作状态卡片。 */
+		view?: MonitorPanelView;
+		/** page = 监控页；sidebar = 只渲染工作状态卡片，供右侧栏或移动 Sheet 嵌入。 */
+		variant?: 'page' | 'sidebar';
+		/** 新版失败态的重试回调。 */
+		onRetry?: () => void;
+		counters?: Record<string, number>;
+		turns?: TurnSample[];
+		events?: MetricEvent[];
+		onReset?: () => void;
 	}
 
-	let { counters, turns, events, onReset }: Props = $props();
+	let {
+		view,
+		variant = 'page',
+		onRetry,
+		counters = {},
+		turns = [],
+		events = [],
+		onReset
+	}: Props = $props();
+
+	const EMPTY_VIEW: MonitorPanelView = {
+		status: 'empty',
+		emptyHint: '还没有生成记录。发送一条消息后显示 token、延迟与速度。'
+	};
 
 	/** 指标事件名的中文标签；未收录的事件名原样展示。 */
 	const METRIC_LABELS: Record<string, string> = {
@@ -115,13 +136,17 @@
 	}
 </script>
 
-<div class="panel content-panel">
+{#snippet pageHead()}
 	<PageHeader title="监控" badge={`${turns.length} 轮样本`}>
 		{#snippet actions()}
-			<button class="btn btn-small" onclick={onReset}>清空数据</button>
+			{#if onReset}
+				<button class="btn btn-small" onclick={() => onReset?.()}>清空数据</button>
+			{/if}
 		{/snippet}
 	</PageHeader>
+{/snippet}
 
+{#snippet legacyStats()}
 	<div class="card">
 		<h3 class="card-title">累计计数</h3>
 		{#if counterList.length > 0}
@@ -170,7 +195,19 @@
 			</ul>
 		{/if}
 	</div>
-</div>
+{/snippet}
+
+{#if variant === 'sidebar'}
+	<WorkStatusCard view={view ?? EMPTY_VIEW} {onRetry} />
+{:else}
+	<div class="panel content-panel">
+		{@render pageHead()}
+		{#if view}
+			<WorkStatusCard {view} {onRetry} variant="page" />
+		{/if}
+		{@render legacyStats()}
+	</div>
+{/if}
 
 <style>
 	.counter-grid {
