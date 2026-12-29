@@ -235,7 +235,10 @@ export interface BranchSummary {
 	type: SnapshotMetadata['type'];
 }
 
-/** 世界信息条目：关键词触发式设定注入。 */
+/** 世界信息注入位置。 */
+export type WorldInfoPosition = 'system' | 'before_history' | 'after_history';
+
+/** 世界信息条目：关键词触发式设定注入。未知扩展字段可原样保留。 */
 export interface WorldInfoEntry {
 	id: string;
 	/**
@@ -256,6 +259,33 @@ export interface WorldInfoEntry {
 	cardSourceId?: string;
 	/** 角色卡内嵌世界书条目的原始序号，用于编辑后仍恢复未知字段。 */
 	cardEntryIndex?: number;
+	/** 常驻条目：无条件激活。旧数据缺省为 false。 */
+	constant?: boolean;
+	/** 次级关键词：启用 selective 时必须全部命中。 */
+	secondaryKeys?: string[];
+	/** 是否要求次级关键词全部命中。 */
+	selective?: boolean;
+	/** 是否允许本条内容继续触发其他条目。 */
+	recursive?: boolean;
+	/** 禁止其他条目递归匹配本条内容。 */
+	excludeRecursion?: boolean;
+	/** 内容注入位置；V3 字段优先，position 为兼容别名。 */
+	position?: WorldInfoPosition;
+	/** V3 注入位置：0=历史前，1=历史后，缺省/system=系统块。 */
+	insertionPosition?: WorldInfoPosition | 0 | 1 | 'before' | 'after';
+	/** 注入深度提示，0 表示普通注入；触发仍由全局 scanDepth 控制。 */
+	insertionDepth?: number;
+	/** V3 注入顺序：同一插入点升序，优先于 position/priority 顺序别名。 */
+	insertionOrder?: number;
+	/** 触发概率（0–1），使用确定性散列，便于预览与重试一致。 */
+	probability?: number;
+	useProbability?: boolean;
+	caseSensitive?: boolean;
+	matchWholeWords?: boolean;
+	/** 注入顺序，缺省使用 priority。 */
+	order?: number;
+	/** 导入时保留但当前不参与触发的 V3 扩展字段。 */
+	extensions?: Record<string, unknown>;
 }
 
 /** 给 UI 使用的不可变会话视图（快照一次后的组合对象）。 */

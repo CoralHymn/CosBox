@@ -158,6 +158,23 @@ describe('normalizeLlmConfig', () => {
 		expect(result.webSearch).toEqual(DEFAULT_LLM_CONFIG.webSearch);
 	});
 
+	it('世界书选项兼容旧配置并保留显式值', () => {
+		expect(normalizeLlmConfig({}).worldInfo).toEqual({
+			scanDepth: 0,
+			tokenBudget: 2048,
+			recursive: true
+		});
+		expect(
+			normalizeLlmConfig({ worldInfo: { scanDepth: 4, tokenBudget: 512, recursive: false } })
+				.worldInfo
+		).toEqual({ scanDepth: 4, tokenBudget: 512, recursive: false });
+		expect(normalizeLlmConfig({ worldInfo: { scanDepth: 2 } }).worldInfo).toEqual({
+			scanDepth: 2,
+			tokenBudget: 2048,
+			recursive: true
+		});
+	});
+
 	it('保留显式提供的字段', () => {
 		const result = normalizeLlmConfig({
 			provider: 'openai-compatible',

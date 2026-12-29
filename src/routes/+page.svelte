@@ -19,6 +19,8 @@
 		type PromptSections
 	} from '../lib/context/pipeline';
 	import { summarizeState } from '../lib/context/state-summary';
+	import { evaluateWorldInfo, type WorldInfoOptions } from '../lib/context/world-info';
+	import { excludeFromContext } from '../lib/context/history';
 	import { StorageProvider } from '../lib/storage/storage-provider';
 	import {
 		buildCharaCardPng,
@@ -193,6 +195,13 @@
 	const settings = createSettingsStore(kv, scopedKv);
 	const worldInfoRepo = storage.worldInfo;
 	const worldInfo = createWorldInfoStore(worldInfoRepo);
+	const worldInfoEvaluation = $derived(
+		evaluateWorldInfo(
+			excludeFromContext(session.conversation).map((message) => message.content),
+			worldInfo.entries,
+			settings.config.worldInfo
+		)
+	);
 	const syncService = new SyncService(scopedKv);
 	const workspaces = new WorkspaceRegistry(kv);
 	const workspaceService = new WorkspaceService({
@@ -2655,6 +2664,10 @@
 		}
 	}
 
+	async function handleWorldOptions(options: WorldInfoOptions): Promise<void> {
+		await settings.saveConfig({ ...settings.config, worldInfo: options });
+	}
+
 	async function handleWorldUpsert(entry: WorldInfoEntry): Promise<void> {
 		try {
 			await worldInfo.upsert(entry);
@@ -3463,6 +3476,9 @@
 	{:else if tab === 'world'}
 		<WorldInfoPanel
 			entries={worldInfo.entries}
+			evaluation={worldInfoEvaluation}
+			options={settings.config.worldInfo}
+			onOptions={handleWorldOptions}
 			onUpsert={handleWorldUpsert}
 			onRemove={handleWorldRemove}
 		/>
