@@ -4,6 +4,7 @@
 	import type { Snippet } from 'svelte';
 	import { SETTINGS_GROUPS, type SettingsSectionId } from '../nav';
 	import Icon from './Icon.svelte';
+	import NewBadge from './NewBadge.svelte';
 	import SettingsPanel from './SettingsPanel.svelte';
 	import SettingsSearch from './settings/SettingsSearch.svelte';
 	import ProfileSettings from './settings/pages/ProfileSettings.svelte';
@@ -20,6 +21,7 @@
 	import type { ThemeConfig } from '../theme/theme';
 	import type { FetchedModel } from '../llm/model-service';
 	import { pushOverlay, type OverlayHandle } from '../utils/overlay-stack';
+	import { confirmNewBadgeSection, initializeNewBadges } from '../settings/new-badges';
 
 	interface Props {
 		section: SettingsSectionId;
@@ -83,6 +85,10 @@
 	let dialogEl = $state<HTMLDivElement | null>(null);
 	let overlay: OverlayHandle | null = null;
 
+	$effect(() => {
+		confirmNewBadgeSection(section);
+	});
+
 	function focusableItems(): HTMLElement[] {
 		if (dialogEl === null) {
 			return [];
@@ -138,6 +144,7 @@
 	}
 
 	onMount(() => {
+		initializeNewBadges();
 		const handle = pushOverlay();
 		overlay = handle;
 		const previousFocus =
@@ -213,6 +220,9 @@
 						>
 							<Icon name={item.icon} size={15} />
 							<span>{item.label}</span>
+							{#if item.id === 'data-bank'}
+								<NewBadge anchor="settings.data-bank" scope="page" />
+							{/if}
 						</button>
 					{/each}
 				{/each}

@@ -67,9 +67,14 @@ test('角色卡 JSON/PNG 导入导出闭环与影响报告', async ({ page }) =>
 	await enterDefaultWorkspace(page);
 	await openTab(page, 'transfer');
 
+	const importButton = page.getByRole('button', { name: '导入角色卡', exact: true });
+	const fileButton = page.getByRole('button', { name: '选择 PNG 或 JSON 文件' });
+	const importReport = page.locator('.import-impact strong');
 	await page.getByLabel('粘贴角色卡 JSON').fill(JSON.stringify(CARD));
-	await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
-	await expect(page.locator('.import-impact strong')).toContainText(
+	await importButton.click();
+	await expect(page.getByLabel('粘贴角色卡 JSON')).toHaveValue('');
+	await expect(importButton).toHaveText('导入角色卡');
+	await expect(importReport).toContainText(
 		/已转换 \d+ · 保留 \d+ · 已忽略 \d+/
 	);
 	await page.getByText('查看导入影响').click();
@@ -116,9 +121,9 @@ test('角色卡 JSON/PNG 导入导出闭环与影响报告', async ({ page }) =>
 		mimeType: 'image/png',
 		buffer: png
 	});
-	await expect(page.locator('.import-impact strong')).toContainText(
-		/已转换 \d+ · 保留 \d+ · 已忽略 \d+/
-	);
+	await expect(fileButton).toBeEnabled();
+	await expect(importButton).toHaveText('导入角色卡');
+	await expect(importReport).toContainText(/已转换 \d+ · 保留 \d+ · 已忽略 \d+/);
 	await expect(page.getByText('data.x_future', { exact: true })).toBeVisible();
 
 	const replacement = {
@@ -127,10 +132,10 @@ test('角色卡 JSON/PNG 导入导出闭环与影响报告', async ({ page }) =>
 		data: { name: '无作者配置角色', description: '新的背景' }
 	};
 	await page.getByLabel('粘贴角色卡 JSON').fill(JSON.stringify(replacement));
-	await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
-	await expect(page.locator('.import-impact strong')).toContainText(
-		/已转换 \d+ · 保留 \d+ · 已忽略 \d+/
-	);
+	await importButton.click();
+	await expect(page.getByLabel('粘贴角色卡 JSON')).toHaveValue('');
+	await expect(importButton).toHaveText('导入角色卡');
+	await expect(importReport).toContainText(/已转换 \d+ · 保留 \d+ · 已忽略 \d+/);
 	const replacementDownloadPromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: '导出 .chara-v3.json' }).click();
 	const replacementDownload = await replacementDownloadPromise;

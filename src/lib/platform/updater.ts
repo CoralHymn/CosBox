@@ -130,7 +130,9 @@ export async function resolveCnbReleaseAssetUrl(filename: string): Promise<strin
 	const redirected = response.headers.get('location');
 	const tag =
 		extractCnbReleaseTag(response.url || CNB_LATEST_RELEASE_URL) ??
-		(redirected === null ? null : extractCnbReleaseTag(new URL(redirected, CNB_LATEST_RELEASE_URL).href));
+		(redirected === null
+			? null
+			: extractCnbReleaseTag(new URL(redirected, CNB_LATEST_RELEASE_URL).href));
 	if (tag === null) {
 		throw new Error('无法解析 CNB 最新 Release 标签');
 	}
@@ -173,10 +175,12 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
 /** 下载进度回调：已下载字节数与总字节数（未知时为 null）。 */
 export type InstallProgress = { downloaded: number; total: number | null };
 
-/** 下载并安装更新，安装完成后自动重启应用（桌面端）。 */
-export async function downloadAndInstall(
+let preparedUpdate: TauriUpdate | null = null;
+
+/** 下载更新包并保留安装句柄，允许用户稍后重启。 */
+export async function downloadUpdate(
 	onProgress?: (progress: InstallProgress) => void
-): Promise<void> {
+): Promise<UpdateInfo> {
 	if (!isDesktopTauri()) {
 		throw new Error('当前环境不支持自动更新');
 	}
@@ -186,20 +190,47 @@ export async function downloadAndInstall(
 		throw new Error('没有待安装的更新');
 	}
 	let total: number | null = null;
-	await update.downloadAndInstall((event) => {
+	let downloaded = 0;
+	await update.download((event) => {
 		switch (event.event) {
 			case 'Started':
 				total = event.data.contentLength ?? null;
-				onProgress?.({ downloaded: 0, total });
+				downloaded = 0;
+				onProgress?.({ downloaded, total });
 				break;
 			case 'Progress':
-				onProgress?.({ downloaded: event.data.chunkLength, total });
+				downloaded += event.data.chunkLength;
+				onProgress?.({ downloaded, total });
 				break;
 			case 'Finished':
-				onProgress?.({ downloaded: total ?? 0, total });
+				downloaded = total ?? downloaded;
+				onProgress?.({ downloaded, total });
 				break;
 		}
 	});
+	preparedUpdate = update;
+	return { version: update.version, notes: update.body ?? '' };
+}
+
+/** 安装已下载的更新并重启应用（桌面端）。 */
+export async function installUpdate(): Promise<void> {
+	if (!isDesktopTauri()) {
+		throw new Error('当前环境不支持自动更新');
+	}
+	const update = preparedUpdate;
+	if (update === null) {
+		throw new Error('更新包尚未下载');
+	}
+	await update.install();
+	preparedUpdate = null;
 	const { relaunch } = await import('@tauri-apps/plugin-process');
 	await relaunch();
+}
+
+/** 下载并安装更新，安装完成后自动重启应用（桌面端）。 */
+export async function downloadAndInstall(
+	onProgress?: (progress: InstallProgress) => void
+): Promise<void> {
+	await downloadUpdate(onProgress);
+	await installUpdate();
 }

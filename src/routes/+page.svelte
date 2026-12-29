@@ -96,7 +96,7 @@
 		isWardrobeItemHidden,
 		stateSummaryOptionsFor
 	} from '../lib/platform/edition';
-	import { checkForUpdate, isDesktopTauri, isTauri } from '../lib/platform/updater';
+	import { isTauri } from '../lib/platform/updater';
 	import { createHistoryBackSync } from '../lib/platform/back-nav';
 	import { hasStorageInitializationMarker, markStorageInitialized } from '../lib/platform/storage';
 	import { validateSnapshotGraph } from '../lib/core/snapshot';
@@ -172,6 +172,8 @@
 	import SettingsModal from '../lib/components/SettingsModal.svelte';
 	import SettingsPanel from '../lib/components/SettingsPanel.svelte';
 	import SettingsSearch from '../lib/components/settings/SettingsSearch.svelte';
+	import NewBadge from '../lib/components/NewBadge.svelte';
+	import { confirmNewBadgeSection, initializeNewBadges } from '../lib/settings/new-badges';
 	import ProfileSettings from '../lib/components/settings/pages/ProfileSettings.svelte';
 	import AboutSettings from '../lib/components/settings/pages/AboutSettings.svelte';
 	import WebSearchSettings from '../lib/components/settings/pages/WebSearchSettings.svelte';
@@ -186,6 +188,9 @@
 	import WorkspaceModal from '../lib/components/WorkspaceModal.svelte';
 	import WorkspaceSidebar from '../lib/components/WorkspaceSidebar.svelte';
 	import Titlebar from '../lib/components/Titlebar.svelte';
+
+	// 在启动存储初始化前探测旧用户数据，区分升级与新装。
+	void initializeNewBadges();
 
 	/** 自动记忆提取的固定触发阈值：累计 N 条新对话消息后提取一次（用户/角色各算一条）。 */
 	const AUTO_MEMORY_EXTRACT_EVERY_MSGS = 10;
@@ -481,6 +486,12 @@
 		}
 		return null;
 	});
+	$effect(() => {
+		if (mobilePushedPage === 'settings' && mobileSettingsSection !== null) {
+			confirmNewBadgeSection(mobileSettingsSection);
+		}
+	});
+
 	const mobileRootTitle = $derived.by(() => {
 		if (mobileTab === 'characters') {
 			return '角色库';
@@ -868,6 +879,7 @@
 	}
 
 	onMount(() => {
+		initializeNewBadges();
 		try {
 			const savedSidebar = Number(localStorage.getItem('cosbox.ui.sidebarWidth'));
 			const savedInspector = Number(localStorage.getItem('cosbox.ui.inspectorWidth'));
@@ -1469,16 +1481,6 @@
 			});
 			worldInfo.subscribe(() => syncService.notifyChanged());
 			settings.subscribe(() => syncService.notifyChanged());
-			// 桌面版启动时静默检查更新：仅在新版本可用时提示，去「设置 → 关于」更新。
-			if (isDesktopTauri()) {
-				void checkForUpdate()
-					.then((info) => {
-						if (info !== null) {
-							toasts.push('info', `发现新版本 v${info.version}，可在「设置 → 关于」中更新。`);
-						}
-					})
-					.catch(() => undefined);
-			}
 		} catch (err) {
 			toasts.error(err);
 			if (!storageReady) {
@@ -3970,6 +3972,9 @@
 										<span class="mp-set-left">
 											<span class="mp-set-ico"><Icon name={item.icon} size={16} /></span>
 											<span class="mp-set-label">{item.label}</span>
+											{#if item.id === 'data-bank'}
+												<NewBadge anchor="settings.data-bank" scope="page" />
+											{/if}
 										</span>
 										<span class="mp-set-right">
 											<span class="mp-set-desc">{item.desc}</span>

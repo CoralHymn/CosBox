@@ -1,23 +1,12 @@
 <script lang="ts">
 	import { ExternalLink, RefreshCw } from '@lucide/svelte';
 	import { getCreditGroups } from '../../../legal/credits';
-	import {
-		APP_VERSION,
-		checkForUpdate,
-		downloadAndInstall,
-		isAndroidTauri,
-		isDesktopTauri,
-		type UpdateInfo
-	} from '../../../platform/updater';
-	import { checkMobileUpdate, downloadMobileUpdate } from '../../../platform/mobile-updater';
+	import { APP_VERSION, isAndroidTauri, isDesktopTauri } from '../../../platform/updater';
+	import { updateController as update } from '../../../platform/update-controller.svelte';
 	import { pushOverlay, type OverlayHandle } from '../../../utils/overlay-stack';
 	import SettingsPageLayout from '../SettingsPageLayout.svelte';
 	import SettingsCard from '../SettingsCard.svelte';
 
-	let updateBusy = $state(false);
-	let updateStatus = $state('');
-	let updateInfo = $state<UpdateInfo | null>(null);
-	let installProgress = $state('');
 	let showCredits = $state(false);
 	let overlay: OverlayHandle | null = null;
 
@@ -43,53 +32,45 @@
 		};
 	});
 
-	async function checkUpdates(): Promise<void> {
-		updateBusy = true;
-		updateStatus = '';
-		updateInfo = null;
-		installProgress = '';
-		try {
-			const info = isAndroidTauri() ? await checkMobileUpdate() : await checkForUpdate();
-			if (info === null) {
-				updateStatus = '已是最新版本';
-			} else {
-				updateInfo = info;
-				updateStatus = `发现新版本 v${info.version}`;
-			}
-		} catch (err) {
-			updateStatus = `检查更新失败：${err instanceof Error ? err.message : '未知错误'}`;
-		} finally {
-			updateBusy = false;
+	const updateStatus = $derived.by(() => {
+		switch (update.phase) {
+			case 'checking':
+				return '正在检查更新…';
+			case 'available':
+				return `发现新版本 v${update.info?.version ?? ''}`;
+			case 'downloading':
+				return update.percent === null ? '正在下载更新包…' : `正在下载更新包… ${update.percent}%`;
+			case 'ready':
+				return '更新包已下载，重启后完成安装';
+			case 'installing':
+				return '正在安装更新…';
+			case 'error':
+				return update.error;
+			case 'up_to_date':
+				return '已是最新版本';
+			case 'unsupported':
+				return 'Web 版随页面更新';
+			case 'reloading':
+				return '正在刷新页面…';
+			case 'permission_required':
+				return '请允许安装未知应用后继续';
+			case 'installer_opened':
+				return '安装程序已打开';
+			default:
+				return '';
 		}
+	});
+
+	async function checkUpdates(): Promise<void> {
+		await update.check(true);
 	}
 
-	async function installUpdateNow(): Promise<void> {
-		updateBusy = true;
-		installProgress = isAndroidTauri() ? '正在下载更新包…' : '正在下载并安装…';
-		updateStatus = '';
-		const onProgress = (progress: { downloaded: number; total: number | null }): void => {
-			if (progress.total !== null && progress.total > 0) {
-				const percent = Math.min(100, Math.round((progress.downloaded / progress.total) * 100));
-				installProgress = `${isAndroidTauri() ? '正在下载更新包' : '正在下载并安装'}… ${percent}%`;
-			}
-		};
-		try {
-			if (isAndroidTauri()) {
-				const result = await downloadMobileUpdate(onProgress);
-				installProgress = '';
-				updateStatus =
-					result.status === 'permission_required'
-						? '请允许安装未知应用后再次点击更新'
-						: '已打开安装程序';
-			} else {
-				await downloadAndInstall(onProgress);
-			}
-		} catch (err) {
-			installProgress = '';
-			updateStatus = `更新失败：${err instanceof Error ? err.message : '未知错误'}`;
-		} finally {
-			updateBusy = false;
-		}
+	function openUpdate(): void {
+		update.open();
+	}
+
+	async function refreshWeb(): Promise<void> {
+		await update.reload();
 	}
 </script>
 
@@ -105,32 +86,31 @@
 					</div>
 				</div>
 			</div>
-			{#if isDesktopTauri() || isAndroidTauri()}
-				<div class="about-actions">
-					<button class="btn" onclick={() => void checkUpdates()} disabled={updateBusy}>
-						<RefreshCw size={13} class={updateBusy && updateInfo === null ? 'spin' : ''} />
-						{updateBusy && updateInfo === null ? '检查中…' : '检查更新'}
+			<div class="about-actions">
+				<button class="btn" onclick={() => void checkUpdates()} disabled={update.busy}>
+					<RefreshCw size={13} class={update.phase === 'checking' ? 'spin' : ''} />
+					{update.phase === 'checking' ? '检查中…' : '检查更新'}
+				</button>
+				{#if update.phase === 'available' || update.phase === 'downloading' || update.phase === 'ready' || update.phase === 'error' || update.phase === 'permission_required'}
+					<button class="btn btn-primary" onclick={openUpdate}>
+						{update.phase === 'available'
+							? '查看更新'
+							: update.phase === 'downloading'
+								? '查看进度'
+								: update.phase === 'ready'
+									? '完成更新'
+									: update.phase === 'permission_required'
+										? '继续安装'
+										: '查看问题'}
 					</button>
-					{#if updateInfo !== null}
-						<button
-							class="btn btn-primary"
-							onclick={() => void installUpdateNow()}
-							disabled={updateBusy}
-						>
-							{installProgress !== ''
-								? installProgress
-								: isAndroidTauri()
-									? '更新'
-									: `立即更新到 v${updateInfo.version}`}
-						</button>
-					{/if}
-				</div>
-				{#if updateStatus !== ''}
-					<p class="about-status" role="status">{updateStatus}</p>
+				{:else if update.phase === 'unsupported'}
+					<button class="btn btn-primary" onclick={() => void refreshWeb()}>刷新页面</button>
 				{/if}
-				{#if updateInfo !== null && updateInfo.notes !== ''}
-					<p class="about-status">更新说明：{updateInfo.notes}</p>
-				{/if}
+			</div>
+			{#if updateStatus !== ''}
+				<p class="about-status" role={update.phase === 'error' ? 'alert' : 'status'}>
+					{updateStatus}
+				</p>
 			{/if}
 		</SettingsCard>
 

@@ -6,6 +6,7 @@
 	import type { MetricEvent } from '../stores/metrics.svelte';
 	import { requestConfirmation } from '../stores/confirm.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import NewBadge from './NewBadge.svelte';
 	import Select from './Select.svelte';
 	import Checkbox from './Checkbox.svelte';
 
@@ -222,7 +223,10 @@
 
 	<div class="card memory-diagnostics">
 		<div class="row-actions memory-diagnostic-head">
-			<h3 class="card-title" style="margin: 0;">本地诊断</h3>
+			<h3 class="card-title memory-new-title" style="margin: 0;">
+				本地诊断
+				<NewBadge anchor="memory.diagnostics" />
+			</h3>
 			<span class="muted">仅保存在此设备</span>
 		</div>
 		<div class="memory-diagnostic-grid">
@@ -534,6 +538,12 @@
 	.memory-diagnostic-head {
 		justify-content: space-between;
 		margin-bottom: 10px;
+	}
+
+	.memory-new-title {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 	}
 	.memory-diagnostic-grid {
 		display: grid;

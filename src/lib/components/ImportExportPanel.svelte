@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHeader from './PageHeader.svelte';
+	import NewBadge from './NewBadge.svelte';
 	import type { ImportImpactReport } from '../import-export/chara-card-v3';
 
 	interface Props {
@@ -79,9 +80,12 @@
 					if (fileInput) fileInput.value = '';
 				}}
 			/>
-			<button class="btn" disabled={importing} onclick={() => fileInput?.click()}>
-				选择 PNG 或 JSON 文件
-			</button>
+			<span class="import-file-action">
+				<button class="btn" disabled={importing} onclick={() => fileInput?.click()}>
+					选择 PNG 或 JSON 文件
+				</button>
+				<NewBadge anchor="character-card.v3-file-import" />
+			</span>
 		</div>
 
 		<div class="card">
@@ -125,6 +129,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+
+	.import-file-action {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 8px;
 	}
 
 	.import-impact {

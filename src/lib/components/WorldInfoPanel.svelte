@@ -7,6 +7,7 @@
 	import { DEFAULT_WORLD_INFO_OPTIONS, resolveWorldInfoPosition } from '../context/world-info';
 	import { newId } from '../utils/id';
 	import PageHeader from './PageHeader.svelte';
+	import NewBadge from './NewBadge.svelte';
 
 	interface Props {
 		entries: WorldInfoEntry[];
@@ -271,7 +272,10 @@
 			</div>
 		</div>
 		<div class="field">
-			<label for="wi-secondary">次级关键词</label>
+			<div class="wi-new-label">
+				<label for="wi-secondary">次级关键词</label>
+				<NewBadge anchor="world-info.semantics" />
+			</div>
 			<input
 				id="wi-secondary"
 				class="input"
@@ -292,7 +296,10 @@
 
 	{#if evaluation}
 		<div class="card wi-debug" aria-label="世界书命中调试">
-			<h3 class="card-title">命中调试</h3>
+			<h3 class="card-title wi-new-title">
+				命中调试
+				<NewBadge anchor="world-info.match-debug" />
+			</h3>
 			<p class="muted">已注入 {evaluation.estimatedTokens} / {evaluation.tokenBudget} token</p>
 			{#each evaluation.hits as hit (hit.entryId)}
 				<div class="wi-hit">
@@ -314,3 +321,12 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	.wi-new-title,
+	.wi-new-label {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+</style>

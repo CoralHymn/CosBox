@@ -6,5 +6,15 @@
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"types": ["svelte", "@types/node"]
-	}
+	},
+	"exclude": [
+		"node_modules",
+		"tmp",
+		"src/service-worker.js",
+		"src/service-worker/**/*.js",
+		"src/service-worker.ts",
+		"src/service-worker/**/*.ts",
+		"src/service-worker.d.ts",
+		"src/service-worker/**/*.d.ts"
+	]
 }

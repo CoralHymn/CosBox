@@ -4,6 +4,7 @@
 	import { DEFAULT_PROFILE, type AppProfile } from '../stores/settings.svelte';
 	import Checkbox from './Checkbox.svelte';
 	import PageHeader from './PageHeader.svelte';
+	import NewBadge from './NewBadge.svelte';
 
 	interface Props {
 		profile: AppProfile;
@@ -132,10 +133,7 @@
 </script>
 
 <div class="panel content-panel">
-	<PageHeader
-		title="提示词"
-		badge={profile.name.trim() || '未命名角色'}
-	>
+	<PageHeader title="提示词" badge={profile.name.trim() || '未命名角色'}>
 		{#snippet actions()}
 			<button class="btn btn-primary" onclick={save} disabled={saving}>保存提示词</button>
 			<button class="btn" onclick={reset} disabled={saving}>恢复默认提示词</button>
@@ -204,7 +202,10 @@
 
 	<div class="card prompt-card">
 		<div class="row-actions prompt-card-head">
-			<h3 class="card-title">作者注释</h3>
+			<h3 class="card-title prompt-new-title">
+				作者注释
+				<NewBadge anchor="prompts.author-notes" />
+			</h3>
 			<Checkbox
 				id="creator-notes-enabled"
 				checked={creatorNotesEnabled}
@@ -251,7 +252,10 @@
 
 	<div class="card prompt-card">
 		<div class="row-actions prompt-card-head">
-			<h3 class="card-title">历史后指令</h3>
+			<h3 class="card-title prompt-new-title">
+				历史后指令
+				<NewBadge anchor="prompts.post-history" />
+			</h3>
 			<Checkbox
 				id="post-history-enabled"
 				checked={postHistoryInstructionsEnabled}
@@ -350,6 +354,12 @@
 	.prompt-card-head {
 		justify-content: space-between;
 		margin-bottom: 12px;
+	}
+
+	.prompt-new-title {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 	}
 
 	.insertion-fields {
