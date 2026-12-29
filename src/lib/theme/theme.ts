@@ -169,13 +169,12 @@ export const DEFAULT_THEME_COLORS: Record<ThemeColorKey, string> = {
 /**
  * 内置预设（灵感来自 tmp 下的设计分析）：
  * - Claude：暖奶油画布 + 珊瑚橙 CTA + 深海军蓝表面；
- * - Discord：深靛蓝画布 + Blurple 主色 + 电光绿/品红点缀；
  * - The Verge：近黑画布 + 酸薄荷 + 紫外紫。
  */
 export const THEME_PRESETS: readonly ThemePreset[] = [
 	{
 		id: 'default',
-		label: 'CosBox 深色（旧默认）',
+		label: 'CosBox Dark',
 		description: '旧版内置深色主题，蓝紫主色。',
 		colors: {
 			bg: '#0e1016',
@@ -197,8 +196,8 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
 	},
 	{
 		id: 'claude',
-		label: 'Claude 暖奶油',
-		description: '暖奶油画布 + 珊瑚橙主色，明亮人文风。',
+		label: 'Claude',
+		description: '暖奶油画布 + 珊瑚橙 CTA + 深海军蓝表面。',
 		colors: {
 			bg: '#faf9f5',
 			'bg-elevated': '#f5f0e8',
@@ -218,31 +217,9 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
 		}
 	},
 	{
-		id: 'discord',
-		label: 'Discord 深靛蓝',
-		description: '深靛蓝画布 + Blurple 主色，游戏感高饱和。',
-		colors: {
-			bg: '#0a0d3a',
-			'bg-elevated': '#141852',
-			panel: '#1e2353',
-			'panel-2': '#23272a',
-			border: '#2c3160',
-			'border-strong': '#3a4077',
-			text: '#ffffff',
-			'text-dim': '#aeb3d8',
-			'text-faint': '#7c82ad',
-			accent: '#5865f2',
-			'accent-dim': 'rgba(88, 101, 242, 0.16)',
-			'accent-2': '#35ed7e',
-			ok: '#35ed7e',
-			warn: '#fbbf24',
-			err: '#f87171'
-		}
-	},
-	{
 		id: 'verge',
-		label: 'The Verge 酸薄荷',
-		description: '近黑画布 + 酸薄荷与紫外紫，编辑部霓虹感。',
+		label: 'The Verge',
+		description: '近黑画布 + 酸薄荷 + 紫外紫。',
 		colors: {
 			bg: '#131313',
 			'bg-elevated': '#1a1a1a',
@@ -263,7 +240,7 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
 	},
 	{
 		id: 'light',
-		label: '浅色',
+		label: 'Light',
 		description: '雾白画布 + 白色卡片 + 靛蓝主色，明亮清晰。',
 		colors: {
 			bg: '#f4f5f8',
@@ -560,7 +537,7 @@ export function applyThemeToDocument(
 }
 
 /** 判断颜色是否足够明亮（用于切换浅色外观 token）；非 hex 值保守视为深色。 */
-function isLightColor(color: string | undefined): boolean {
+export function isLightColor(color: string | undefined): boolean {
 	if (color === undefined) {
 		return false;
 	}

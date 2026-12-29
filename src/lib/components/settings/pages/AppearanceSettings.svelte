@@ -4,15 +4,18 @@
 	import {
 		DEFAULT_THEME_CONFIG,
 		OFFICIAL_BACKGROUNDS,
+		THEME_PRESETS,
+		isLightColor,
 		type ThemeColorKey,
 		type ThemeConfig,
 		type ThemeMode,
+		type ThemePreset,
 		type WindowControlsPosition,
 		type WindowControlsStyle
 	} from '../../../theme/theme';
 	import Icon from '../../Icon.svelte';
 	import SegmentedControl from '../../SegmentedControl.svelte';
-	import ThemePreview from '../ThemePreview.svelte';
+	import ThemePreview, { type ThemePreviewPalette } from '../ThemePreview.svelte';
 
 	interface Props {
 		theme: ThemeConfig;
@@ -20,6 +23,73 @@
 	}
 
 	let { theme, onSaveTheme }: Props = $props();
+
+	interface ThemeOption {
+		id: string;
+		label: string;
+		variant: 'light' | 'dark';
+		colors: ThemePreviewPalette;
+	}
+
+	function legacyThemeOption(preset: ThemePreset): ThemeOption {
+		const colors = preset.colors;
+		return {
+			id: preset.id,
+			label: preset.label,
+			variant: isLightColor(colors.bg) ? 'light' : 'dark',
+			colors: {
+				surface: {
+					background: colors.bg,
+					foreground: colors.text,
+					muted: colors['panel-2'],
+					mutedForeground: colors['text-dim'],
+					elevated: colors['bg-elevated']
+				},
+				primary: { base: colors.accent },
+				interactive: { border: colors.border },
+				status: {
+					success: colors.ok,
+					info: colors['accent-2'],
+					error: colors.err,
+					warning: colors.warn
+				},
+				chat: { userMessageBackground: colors['panel-2'] }
+			}
+		};
+	}
+
+	function catalogThemeOption(definition: ThemeDefinition): ThemeOption {
+		return {
+			id: definition.metadata.id,
+			label: themeLabel(definition),
+			variant: definition.metadata.variant,
+			colors: definition.colors
+		};
+	}
+
+	const themeOptions = [
+		...THEME_CATALOG.map(catalogThemeOption),
+		...THEME_PRESETS.map(legacyThemeOption)
+	];
+
+	function themeLabel(item: ThemeDefinition): string {
+		const suffix = item.metadata.variant === 'dark' ? ' Dark' : ' Light';
+		return item.metadata.name.endsWith(suffix)
+			? item.metadata.name.slice(0, -suffix.length)
+			: item.metadata.name;
+	}
+
+	function storedThemeId(variant: 'light' | 'dark'): string {
+		const stored = variant === 'light' ? theme.lightThemeId : theme.darkThemeId;
+		if (stored !== undefined && stored.trim() !== '') return stored;
+		const legacy = THEME_PRESETS.find((preset) => preset.id === theme.presetId);
+		if (legacy !== undefined && (isLightColor(legacy.colors.bg) ? 'light' : 'dark') === variant) {
+			return legacy.id;
+		}
+		return variant === 'light'
+			? DEFAULT_THEME_CONFIG.lightThemeId!
+			: DEFAULT_THEME_CONFIG.darkThemeId!;
+	}
 
 	const colorKeys: { key: ThemeColorKey; label: string; rgba?: boolean }[] = [
 		{ key: 'bg', label: '页面背景' },
@@ -40,10 +110,8 @@
 	];
 
 	let mode = $state<ThemeMode>(untrack(() => theme.themeMode ?? 'system'));
-	let lightThemeId = $state(
-		untrack(() => theme.lightThemeId ?? DEFAULT_THEME_CONFIG.lightThemeId!)
-	);
-	let darkThemeId = $state(untrack(() => theme.darkThemeId ?? DEFAULT_THEME_CONFIG.darkThemeId!));
+	let lightThemeId = $state(untrack(() => storedThemeId('light')));
+	let darkThemeId = $state(untrack(() => storedThemeId('dark')));
 	let presetId = $state(untrack(() => theme.presetId));
 	let colors = $state<Partial<Record<ThemeColorKey, string>>>(untrack(() => ({ ...theme.colors })));
 	let backgroundImage = $state(untrack(() => theme.backgroundImage));
@@ -63,8 +131,7 @@
 				? 'light'
 				: mode === 'dark'
 					? 'dark'
-					: (THEME_CATALOG.find((item) => item.metadata.id === presetId)?.metadata.variant ??
-						'dark')
+					: (themeOptions.find((item) => item.id === presetId)?.variant ?? 'dark')
 		)
 	);
 	let query = $state('');
@@ -80,13 +147,13 @@
 		{ value: 'traffic-lights', label: '红绿灯' }
 	];
 
-	const lightThemes = $derived(THEME_CATALOG.filter((item) => item.metadata.variant === 'light'));
-	const darkThemes = $derived(THEME_CATALOG.filter((item) => item.metadata.variant === 'dark'));
+	const lightThemes = $derived(themeOptions.filter((item) => item.variant === 'light'));
+	const darkThemes = $derived(themeOptions.filter((item) => item.variant === 'dark'));
 	const selectedLight = $derived(
-		lightThemes.find((item) => item.metadata.id === lightThemeId) ?? lightThemes[0]!
+		lightThemes.find((item) => item.id === lightThemeId) ?? lightThemes[0]!
 	);
 	const selectedDark = $derived(
-		darkThemes.find((item) => item.metadata.id === darkThemeId) ?? darkThemes[0]!
+		darkThemes.find((item) => item.id === darkThemeId) ?? darkThemes[0]!
 	);
 	const filteredThemes = $derived.by(() => {
 		const needle = query.trim().toLowerCase();
@@ -98,7 +165,7 @@
 			return name.includes(needle) ? 2 : -1;
 		};
 		return source
-			.map((item) => ({ item, rank: rank(themeLabel(item).toLowerCase()) }))
+			.map((item) => ({ item, rank: rank(item.label.toLowerCase()) }))
 			.filter((entry) => entry.rank >= 0)
 			.sort((a, b) => a.rank - b.rank)
 			.map((entry) => entry.item);
@@ -106,8 +173,8 @@
 
 	$effect(() => {
 		mode = theme.themeMode ?? 'system';
-		lightThemeId = theme.lightThemeId ?? DEFAULT_THEME_CONFIG.lightThemeId!;
-		darkThemeId = theme.darkThemeId ?? DEFAULT_THEME_CONFIG.darkThemeId!;
+		lightThemeId = storedThemeId('light');
+		darkThemeId = storedThemeId('dark');
 		presetId = theme.presetId;
 		colors = { ...theme.colors };
 		backgroundImage = theme.backgroundImage;
@@ -119,13 +186,6 @@
 		windowTransparency = theme.windowTransparency === true;
 		if (mode !== 'system') variant = mode;
 	});
-
-	function themeLabel(item: ThemeDefinition): string {
-		const suffix = item.metadata.variant === 'dark' ? ' Dark' : ' Light';
-		return item.metadata.name.endsWith(suffix)
-			? item.metadata.name.slice(0, -suffix.length)
-			: item.metadata.name;
-	}
 
 	function buildDraft(): ThemeConfig {
 		return {
@@ -169,11 +229,11 @@
 		variant = next;
 	}
 
-	function selectTheme(item: ThemeDefinition): void {
-		presetId = item.metadata.id;
+	function selectTheme(item: ThemeOption): void {
+		presetId = item.id;
 		colors = {};
-		if (item.metadata.variant === 'light') lightThemeId = item.metadata.id;
-		else darkThemeId = item.metadata.id;
+		if (item.variant === 'light') lightThemeId = item.id;
+		else darkThemeId = item.id;
 		persist();
 	}
 
@@ -282,21 +342,21 @@
 			</div>
 		</div>
 		<div class="theme-grid" role="listbox" aria-label="主题目录">
-			{#each filteredThemes as item (item.metadata.id)}
+			{#each filteredThemes as item (item.id)}
 				<button
 					type="button"
 					class="theme-row"
-					class:selected={(variant === 'light' ? lightThemeId : darkThemeId) === item.metadata.id}
+					class:selected={(variant === 'light' ? lightThemeId : darkThemeId) === item.id}
 					role="option"
-					aria-selected={(variant === 'light' ? lightThemeId : darkThemeId) === item.metadata.id}
+					aria-selected={(variant === 'light' ? lightThemeId : darkThemeId) === item.id}
 					onclick={() => selectTheme(item)}
 				>
 					<span
 						class="theme-swatch"
 						style={`background:${item.colors.surface.background};--swatch-accent:${item.colors.primary.base}`}
 					></span>
-					<span class="theme-name">{themeLabel(item)}</span>
-					{#if (variant === 'light' ? lightThemeId : darkThemeId) === item.metadata.id}
+					<span class="theme-name">{item.label}</span>
+					{#if (variant === 'light' ? lightThemeId : darkThemeId) === item.id}
 						<span class="selected-dot" aria-hidden="true"></span>
 					{/if}
 				</button>
@@ -441,6 +501,37 @@
 		{#if busy}<span class="muted">保存中…</span>{/if}
 	</div>
 </div>
+
+{#snippet variantContent(value: string)}
+	{#if value === 'light'}
+		<Icon name="sun" size={13} />浅色
+	{:else}
+		<Icon name="moon" size={13} />深色
+	{/if}
+{/snippet}
+
+{#snippet modeContent(value: string)}
+	<span class="mode-card">
+		<span class="mode-preview">
+			{#if value === 'light'}
+				<ThemePreview theme={selectedLight} />
+			{:else if value === 'dark'}
+				<ThemePreview theme={selectedDark} />
+			{:else}
+				<ThemePreview theme={selectedDark} splitWith={selectedLight} />
+			{/if}
+		</span>
+		<span class="mode-label">
+			{#if value === 'light'}
+				<Icon name="sun" size={14} />浅色
+			{:else if value === 'dark'}
+				<Icon name="moon" size={14} />深色
+			{:else}
+				<Icon name="sliders" size={14} />跟随系统
+			{/if}
+		</span>
+	</span>
+{/snippet}
 
 <style>
 	.appearance-page {
@@ -845,34 +936,3 @@
 		}
 	}
 </style>
-
-{#snippet variantContent(value: string)}
-	{#if value === 'light'}
-		<Icon name="sun" size={13} />浅色
-	{:else}
-		<Icon name="moon" size={13} />深色
-	{/if}
-{/snippet}
-
-{#snippet modeContent(value: string)}
-	<span class="mode-card">
-		<span class="mode-preview">
-			{#if value === 'light'}
-				<ThemePreview theme={selectedLight} />
-			{:else if value === 'dark'}
-				<ThemePreview theme={selectedDark} />
-			{:else}
-				<ThemePreview theme={selectedDark} splitWith={selectedLight} />
-			{/if}
-		</span>
-		<span class="mode-label">
-			{#if value === 'light'}
-				<Icon name="sun" size={14} />浅色
-			{:else if value === 'dark'}
-				<Icon name="moon" size={14} />深色
-			{:else}
-				<Icon name="sliders" size={14} />跟随系统
-			{/if}
-		</span>
-	</span>
-{/snippet}

@@ -256,7 +256,7 @@ export const OPEN_SOURCE_CREDITS: readonly OpenSourceCredit[] = [
 		name: 'awesome-design-md',
 		license: 'MIT',
 		url: 'https://github.com/VoltAgent/awesome-design-md',
-		usage: '内置主题预设（Claude / Discord / The Verge）的设计分析参考',
+		usage: '内置主题预设（Claude / The Verge）的设计分析参考',
 		category: 'reference'
 	},
 	// ---------- 非开源设计参考 ----------

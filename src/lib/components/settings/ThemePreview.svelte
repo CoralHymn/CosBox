@@ -1,9 +1,21 @@
 <script lang="ts">
-	import type { ThemeDefinition } from '../../theme/catalog';
+	export interface ThemePreviewPalette {
+		surface: {
+			background: string;
+			foreground: string;
+			muted: string;
+			mutedForeground: string;
+			elevated: string;
+		};
+		primary: { base: string };
+		interactive: { border: string };
+		status: { success: string; info: string; error: string; warning: string };
+		chat?: { userMessageBackground?: string };
+	}
 
 	interface Props {
-		theme: ThemeDefinition;
-		splitWith?: ThemeDefinition;
+		theme: { colors: ThemePreviewPalette };
+		splitWith?: { colors: ThemePreviewPalette };
 		layout?: 'desktop' | 'phone';
 	}
 
@@ -84,7 +96,7 @@
 	{/if}
 </svg>
 
-{#snippet preview(item: ThemeDefinition)}
+{#snippet preview(item: { colors: ThemePreviewPalette })}
 	<rect width={size.w} height={size.h} fill={item.colors.surface.background} />
 	<rect width={layout === 'desktop' ? 64 : 100} height={size.h} fill={item.colors.surface.muted} />
 	<rect

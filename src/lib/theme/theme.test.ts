@@ -77,6 +77,50 @@ describe('THEME_PRESETS', () => {
 		}
 	});
 
+	it('恢复 OpenChamber 引入前的全部旧预设（Discord 除外）', () => {
+		expect(THEME_PRESETS.map((preset) => preset.id)).toEqual([
+			'default',
+			'claude',
+			'verge',
+			'light'
+		]);
+		expect(THEME_PRESETS.find((preset) => preset.id === 'discord')).toBeUndefined();
+		expect(THEME_CATALOG.find((theme) => theme.metadata.id === 'discord')).toBeUndefined();
+		expect(findThemePreset('discord')).toBeUndefined();
+	});
+
+	it('旧预设使用纯英文显示名称与历史描述', () => {
+		expect(THEME_PRESETS.map(({ id, label, description }) => ({ id, label, description }))).toEqual(
+			[
+				{
+					id: 'default',
+					label: 'CosBox Dark',
+					description: '旧版内置深色主题，蓝紫主色。'
+				},
+				{
+					id: 'claude',
+					label: 'Claude',
+					description: '暖奶油画布 + 珊瑚橙 CTA + 深海军蓝表面。'
+				},
+				{
+					id: 'verge',
+					label: 'The Verge',
+					description: '近黑画布 + 酸薄荷 + 紫外紫。'
+				},
+				{
+					id: 'light',
+					label: 'Light',
+					description: '雾白画布 + 白色卡片 + 靛蓝主色，明亮清晰。'
+				}
+			]
+		);
+	});
+
+	it('旧预设 ID 不与现有主题目录冲突', () => {
+		const catalogIds = new Set(THEME_CATALOG.map((theme) => theme.metadata.id));
+		expect(THEME_PRESETS.every((preset) => !catalogIds.has(preset.id))).toBe(true);
+	});
+
 	it('The Verge 旧预设与 DEFAULT_THEME_COLORS 一致', () => {
 		expect(findThemePreset('verge')?.colors).toEqual(DEFAULT_THEME_COLORS);
 	});
@@ -106,9 +150,8 @@ describe('findThemePreset', () => {
 	it('按 id 命中预设', () => {
 		expect(findThemePreset('default')?.label).toContain('CosBox');
 		expect(findThemePreset('claude')?.label).toContain('Claude');
-		expect(findThemePreset('discord')?.label).toContain('Discord');
 		expect(findThemePreset('verge')?.label).toContain('Verge');
-		expect(findThemePreset('light')?.label).toContain('浅色');
+		expect(findThemePreset('light')?.label).toBe('Light');
 	});
 
 	it('浅色预设使用浅色调色板', () => {
@@ -125,9 +168,40 @@ describe('findThemePreset', () => {
 		});
 	});
 
-	it('未知 id（含 custom）返回 undefined', () => {
+	it('未知 id（含 custom 与已移除的 Discord）返回 undefined', () => {
 		expect(findThemePreset('custom')).toBeUndefined();
+		expect(findThemePreset('discord')).toBeUndefined();
 		expect(findThemePreset('nope')).toBeUndefined();
+	});
+});
+
+describe('旧主题兼容', () => {
+	it.each(['default', 'claude', 'verge', 'light'])('旧存档 %s 继续按原 ID 与配色解析', (id) => {
+		const preset = findThemePreset(id)!;
+		const resolved = resolveThemePalette({
+			...DEFAULT_THEME_CONFIG,
+			presetId: id,
+			colors: { ...preset.colors },
+			themeMode: undefined,
+			lightThemeId: undefined,
+			darkThemeId: undefined
+		});
+		expect(resolved.id).toBe(id);
+		expect(resolved.colors).toEqual(preset.colors);
+		expect(resolved.variant).toBe(id === 'claude' || id === 'light' ? 'light' : 'dark');
+	});
+
+	it('旧预设与当前 OpenChamber 主题均可持久化并重新解析', () => {
+		for (const id of ['claude', 'verge', 'openchamber-light', 'catppuccin-dark']) {
+			const restored = resolveThemePalette({
+				...themeFromPreset(id),
+				themeMode: undefined,
+				lightThemeId: undefined,
+				darkThemeId: undefined
+			});
+			expect(restored.id).toBe(id);
+			expect(restored.colors).toEqual(findThemePreset(id)?.colors);
+		}
 	});
 });
 

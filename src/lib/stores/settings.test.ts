@@ -108,6 +108,27 @@ describe('工作区背景设置', () => {
 		});
 	});
 
+	it('旧主题 ID 保存后重新加载仍保留原配色', async () => {
+		scope.set('default');
+		const settings = createSettingsStore(kv, createScopeKv(kv, scope));
+		await settings.load();
+		await settings.saveTheme({
+			...settings.theme,
+			presetId: 'claude',
+			colors: { bg: '#faf9f5', accent: '#cc785c' }
+		});
+		expect(await kv.get('settings.theme')).toMatchObject({
+			presetId: 'claude',
+			colors: { bg: '#faf9f5', accent: '#cc785c' }
+		});
+		const reloaded = createSettingsStore(kv, createScopeKv(kv, scope));
+		await reloaded.load();
+		expect(reloaded.theme).toMatchObject({
+			presetId: 'claude',
+			colors: { bg: '#faf9f5', accent: '#cc785c' }
+		});
+	});
+
 	it('旧版全局主题背景在工作区背景缺失时继续生效', async () => {
 		await kv.set<ThemeConfig>('settings.theme', {
 			...DEFAULT_THEME_CONFIG,
