@@ -1,0 +1,12 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "扩展角色",
+		"extensions": {
+			"cosbox": { "future": [1, 2, 3] },
+			"display_icon": "custom-icon",
+			"nested": { "null": null, "flag": false, "text": "原样" }
+		}
+	}
+}

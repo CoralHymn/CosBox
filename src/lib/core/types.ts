@@ -252,6 +252,10 @@ export interface WorldInfoEntry {
 	priority: number;
 	/** 备注（用于导入导出映射）。 */
 	comment?: string;
+	/** 来源角色卡指纹，避免导入新卡后误用旧条目元数据。 */
+	cardSourceId?: string;
+	/** 角色卡内嵌世界书条目的原始序号，用于编辑后仍恢复未知字段。 */
+	cardEntryIndex?: number;
 }
 
 /** 给 UI 使用的不可变会话视图（快照一次后的组合对象）。 */

@@ -1,0 +1,11 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"x_root": { "keep": [1, true, null, "原样"] },
+	"data": {
+		"name": "未知字段角色",
+		"x_future_option": { "nested": { "value": 42 } },
+		"x_null": null,
+		"x_array": ["a", "b"]
+	}
+}

@@ -33,6 +33,8 @@ export interface AppProfile {
 	worldPrompt?: string | null;
 	/** 风格提示词：期望的文风（如鲁迅、余华的风格）。 */
 	stylePrompt?: string | null;
+	/** 角色卡原始元数据，仅用于兼容字段往返，不进入模型上下文。 */
+	cardMetadata?: Record<string, unknown>;
 }
 
 /** 应用级键：模型服务 / 同步设置 / 主题颜色（不随工作区切换）。 */
@@ -59,12 +61,18 @@ export const DEFAULT_PROFILE: AppProfile = {
 /** 把任意存档档案规整为完整 AppProfile（老存档自动补齐新字段）。 */
 export function normalizeProfile(profile: AppProfile): AppProfile {
 	return {
+		...profile,
 		name: profile.name?.trim() || DEFAULT_PROFILE.name,
 		systemPrompt: profile.systemPrompt ?? null,
 		characterPrompt: profile.characterPrompt ?? null,
 		userPrompt: profile.userPrompt ?? null,
 		worldPrompt: profile.worldPrompt ?? null,
-		stylePrompt: profile.stylePrompt ?? null
+		stylePrompt: profile.stylePrompt ?? null,
+		...(profile.cardMetadata !== null &&
+		typeof profile.cardMetadata === 'object' &&
+		!Array.isArray(profile.cardMetadata)
+			? { cardMetadata: profile.cardMetadata }
+			: {})
 	};
 }
 

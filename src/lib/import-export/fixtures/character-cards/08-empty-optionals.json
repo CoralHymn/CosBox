@@ -1,0 +1,16 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "空字段角色",
+		"description": "",
+		"personality": "  ",
+		"scenario": "",
+		"first_mes": "",
+		"alternate_greetings": [],
+		"tags": [],
+		"creator": "",
+		"character_version": "",
+		"character_book": { "entries": [] }
+	}
+}
