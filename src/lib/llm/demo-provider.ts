@@ -5,7 +5,9 @@ import type {
 	LlmChatResult,
 	LlmClient,
 	LlmConfig,
+	LlmRequestOptions,
 	LlmSummaryResult,
+	LlmToolRequestOptions,
 	StateToolSchema,
 	ToolCall,
 	TokenUsage
@@ -22,7 +24,7 @@ export class DemoLlmClient implements LlmClient {
 		_config: LlmConfig,
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
-		options?: { jsonMode?: boolean; onThinkingDelta?: (delta: string) => void }
+		options?: LlmRequestOptions
 	): Promise<LlmChatResult> {
 		await delay(250, signal);
 		void options;
@@ -77,11 +79,7 @@ export class DemoLlmClient implements LlmClient {
 		_config: LlmConfig,
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
-		options?: {
-			forceToolCall?: boolean;
-			jsonMode?: boolean;
-			onThinkingDelta?: (delta: string) => void;
-		}
+		options?: LlmToolRequestOptions
 	): Promise<LlmChatResult> {
 		await delay(250, signal);
 		void options;

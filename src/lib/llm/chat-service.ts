@@ -20,6 +20,14 @@ import {
 	type CompactionState
 } from './compaction';
 import { estimateMessagesTokens, resolveContextWindow, sumUsage } from './model-info';
+import {
+	GenerationTracker,
+	isCancellationError,
+	type GenerationMetricsClock,
+	type GenerationRequestBinding,
+	type GenerationSnapshot,
+	type LlmGenerationEventSink
+} from './generation-metrics';
 import { isDeepSeekModel } from './providers';
 import {
 	executeStateTool,
@@ -94,6 +102,31 @@ export interface ReplyRound {
 	tools: RoundToolFeedback[];
 }
 
+/** generateReply 的完整返回值（回复文本、上下文包、用量与调试视图）。 */
+export interface GenerateReplyResult {
+	reply: string;
+	/** 协议回放用的原始最终正文，不做展示清洗。 */
+	protocolContent: string;
+	bundle: ContextBundle;
+	executedTools: ExecutedToolCall[];
+	debug: DebugPromptView;
+	usage: TokenUsage | undefined;
+	compaction: CompactionState | null;
+	thinking: string | undefined;
+	/** 最终回复的提供商思考元数据（签名/加密内容）。 */
+	reasoningDetails?: unknown[];
+	/** 最终回复之前已完成且按序配对的工具消息。 */
+	toolTurns: ChatMessage[];
+	/** 端点的 finish_reason（stop / length 等）；正文为空时为「输出预算耗尽」排查提供依据。 */
+	finishReason: string | undefined;
+	/** 决策模型判断的调试视图（未启用或未触发时为 null）。 */
+	decisionDebug: DecisionDebugView | null;
+	/** 工具调用轮次（按顺序；每轮含叙事文本与工具反馈，最终回复在 reply）。 */
+	rounds: ReplyRound[];
+	/** 最终回复的思考/正文交替顺序（interleaved thinking），供气泡按序分段展示。 */
+	replySegments?: MessageSegment[];
+}
+
 /** 自动上下文压缩参数（生成回复时按需触发）。 */
 export interface CompactionOptions {
 	/** 模型上下文窗口；null 表示未知（此时不自动压缩）。 */
@@ -147,6 +180,10 @@ export interface GenerateReplyOptions {
 	stateSummaryOptions?: StateSummaryOptions;
 	/** 状态确认提示是否包含私密穿着示例（Web 版关闭）。 */
 	includeSensitiveOutfitHints?: boolean;
+	/** 生成指标快照回调：阶段、流式块、工具回合、完成/失败/取消时都会触发。 */
+	onGeneration?: (snapshot: GenerationSnapshot) => void;
+	/** 注入时钟（测试用确定性计时，避免真实等待造成 flaky）。 */
+	clock?: GenerationMetricsClock;
 }
 
 /** 默认最大工具轮数：超过后停止并以提示文本收尾。 */
@@ -187,29 +224,34 @@ export class ChatService {
 		config: LlmConfig,
 		options: GenerateReplyOptions = {},
 		signal?: AbortSignal
-	): Promise<{
-		reply: string;
-		/** 协议回放用的原始最终正文，不做展示清洗。 */
-		protocolContent: string;
-		bundle: ContextBundle;
-		executedTools: ExecutedToolCall[];
-		debug: DebugPromptView;
-		usage: TokenUsage | undefined;
-		compaction: CompactionState | null;
-		thinking: string | undefined;
-		/** 最终回复的提供商思考元数据（签名/加密内容）。 */
-		reasoningDetails?: unknown[];
-		/** 最终回复之前已完成且按序配对的工具消息。 */
-		toolTurns: ChatMessage[];
-		/** 端点的 finish_reason（stop / length 等）；正文为空时为「输出预算耗尽」排查提供依据。 */
-		finishReason: string | undefined;
-		/** 决策模型判断的调试视图（未启用或未触发时为 null）。 */
-		decisionDebug: DecisionDebugView | null;
-		/** 工具调用轮次（按顺序；每轮含叙事文本与工具反馈，最终回复在 reply）。 */
-		rounds: ReplyRound[];
-		/** 最终回复的思考/正文交替顺序（interleaved thinking），供气泡按序分段展示。 */
-		replySegments?: MessageSegment[];
-	}> {
+	): Promise<GenerateReplyResult> {
+		const tracker = new GenerationTracker({
+			model: config.model,
+			protocol: config.protocol ?? 'openai-chat',
+			providerId: config.providerId,
+			stream: config.stream === true,
+			...(options.clock !== undefined ? { clock: options.clock } : {}),
+			...(options.onGeneration !== undefined ? { onChange: options.onGeneration } : {})
+		});
+		try {
+			const result = await this.generateReplyInternal(input, config, options, signal, tracker);
+			tracker.syncToolCalls(result.executedTools.length);
+			tracker.complete({ finishReason: result.finishReason });
+			return result;
+		} catch (err) {
+			tracker.fail(err, { cancelled: signal?.aborted === true || isCancellationError(err) });
+			throw err;
+		}
+	}
+
+	/** generateReply 的内部实现：使用生成跟踪器记录阶段/流式块/用量。 */
+	private async generateReplyInternal(
+		input: ContextPipelineInput,
+		config: LlmConfig,
+		options: GenerateReplyOptions,
+		signal: AbortSignal | undefined,
+		tracker: GenerationTracker
+	): Promise<GenerateReplyResult> {
 		let usage: TokenUsage | undefined;
 		let compaction: CompactionState | null = options.compaction?.state ?? null;
 		let decisionDebug: DecisionDebugView | null = null;
@@ -219,6 +261,8 @@ export class ChatService {
 			options.tools !== undefined && options.tools.length > 0 && options.toolContext !== undefined
 				? options.tools
 				: [];
+		// 只有需要产出指标快照时才向客户端附加生成事件回调，避免影响未启用指标的调用参数。
+		const callTracker = options.onGeneration !== undefined ? tracker : undefined;
 
 		// 1) 按当前压缩状态组装「本次发送的历史」；无状态 = 完整历史。
 		let sendHistory = this.buildSendHistory(input.conversation, compaction);
@@ -241,15 +285,18 @@ export class ChatService {
 				shouldCompact(estimated, config.maxTokens, compactCfg.contextWindow, compactCfg.threshold)
 			) {
 				options.onMetric?.('compaction.triggered');
+				tracker.setPhase('compacting');
 				const result = await this.compactConversation(
 					input.conversation,
 					config,
 					{ state: compaction, keepRecent: compactCfg.keepRecent },
-					signal
+					signal,
+					callTracker
 				);
 				compaction = result.state;
 				usage = mergeUsage(usage, result.usage);
 				sendHistory = this.buildSendHistory(input.conversation, compaction);
+				tracker.setPhase('preparing');
 			}
 		}
 
@@ -275,7 +322,15 @@ export class ChatService {
 				const maxTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
 				for (let turn = 0; turn < maxTurns; turn += 1) {
 					debug = buildDebugView(messages[0]!.content, messages, config, options);
-					let result = await this.callWithLoopIntercept(messages, config, options, signal, 'tools');
+					tracker.setPhase('streaming');
+					let result = await this.callWithLoopIntercept(
+						messages,
+						config,
+						options,
+						signal,
+						'tools',
+						callTracker
+					);
 					usage = mergeUsage(usage, result.usage);
 					// 记录本轮模型第一次响应携带的思考：后续补调/重试可能替换 result，
 					// 若替换后的结果没有思考（如非流式兜底），落库时仍保留原始思考，
@@ -291,7 +346,13 @@ export class ChatService {
 					if (result.malformedToolCall === true && result.toolCalls.length === 0) {
 						options.onMetric?.('malformed.tool_call.detected');
 						options.onPhase?.('正在重新发出工具调用…');
-						const retried = await this.retryMalformedToolCall(messages, config, options, signal);
+						const retried = await this.retryMalformedToolCall(
+							messages,
+							config,
+							options,
+							signal,
+							callTracker
+						);
 						usage = mergeUsage(usage, retried?.usage);
 						if (retried !== null) {
 							result = retried;
@@ -326,7 +387,8 @@ export class ChatService {
 								planned,
 								config,
 								options,
-								signal
+								signal,
+								callTracker
 							);
 							usage = mergeUsage(usage, retried?.usage);
 							if (retried !== null) {
@@ -343,7 +405,13 @@ export class ChatService {
 						detectTimeClaim(`${result.thinking ?? ''}\n${result.content ?? ''}`)
 					) {
 						options.onPhase?.('正在补调 advance_time…');
-						const retried = await this.retryTimeClaim(messages, config, options, signal);
+						const retried = await this.retryTimeClaim(
+							messages,
+							config,
+							options,
+							signal,
+							callTracker
+						);
 						usage = mergeUsage(usage, retried?.usage);
 						if (retried !== null) {
 							result = retried;
@@ -358,8 +426,8 @@ export class ChatService {
 							loopDetected ? 'retry.thinking_loop.triggered' : 'retry.thinking_only.triggered'
 						);
 						const retried = loopDetected
-							? await this.retryThinkingLoop(messages, config, options, signal)
-							: await this.retryThinkingOnly(messages, config, options, signal);
+							? await this.retryThinkingLoop(messages, config, options, signal, callTracker)
+							: await this.retryThinkingOnly(messages, config, options, signal, callTracker);
 						usage = mergeUsage(usage, retried?.usage);
 						if (retried !== null) {
 							options.onMetric?.(
@@ -370,7 +438,7 @@ export class ChatService {
 							// 带工具的重试仍失败：去掉工具声明、改非流式再试，
 							// 规避 DeepSeek V4 思考模式在工具声明下的「只思考不产出」问题。
 							options.onMetric?.('retry.plain_text.triggered');
-							const plain = await this.retryPlainText(messages, config, signal);
+							const plain = await this.retryPlainText(messages, config, signal, callTracker);
 							usage = mergeUsage(usage, plain?.usage);
 							if (plain !== null) {
 								options.onMetric?.('retry.plain_text.adopted');
@@ -408,7 +476,9 @@ export class ChatService {
 									arguments: { minutes }
 								};
 								options.onToolStart?.(hostCall);
+								const toolStartedAt = tracker.now();
 								await options.toolContext.advanceTime(minutes);
+								tracker.recordToolExecution(tracker.now() - toolStartedAt);
 								const next = addMinutes(now, minutes);
 								const output = `时间推进到 ${formatWorldTime(next)}`;
 								options.onToolResult?.({ id: 'host_infer', name: 'advance_time', output });
@@ -425,6 +495,7 @@ export class ChatService {
 						if (options.enableDecisionConfirm === true && executedTools.length === 0) {
 							options.onPhase?.('正在检查状态是否需要同步…');
 							options.onMetric?.('decision.triggered');
+							tracker.setPhase('tools');
 							const decision = await this.maybeRunDecisionConfirm(
 								input,
 								config,
@@ -437,6 +508,7 @@ export class ChatService {
 							executedTools.push(...decision.executed);
 							rounds.push(...decision.rounds);
 							decisionDebug = decision.debug;
+							tracker.setPhase('preparing');
 						}
 						const finalReply = sanitizeAssistantText(result.content ?? '');
 						if (result.finishReason === 'length') {
@@ -468,13 +540,16 @@ export class ChatService {
 							replySegments: ensureFirstThinkingInSegments(result.segments, firstResultThinking)
 						};
 					}
+					tracker.setPhase('tools');
 					const toolMessages: ChatMessage[] = [];
 					const roundTools: RoundToolFeedback[] = [];
 					const feedbackLines: string[] = [];
 					for (const call of result.toolCalls) {
 						const argsText = formatToolArguments(call.arguments);
 						options.onToolStart?.(call);
+						const toolStartedAt = tracker.now();
 						const outcome = await executeStateTool(options.tools, call, options.toolContext);
+						tracker.recordToolExecution(tracker.now() - toolStartedAt);
 						options.onToolResult?.(outcome);
 						if (isToolErrorOutput(outcome.output)) {
 							options.onMetric?.('tool.execution_error');
@@ -552,6 +627,7 @@ export class ChatService {
 						})
 					};
 					messages = [{ role: 'system', content: bundle.systemMessage }, ...messages.slice(1)];
+					tracker.setPhase('preparing');
 				}
 				options.onPhase?.(null);
 				return {
@@ -572,7 +648,15 @@ export class ChatService {
 			}
 		}
 
-		let result = await this.callWithLoopIntercept(messages, config, options, signal, 'plain');
+		tracker.setPhase('streaming');
+		let result = await this.callWithLoopIntercept(
+			messages,
+			config,
+			options,
+			signal,
+			'plain',
+			callTracker
+		);
 		// 与工具路径一致：重试可能替换 result，兜底保留第一次响应携带的思考，
 		// 防止「只思考无正文」重试成功但替换结果丢失思考、落库后不再展示。
 		const firstResultThinking = result.thinking;
@@ -581,13 +665,13 @@ export class ChatService {
 			const loopDetected = detectThinkingLoop(result.thinking);
 			options.onPhase?.('正在重新请求正文…');
 			const retried = loopDetected
-				? await this.retryThinkingLoop(messages, config, options, signal)
-				: await this.retryThinkingOnly(messages, config, options, signal);
+				? await this.retryThinkingLoop(messages, config, options, signal, callTracker)
+				: await this.retryThinkingOnly(messages, config, options, signal, callTracker);
 			usage = mergeUsage(usage, retried?.usage);
 			if (retried !== null) {
 				result = retried;
 			} else {
-				const plain = await this.retryPlainText(messages, config, signal);
+				const plain = await this.retryPlainText(messages, config, signal, callTracker);
 				usage = mergeUsage(usage, plain?.usage);
 				if (plain !== null) {
 					result = plain;
@@ -602,6 +686,7 @@ export class ChatService {
 		if (options.enableDecisionConfirm === true && executedTools.length === 0) {
 			options.onPhase?.('正在检查状态是否需要同步…');
 			options.onMetric?.('decision.triggered');
+			tracker.setPhase('tools');
 			const decision = await this.maybeRunDecisionConfirm(
 				input,
 				config,
@@ -650,7 +735,8 @@ export class ChatService {
 		conversation: ReadonlyArray<ChatMessageView>,
 		config: LlmConfig,
 		options: { state?: CompactionState | null; keepRecent?: number } = {},
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<{ state: CompactionState | null; usage: TokenUsage | undefined }> {
 		const keep = Math.max(1, Math.floor(options.keepRecent ?? DEFAULT_KEEP_RECENT));
 		const state = options.state ?? null;
@@ -661,7 +747,7 @@ export class ChatService {
 			return { state, usage: undefined };
 		}
 		const request = buildSummaryRequest(state, toCompact, boundaryIndex !== -1);
-		const summaryResult = await this.runSummary(request, config, toCompact, signal);
+		const summaryResult = await this.runSummary(request, config, toCompact, signal, tracker);
 		const keptStart = base[base.length - keep];
 		const nextState: CompactionState = {
 			summary: summaryResult.summary,
@@ -690,14 +776,46 @@ export class ChatService {
 		request: ChatMessage[],
 		config: LlmConfig,
 		fallbackMessages: ReadonlyArray<ChatMessageView>,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<{ summary: string; usage: TokenUsage | undefined }> {
 		try {
 			if (this.client.summarize) {
-				const result = await this.client.summarize(request, config, signal);
-				return { summary: sanitizeAssistantText(result.summary.trim()), usage: result.usage };
+				const result = await this.observeGenerationCall(
+					tracker,
+					'compaction',
+					request,
+					undefined,
+					undefined,
+					async () => {
+						const summary = await this.client.summarize!(request, config, signal);
+						return { content: summary.summary, toolCalls: [], usage: summary.usage };
+					}
+				);
+				return { summary: sanitizeAssistantText((result.content ?? '').trim()), usage: result.usage };
 			}
-			const result = await this.client.chat(request, config, signal);
+			const result = await this.observeGenerationCall(
+				tracker,
+				'compaction',
+				request,
+				undefined,
+				undefined,
+				async (hooks) =>
+					this.client.chat(
+						request,
+						config,
+						signal,
+						hooks.onDelta,
+						optionalClientOptions({
+							...(hooks.onThinkingDelta !== undefined
+								? { onThinkingDelta: hooks.onThinkingDelta }
+								: {}),
+							...(hooks.onGenerationEvent !== undefined
+								? { onGenerationEvent: hooks.onGenerationEvent }
+								: {})
+						})
+					)
+			);
 			return {
 				summary: sanitizeAssistantText((result.content ?? '').trim()),
 				usage: result.usage
@@ -719,7 +837,8 @@ export class ChatService {
 		messages: ReadonlyArray<ChatMessage>,
 		config: LlmConfig,
 		options: GenerateReplyOptions,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult | null> {
 		const retryMessages: ChatMessage[] = [
 			...messages,
@@ -731,13 +850,51 @@ export class ChatService {
 				options.tools.length > 0 &&
 				options.toolContext !== undefined &&
 				this.client.chatWithTools !== undefined
-					? await this.client.chatWithTools(
+					? await this.observeGenerationCall(
+							tracker,
+							'main',
 							retryMessages,
-							options.tools,
-							{ ...config, stream: false },
-							signal
+							undefined,
+							undefined,
+							async (hooks) =>
+								this.client.chatWithTools!(
+									retryMessages,
+									options.tools!,
+									{ ...config, stream: false },
+									signal,
+									hooks.onDelta,
+									optionalClientOptions({
+										...(hooks.onThinkingDelta !== undefined
+											? { onThinkingDelta: hooks.onThinkingDelta }
+											: {}),
+										...(hooks.onGenerationEvent !== undefined
+											? { onGenerationEvent: hooks.onGenerationEvent }
+											: {})
+									})
+								)
 						)
-					: await this.client.chat(retryMessages, { ...config, stream: false }, signal);
+					: await this.observeGenerationCall(
+							tracker,
+							'main',
+							retryMessages,
+							undefined,
+							undefined,
+							async (hooks) =>
+								this.client.chat(
+									retryMessages,
+									{ ...config, stream: false },
+									signal,
+									hooks.onDelta,
+									optionalClientOptions({
+										...(hooks.onThinkingDelta !== undefined
+											? { onThinkingDelta: hooks.onThinkingDelta }
+											: {}),
+										...(hooks.onGenerationEvent !== undefined
+											? { onGenerationEvent: hooks.onGenerationEvent }
+											: {})
+									})
+								)
+						);
 			return result.toolCalls.length > 0 ||
 				(result.content !== null && result.content.trim() !== '')
 				? result
@@ -755,7 +912,8 @@ export class ChatService {
 		messages: ReadonlyArray<ChatMessage>,
 		config: LlmConfig,
 		options: GenerateReplyOptions,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult | null> {
 		const retryMessages: ChatMessage[] = [
 			...messages,
@@ -767,13 +925,51 @@ export class ChatService {
 				options.tools.length > 0 &&
 				options.toolContext !== undefined &&
 				this.client.chatWithTools !== undefined
-					? await this.client.chatWithTools(
+					? await this.observeGenerationCall(
+							tracker,
+							'main',
 							retryMessages,
-							options.tools,
-							{ ...config, stream: false },
-							signal
+							undefined,
+							undefined,
+							async (hooks) =>
+								this.client.chatWithTools!(
+									retryMessages,
+									options.tools!,
+									{ ...config, stream: false },
+									signal,
+									hooks.onDelta,
+									optionalClientOptions({
+										...(hooks.onThinkingDelta !== undefined
+											? { onThinkingDelta: hooks.onThinkingDelta }
+											: {}),
+										...(hooks.onGenerationEvent !== undefined
+											? { onGenerationEvent: hooks.onGenerationEvent }
+											: {})
+									})
+								)
 						)
-					: await this.client.chat(retryMessages, { ...config, stream: false }, signal);
+					: await this.observeGenerationCall(
+							tracker,
+							'main',
+							retryMessages,
+							undefined,
+							undefined,
+							async (hooks) =>
+								this.client.chat(
+									retryMessages,
+									{ ...config, stream: false },
+									signal,
+									hooks.onDelta,
+									optionalClientOptions({
+										...(hooks.onThinkingDelta !== undefined
+											? { onThinkingDelta: hooks.onThinkingDelta }
+											: {}),
+										...(hooks.onGenerationEvent !== undefined
+											? { onGenerationEvent: hooks.onGenerationEvent }
+											: {})
+									})
+								)
+						);
 			return result.toolCalls.length > 0 ||
 				(result.content !== null && result.content.trim() !== '')
 				? result
@@ -793,7 +989,8 @@ export class ChatService {
 		config: LlmConfig,
 		options: GenerateReplyOptions,
 		signal: AbortSignal | undefined,
-		kind: 'tools' | 'plain'
+		kind: 'tools' | 'plain',
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult> {
 		const attempt = async (retryNudge: string | null): Promise<LlmChatResult> => {
 			const attemptController = new AbortController();
@@ -834,21 +1031,47 @@ export class ChatService {
 					) {
 						throw new LlmError('工具请求未就绪');
 					}
-					return await this.client.chatWithTools(
+					return await this.observeGenerationCall(
+						tracker,
+						'main',
 						requestMessages,
-						options.tools,
-						attemptConfig,
-						attemptController.signal,
 						deltaForClient,
-						{ onThinkingDelta: thinkingForClient }
+						thinkingForClient,
+						async (hooks) =>
+							this.client.chatWithTools!(
+								requestMessages,
+								options.tools!,
+								attemptConfig,
+								attemptController.signal,
+								hooks.onDelta,
+								{
+									onThinkingDelta: hooks.onThinkingDelta,
+									...(hooks.onGenerationEvent !== undefined
+										? { onGenerationEvent: hooks.onGenerationEvent }
+										: {})
+								}
+							)
 					);
 				}
-				return await this.client.chat(
+				return await this.observeGenerationCall(
+					tracker,
+					'main',
 					requestMessages,
-					attemptConfig,
-					attemptController.signal,
 					deltaForClient,
-					{ onThinkingDelta: thinkingForClient }
+					thinkingForClient,
+					async (hooks) =>
+						this.client.chat(
+							requestMessages,
+							attemptConfig,
+							attemptController.signal,
+							hooks.onDelta,
+							{
+								onThinkingDelta: hooks.onThinkingDelta,
+								...(hooks.onGenerationEvent !== undefined
+									? { onGenerationEvent: hooks.onGenerationEvent }
+									: {})
+							}
+						)
 				);
 			} catch (err) {
 				if (signal?.aborted) {
@@ -876,14 +1099,36 @@ export class ChatService {
 	private async retryPlainText(
 		messages: ReadonlyArray<ChatMessage>,
 		config: LlmConfig,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult | null> {
 		const retryMessages: ChatMessage[] = [
 			...messages,
 			{ role: 'system', content: THINKING_ONLY_NUDGE }
 		];
 		try {
-			const result = await this.client.chat(retryMessages, { ...config, stream: false }, signal);
+			const result = await this.observeGenerationCall(
+				tracker,
+				'main',
+				retryMessages,
+				undefined,
+				undefined,
+				async (hooks) =>
+					this.client.chat(
+						retryMessages,
+						{ ...config, stream: false },
+						signal,
+						hooks.onDelta,
+						optionalClientOptions({
+							...(hooks.onThinkingDelta !== undefined
+								? { onThinkingDelta: hooks.onThinkingDelta }
+								: {}),
+							...(hooks.onGenerationEvent !== undefined
+								? { onGenerationEvent: hooks.onGenerationEvent }
+								: {})
+						})
+					)
+			);
 			return result.content !== null && result.content.trim() !== '' ? result : null;
 		} catch {
 			return null;
@@ -900,7 +1145,8 @@ export class ChatService {
 		tool: string,
 		config: LlmConfig,
 		options: GenerateReplyOptions,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult | null> {
 		options.onMetric?.('retry.planned.triggered');
 		// 文本兜底提示只出现在补调路径，主流程提示词保持严格 tool_calls 约束。
@@ -930,13 +1176,30 @@ export class ChatService {
 			try {
 				// 补调重试不接入流式回调且统一非流式：结果可能被丢弃，流式展示会「看到却被吞」；
 				// 且部分代理只在非流式转发 tool_calls，非流式补调更可靠。
-				return await this.client.chatWithTools(
-					overrideMessages ?? retryMessages,
-					options.tools,
-					{ ...config, stream: false },
-					signal,
+				const targetMessages = overrideMessages ?? retryMessages;
+				return await this.observeGenerationCall(
+					tracker,
+					'main',
+					targetMessages,
 					undefined,
-					{ forceToolCall }
+					undefined,
+					async (hooks) =>
+						this.client.chatWithTools!(
+							targetMessages,
+							options.tools!,
+							{ ...config, stream: false },
+							signal,
+							hooks.onDelta,
+							{
+								forceToolCall,
+								...(hooks.onThinkingDelta !== undefined
+									? { onThinkingDelta: hooks.onThinkingDelta }
+									: {}),
+								...(hooks.onGenerationEvent !== undefined
+									? { onGenerationEvent: hooks.onGenerationEvent }
+									: {})
+							}
+						)
 				);
 			} catch {
 				return null;
@@ -979,7 +1242,8 @@ export class ChatService {
 		messages: ReadonlyArray<ChatMessage>,
 		config: LlmConfig,
 		options: GenerateReplyOptions,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult | null> {
 		options.onMetric?.('retry.malformed.triggered');
 		const fallbackHint = options.textToolFallback !== false ? `\n${TEXT_TOOL_FALLBACK_HINT}` : '';
@@ -1000,13 +1264,30 @@ export class ChatService {
 				return null;
 			}
 			try {
-				return await this.client.chatWithTools(
-					overrideMessages ?? retryMessages,
-					options.tools,
-					{ ...config, stream: false },
-					signal,
+				const targetMessages = overrideMessages ?? retryMessages;
+				return await this.observeGenerationCall(
+					tracker,
+					'main',
+					targetMessages,
 					undefined,
-					{ forceToolCall }
+					undefined,
+					async (hooks) =>
+						this.client.chatWithTools!(
+							targetMessages,
+							options.tools!,
+							{ ...config, stream: false },
+							signal,
+							hooks.onDelta,
+							{
+								forceToolCall,
+								...(hooks.onThinkingDelta !== undefined
+									? { onThinkingDelta: hooks.onThinkingDelta }
+									: {}),
+								...(hooks.onGenerationEvent !== undefined
+									? { onGenerationEvent: hooks.onGenerationEvent }
+									: {})
+							}
+						)
 				);
 			} catch {
 				return null;
@@ -1046,7 +1327,8 @@ export class ChatService {
 		messages: ReadonlyArray<ChatMessage>,
 		config: LlmConfig,
 		options: GenerateReplyOptions,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		tracker?: GenerationTracker
 	): Promise<LlmChatResult | null> {
 		options.onMetric?.('retry.time_claim.triggered');
 		const fallbackHint = options.textToolFallback !== false ? `\n${TEXT_TOOL_FALLBACK_HINT}` : '';
@@ -1067,13 +1349,30 @@ export class ChatService {
 				return null;
 			}
 			try {
-				return await this.client.chatWithTools(
-					overrideMessages ?? retryMessages,
-					options.tools,
-					{ ...config, stream: false },
-					signal,
+				const targetMessages = overrideMessages ?? retryMessages;
+				return await this.observeGenerationCall(
+					tracker,
+					'main',
+					targetMessages,
 					undefined,
-					{ forceToolCall }
+					undefined,
+					async (hooks) =>
+						this.client.chatWithTools!(
+							targetMessages,
+							options.tools!,
+							{ ...config, stream: false },
+							signal,
+							hooks.onDelta,
+							{
+								forceToolCall,
+								...(hooks.onThinkingDelta !== undefined
+									? { onThinkingDelta: hooks.onThinkingDelta }
+									: {}),
+								...(hooks.onGenerationEvent !== undefined
+									? { onGenerationEvent: hooks.onGenerationEvent }
+									: {})
+							}
+						)
 				);
 			} catch {
 				return null;
@@ -1126,6 +1425,65 @@ export class ChatService {
 			toolCalls: textCalls,
 			...(result.content !== null ? { content: stripTextToolCalls(result.content) } : {})
 		};
+	}
+
+	/**
+	 * 包装一次协议客户端调用：开始请求、转发流式增量并记录本次请求的用量与结束原因。
+	 * 客户端主动发出 onGenerationEvent 时优先采用；未实现该回调的客户端由 onDelta 兜底。
+	 */
+	private async observeGenerationCall(
+		tracker: GenerationTracker | undefined,
+		role: 'main' | 'compaction',
+		messages: ReadonlyArray<ChatMessage>,
+		onDelta: ((delta: string) => void) | undefined,
+		onThinkingDelta: ((delta: string) => void) | undefined,
+		invoke: (hooks: {
+			onDelta?: (delta: string) => void;
+			onThinkingDelta?: (delta: string) => void;
+			onGenerationEvent?: LlmGenerationEventSink;
+		}) => Promise<LlmChatResult>
+	): Promise<LlmChatResult> {
+		if (tracker === undefined) {
+			return invoke({
+				...(onDelta !== undefined ? { onDelta } : {}),
+				...(onThinkingDelta !== undefined ? { onThinkingDelta } : {})
+			});
+		}
+		const binding: GenerationRequestBinding = tracker.beginRequest({
+			role,
+			inputTokensEstimate: estimateMessagesTokens(messages)
+		});
+		const hooks: {
+			onDelta?: (delta: string) => void;
+			onThinkingDelta?: (delta: string) => void;
+			onGenerationEvent?: LlmGenerationEventSink;
+		} = {
+			onGenerationEvent: binding.sink,
+			...(onDelta !== undefined
+				? {
+						onDelta: (delta: string) => {
+							binding.observeDelta(delta);
+							onDelta(delta);
+						}
+					}
+				: {}),
+			...(onThinkingDelta !== undefined
+				? {
+						onThinkingDelta: (delta: string) => {
+							binding.observeDelta(delta);
+							onThinkingDelta(delta);
+						}
+					}
+				: {})
+		};
+		try {
+			const result = await invoke(hooks);
+			binding.complete(result);
+			return result;
+		} catch (err) {
+			binding.fail();
+			throw err;
+		}
 	}
 
 	/**
@@ -1652,6 +2010,11 @@ export function formatToolArguments(args: Record<string, unknown>): string {
 	return Object.entries(args)
 		.map(([key, value]) => `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`)
 		.join(', ');
+}
+
+/** 空对象返回 undefined，保持与原有调用参数完全一致的形状。 */
+function optionalClientOptions<T extends object>(options: T): T | undefined {
+	return Object.keys(options).length > 0 ? options : undefined;
 }
 
 /** 合并累计用量：任一为空时原样透传。 */

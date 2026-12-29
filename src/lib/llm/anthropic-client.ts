@@ -1,6 +1,13 @@
 import { LlmError } from '../core/errors';
 import type { MessageSegment } from '../core/types';
 import { platformFetch } from '../platform/http';
+import {
+	emitGenerationChunk,
+	emitGenerationFinish,
+	emitGenerationResult,
+	emitGenerationUsage,
+	type LlmGenerationEventSink
+} from './generation-metrics';
 import { annotateWorldTime } from './message-time';
 import { effectiveModelMaxTokens } from './types';
 import type {
@@ -8,7 +15,9 @@ import type {
 	LlmChatResult,
 	LlmClient,
 	LlmConfig,
+	LlmRequestOptions,
 	LlmSummaryResult,
+	LlmToolRequestOptions,
 	StateToolSchema,
 	ToolCall,
 	TokenUsage
@@ -53,7 +62,7 @@ export class AnthropicMessagesClient implements LlmClient {
 		config: LlmConfig,
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
-		options?: { jsonMode?: boolean; onThinkingDelta?: (delta: string) => void }
+		options?: LlmRequestOptions
 	): Promise<LlmChatResult> {
 		return this.chatWithTools(messages, [], config, signal, onDelta, options);
 	}
@@ -73,11 +82,7 @@ export class AnthropicMessagesClient implements LlmClient {
 		config: LlmConfig,
 		signal?: AbortSignal,
 		onDelta?: (delta: string) => void,
-		options?: {
-			forceToolCall?: boolean;
-			jsonMode?: boolean;
-			onThinkingDelta?: (delta: string) => void;
-		}
+		options?: LlmToolRequestOptions
 	): Promise<LlmChatResult> {
 		const baseUrl = config.baseUrl.trim().replace(/\/+$/, '');
 		if (baseUrl === '') {
@@ -116,7 +121,13 @@ export class AnthropicMessagesClient implements LlmClient {
 		}
 
 		if (config.stream === true) {
-			return parseStreamedResult(response, signal, onDelta, options?.onThinkingDelta);
+			return parseStreamedResult(
+				response,
+				signal,
+				onDelta,
+				options?.onThinkingDelta,
+				options?.onGenerationEvent
+			);
 		}
 
 		let data: unknown;
@@ -129,7 +140,9 @@ export class AnthropicMessagesClient implements LlmClient {
 			throw new LlmError(`模型服务返回了无法解析的响应：${errorMessage(err, 'JSON 错误')}`);
 		}
 		throwIfAborted(signal);
-		return buildChatResult(data);
+		const result = buildChatResult(data);
+		emitGenerationResult(options?.onGenerationEvent, result);
+		return result;
 	}
 }
 
@@ -401,7 +414,8 @@ async function parseStreamedResult(
 	response: Response,
 	signal: AbortSignal | undefined,
 	onDelta: ((delta: string) => void) | undefined,
-	onThinkingDelta: ((delta: string) => void) | undefined
+	onThinkingDelta: ((delta: string) => void) | undefined,
+	onGenerationEvent: LlmGenerationEventSink | undefined
 ): Promise<LlmChatResult> {
 	const blocks = new Map<number, StreamBlock>();
 	const finalizedReasoningBlocks = new Set<number>();
@@ -473,10 +487,12 @@ async function parseStreamedResult(
 				};
 				blocks.set(index, block);
 				if (block.type === 'text' && block.text !== '') {
+					emitGenerationChunk(onGenerationEvent, block.text);
 					onDelta?.(block.text);
 					appendSegment('text', block.text);
 				}
 				if (block.type === 'thinking' && block.thinking !== '') {
+					emitGenerationChunk(onGenerationEvent, block.thinking);
 					onThinkingDelta?.(block.thinking);
 					appendSegment('thinking', block.thinking);
 				}
@@ -492,10 +508,12 @@ async function parseStreamedResult(
 				}
 				if (delta.type === 'text_delta' && typeof delta.text === 'string') {
 					block.text += delta.text;
+					emitGenerationChunk(onGenerationEvent, delta.text);
 					onDelta?.(delta.text);
 					appendSegment('text', delta.text);
 				} else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') {
 					block.thinking += delta.thinking;
+					emitGenerationChunk(onGenerationEvent, delta.thinking);
 					onThinkingDelta?.(delta.thinking);
 					appendSegment('thinking', delta.thinking);
 				} else if (delta.type === 'signature_delta' && typeof delta.signature === 'string') {
@@ -508,6 +526,7 @@ async function parseStreamedResult(
 					block.data += delta.data;
 				} else if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
 					block.inputJson += delta.partial_json;
+					emitGenerationChunk(onGenerationEvent, delta.partial_json);
 				}
 				return;
 			}
@@ -560,7 +579,9 @@ async function parseStreamedResult(
 		} catch {
 			throw new LlmError('模型服务返回了无法解析的响应');
 		}
-		return buildChatResult(data);
+		const result = buildChatResult(data);
+		emitGenerationResult(onGenerationEvent, result);
+		return result;
 	}
 
 	const textParts: string[] = [];
@@ -607,6 +628,8 @@ async function parseStreamedResult(
 	const content = textParts.join('');
 	const thinking = thinkingParts.join('').trim() || undefined;
 	const usage = mergeUsage(inputUsage, outputUsage);
+	emitGenerationUsage(onGenerationEvent, usage);
+	emitGenerationFinish(onGenerationEvent, normalizeFinishReason(stopReason));
 	return {
 		content: content === '' && toolCalls.length > 0 ? null : content,
 		toolCalls,
