@@ -1,0 +1,31 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "世界书角色",
+		"character_book": {
+			"name": "内置世界书",
+			"description": "世界书说明",
+			"scan_depth": 7,
+			"token_budget": 512,
+			"recursive_scanning": false,
+			"x_book_future": { "keep": true },
+			"entries": [
+				{
+					"keys": ["图书馆", "书房"],
+					"secondary_keys": ["禁地"],
+					"content": "图书馆三楼的档案室不对访客开放。",
+					"comment": "地点",
+					"constant": false,
+					"selective": true,
+					"case_sensitive": false,
+					"insertion_order": 12,
+					"enabled": true,
+					"id": 101,
+					"extensions": { "position": "after_char" },
+					"x_entry_future": ["保留"]
+				}
+			]
+		}
+	}
+}

@@ -21,10 +21,15 @@
 	import { summarizeState } from '../lib/context/state-summary';
 	import { StorageProvider } from '../lib/storage/storage-provider';
 	import {
+		buildCharaCardPng,
 		buildCharaCardV3,
 		mapCardToCosBox,
 		parseCharaCard,
-		serializeCharaCard
+		parseCharaCardPng,
+		serializeCharaCard,
+		type CharaCardProfilePatch,
+		type CharaCardV3,
+		type ImportImpactReport
 	} from '../lib/import-export/chara-card-v3';
 	import { parseConfigPart, serializeConfigPart } from '../lib/import-export/config-transfer';
 	import { parseWorkspace, type WorkspaceData } from '../lib/import-export/workspace';
@@ -361,6 +366,7 @@
 	let abortController: AbortController | null = null;
 	/** 最近消息日志：从最近一次用户发言开始实时记录，再次发言时重置。 */
 	let recentLog = $state('');
+	let importReport = $state<ImportImpactReport | null>(null);
 	/** 同步冲突状态：true 时自动同步暂停，等待用户选择保留本地或远端。 */
 	let syncConflict = $state(false);
 	/** 本次发送是否发生过流式输出（决定完成后是否需要补记未流式的正文）。 */
@@ -3003,21 +3009,48 @@
 	async function handleImport(text: string): Promise<void> {
 		try {
 			const card = parseCharaCard(text);
-			const mapped = mapCardToCosBox(card);
-			await session.update(mapped.statePatch, { desc: `导入角色卡「${card.data.name}」` });
-			await worldInfo.importEntries(mapped.worldInfo);
-			const importedProfile: AppProfile = { ...settings.profile, name: card.data.name };
-			if (mapped.systemPrompt !== null) {
-				importedProfile.systemPrompt = mapped.systemPrompt;
-			}
-			await settings.saveProfile(importedProfile);
-			if (mapped.greeting !== null) {
-				await session.addMessage('assistant', mapped.greeting);
-			}
-			toasts.success(`角色卡「${card.data.name}」导入成功`);
+			await applyCharacterCard(card, 'json');
 		} catch (err) {
 			toasts.error(err);
 		}
+	}
+
+	async function handleImportFile(file: File): Promise<void> {
+		try {
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			if (file.name.toLowerCase().endsWith('.png') || file.type === 'image/png') {
+				const parsed = parseCharaCardPng(bytes);
+				await applyCharacterCard(parsed.card, parsed.format, parsed.ignored);
+			} else {
+				const card = parseCharaCard(new TextDecoder().decode(bytes));
+				await applyCharacterCard(card, 'json');
+			}
+		} catch (err) {
+			toasts.error(err);
+		}
+	}
+
+	async function applyCharacterCard(
+		card: CharaCardV3,
+		format: 'json' | 'png-chara' | 'png-ccv3',
+		ignored: ImportImpactReport['ignored'] = []
+	): Promise<void> {
+		const mapped = mapCardToCosBox(card, format, ignored);
+		await session.update(mapped.statePatch, { desc: `导入角色卡「${card.data.name}」` });
+		await worldInfo.importEntries(mapped.worldInfo);
+		const importedProfile: AppProfile & CharaCardProfilePatch = {
+			...settings.profile,
+			...mapped.profilePatch,
+			name: card.data.name,
+			cardMetadata: mapped.metadata as unknown as Record<string, unknown>
+		};
+		if (mapped.systemPrompt !== null) importedProfile.systemPrompt = mapped.systemPrompt;
+		await settings.saveProfile(importedProfile);
+		if (mapped.greeting !== null) await session.addMessage('assistant', mapped.greeting);
+		importReport = mapped.report;
+		toasts.success(
+			`角色卡「${card.data.name}」导入成功 · 已转换 ${mapped.report.converted.length} · 保留 ${mapped.report.preserved.length} · 已忽略 ${mapped.report.ignored.length}`
+		);
 	}
 
 	/** AI 生成（地点/衣柜/日程）：走当前模型服务 + review_generation 审查循环。 */
@@ -3140,32 +3173,51 @@
 		return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
 	}
 
+	function currentCharacterCard(): CharaCardV3 {
+		const attributes = session.state.attributes;
+		const name =
+			settings.profile.name || (typeof attributes.name === 'string' ? attributes.name : '角色');
+		const tags =
+			typeof attributes.tags === 'string'
+				? attributes.tags
+						.split(',')
+						.map((tag) => tag.trim())
+						.filter((tag) => tag !== '')
+				: undefined;
+		const profile = settings.profile as AppProfile & CharaCardProfilePatch;
+		return buildCharaCardV3({
+			name,
+			systemPrompt: charaCardSystemPrompt(name),
+			worldInfo: worldInfo.entries,
+			conversation: session.conversation,
+			creator: typeof attributes.creator === 'string' ? attributes.creator : undefined,
+			characterVersion:
+				typeof attributes.character_version === 'string' ? attributes.character_version : undefined,
+			tags,
+			profile,
+			metadata: settings.profile.cardMetadata
+		});
+	}
+
 	async function handleExport(): Promise<void> {
 		try {
-			const attributes = session.state.attributes;
-			const name =
-				settings.profile.name || (typeof attributes.name === 'string' ? attributes.name : '角色');
-			const tags =
-				typeof attributes.tags === 'string'
-					? attributes.tags
-							.split(',')
-							.map((tag) => tag.trim())
-							.filter((tag) => tag !== '')
-					: undefined;
-			const card = buildCharaCardV3({
-				name,
-				systemPrompt: charaCardSystemPrompt(name),
-				worldInfo: worldInfo.entries,
-				conversation: session.conversation,
-				creator: typeof attributes.creator === 'string' ? attributes.creator : undefined,
-				characterVersion:
-					typeof attributes.character_version === 'string'
-						? attributes.character_version
-						: undefined,
-				tags
-			});
-			const saved = await downloadTextFile(`${name}.chara-v3.json`, serializeCharaCard(card));
+			const card = currentCharacterCard();
+			const saved = await downloadTextFile(
+				`${card.data.name}.chara-v3.json`,
+				serializeCharaCard(card)
+			);
 			toasts.success(saved !== null ? `角色卡已导出，保存于：${saved}` : '角色卡已导出');
+		} catch (err) {
+			toasts.error(err);
+		}
+	}
+
+	async function handleExportPng(): Promise<void> {
+		try {
+			const card = currentCharacterCard();
+			const bytes = buildCharaCardPng(card);
+			const saved = await downloadBytes(`${card.data.name}.png`, bytes, 'image/png');
+			toasts.success(saved !== null ? `PNG 角色卡已导出，保存于：${saved}` : 'PNG 角色卡已导出');
 		} catch (err) {
 			toasts.error(err);
 		}
@@ -3431,8 +3483,11 @@
 	{:else if tab === 'transfer'}
 		<ImportExportPanel
 			onImport={handleImport}
+			onImportFile={handleImportFile}
 			onExport={handleExport}
+			onExportPng={handleExportPng}
 			profileName={settings.profile.name}
+			{importReport}
 		/>
 	{:else}
 		<ChatPanel

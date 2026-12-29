@@ -1,0 +1,9 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "问候角色",
+		"first_mes": "   ",
+		"alternate_greetings": ["", "第一条非空备用问候", "第二条备用问候", "第三条备用问候"]
+	}
+}

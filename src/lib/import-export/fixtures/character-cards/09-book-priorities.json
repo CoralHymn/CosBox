@@ -1,0 +1,15 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "优先级角色",
+		"character_book": {
+			"entries": [
+				{ "keys": ["低"], "content": "低优先级", "insertion_order": 1, "enabled": false },
+				{ "keys": ["默认"], "content": "默认优先级" },
+				{ "keys": ["高"], "content": "高优先级", "insertion_order": 999, "constant": true },
+				{ "keys": ["覆盖禁用"], "content": "显式禁用", "constant": true, "enabled": false }
+			]
+		}
+	}
+}

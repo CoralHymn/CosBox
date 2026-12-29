@@ -185,4 +185,20 @@ describe('normalizeProfile', () => {
 		};
 		expect(normalizeProfile(profile)).toEqual(profile);
 	});
+
+	it('保留角色卡元数据供工作区往返', () => {
+		const profile: AppProfile = {
+			name: '小夜',
+			systemPrompt: null,
+			cardMetadata: {
+				sourceFormat: 'png-ccv3',
+				sourceCard: {
+					spec: 'chara_card_v3',
+					spec_version: '3.0',
+					data: { name: '小夜', x_future: { keep: true } }
+				}
+			}
+		};
+		expect(normalizeProfile(profile).cardMetadata).toEqual(profile.cardMetadata);
+	});
 });

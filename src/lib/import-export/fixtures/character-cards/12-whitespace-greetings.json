@@ -1,0 +1,9 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "空白问候角色",
+		"first_mes": "\n\t",
+		"alternate_greetings": ["  ", "\n", "最终选择"]
+	}
+}

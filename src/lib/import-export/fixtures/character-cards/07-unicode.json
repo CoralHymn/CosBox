@@ -1,0 +1,10 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "星野リオ 🌊",
+		"description": "中文、English、日本語、한국어、🙂",
+		"first_mes": "こんばんは。今晚一起看海吗？",
+		"extensions": { "unicode": "é → 海 → 🌊" }
+	}
+}

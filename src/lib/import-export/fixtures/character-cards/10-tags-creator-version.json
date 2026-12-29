@@ -1,0 +1,10 @@
+{
+	"spec": "chara_card_v3",
+	"spec_version": "3.0",
+	"data": {
+		"name": "元数据角色",
+		"tags": ["奇幻", "冒险", "长篇"],
+		"creator": "Fixture Author",
+		"character_version": "2.3.4"
+	}
+}

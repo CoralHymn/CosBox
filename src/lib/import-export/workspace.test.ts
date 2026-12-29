@@ -18,10 +18,27 @@ function makeWorkspace(): WorkspaceData {
 			characterPrompt: '16 岁高中生',
 			userPrompt: '用户是同学',
 			worldPrompt: '现代虚拟学园',
-			stylePrompt: '余华式白描'
+			stylePrompt: '余华式白描',
+			cardMetadata: {
+				sourceFormat: 'png-ccv3',
+				sourceCard: {
+					spec: 'chara_card_v3',
+					spec_version: '3.0',
+					data: { name: '绫音', x_future: { keep: [1, true, null] } }
+				}
+			}
 		},
 		developerMode: true,
-		worldInfo: [{ id: 'w1', keys: ['图书馆'], content: '校园传说', enabled: true, priority: 10 }],
+		worldInfo: [
+			{
+				id: 'w1',
+				keys: ['图书馆'],
+				content: '校园传说',
+				enabled: true,
+				priority: 10,
+				cardEntryIndex: 0
+			}
+		],
 		memories: [
 			{
 				id: 'm1',
