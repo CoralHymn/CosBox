@@ -37,6 +37,20 @@ export interface MemoryEntry {
 	lastUsedAt: number;
 	/** 累计被召回次数。 */
 	useCount: number;
+	/** 是否允许注入；false 时保留内容但跳过召回。 */
+	enabled?: boolean;
+	/** 到期后不再注入，内容仍保留供追溯与纠正。 */
+	expiresAt?: number;
+	/** 提取来源消息 id，供回溯到原始对话。 */
+	sourceMessageIds?: string[];
+	/** 提取来源中最末一条消息的时间。 */
+	sourceMessageAt?: number;
+	/** 来源消息摘录，便于在记忆库直接核对。 */
+	sourceExcerpt?: string;
+	/** 单次提取批次 id；自动提取可按批次撤销。 */
+	extractionId?: string;
+	/** 明确冲突的记忆 id；未知/推断冲突由召回诊断给出。 */
+	conflictsWith?: string[];
 }
 
 /** LLM 提取的候选记忆（尚未分配 id 与使用统计）。 */
@@ -45,4 +59,14 @@ export interface ExtractedMemory {
 	category: string;
 	keywords: string[];
 	importance: number;
+}
+
+/** 导入提取候选时附带的来源信息；旧调用可省略。 */
+export interface MemoryExtractionProvenance {
+	extractionId?: string;
+	sourceMessageIds?: string[];
+	sourceMessageAt?: number;
+	sourceExcerpt?: string;
+	/** 自动提取批次可撤销，手动提取不参与撤销。 */
+	automatic?: boolean;
 }

@@ -244,6 +244,8 @@ describe('runStateConfirmation', () => {
 			tools: [...STATE_TOOLS],
 			toolContext: makeToolContext()
 		});
+		expect(result.status).toBe('completed');
+		expect(result.error).toBeNull();
 		expect(result.toolCalls.map((call) => call.name)).toEqual(['advance_time']);
 		expect(result.executed.map((tool) => tool.name)).toEqual(['advance_time']);
 		expect(result.messages.some((message) => message.role === 'tool')).toBe(true);
@@ -252,5 +254,112 @@ describe('runStateConfirmation', () => {
 		expect(assistant?.reasoningDetails).toEqual([{ type: 'reasoning.text', text: '推进时间' }]);
 		expect(assistant?.toolCalls?.[0]?.providerMetadata).toEqual({ signature: 'sig' });
 		expect(chatWithTools).toHaveBeenCalledTimes(2);
+	});
+
+	it('客户端不支持工具调用时返回 unsupported 诊断', async () => {
+		const result = await runStateConfirmation({
+			state: createInitialState(),
+			lastUser,
+			lastAssistant,
+			client: { chat: vi.fn() },
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext()
+		});
+		expect(result).toMatchObject({
+			status: 'unsupported',
+			error: '当前模型客户端不支持工具调用',
+			toolCalls: [],
+			executed: []
+		});
+	});
+
+	it('确认模型没有调用工具时返回 no_tools 诊断', async () => {
+		const result = await runStateConfirmation({
+			state: createInitialState(),
+			lastUser,
+			lastAssistant,
+			client: {
+				chat: vi.fn(),
+				chatWithTools: vi.fn(async () => ({ content: '无需变更', toolCalls: [] }))
+			},
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext()
+		});
+		expect(result).toMatchObject({ status: 'no_tools', error: null, toolCalls: [], executed: [] });
+	});
+
+	it('确认模型请求异常时返回 error 诊断并保留错误', async () => {
+		const result = await runStateConfirmation({
+			state: createInitialState(),
+			lastUser,
+			lastAssistant,
+			client: {
+				chat: vi.fn(),
+				chatWithTools: vi.fn(async () => {
+					throw new Error('确认请求超时');
+				})
+			},
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext()
+		});
+		expect(result.status).toBe('error');
+		expect(result.error).toContain('确认请求超时');
+		expect(result.executed).toEqual([]);
+	});
+
+	it('工具执行异常时返回 error 诊断并保留失败反馈', async () => {
+		const onMetric = vi.fn();
+		const result = await runStateConfirmation({
+			state: createInitialState(),
+			lastUser,
+			lastAssistant,
+			client: {
+				chat: vi.fn(),
+				chatWithTools: vi.fn(async () => ({
+					content: null,
+					toolCalls: [{ id: 'c1', name: 'advance_time', arguments: { minutes: 60 } }]
+				}))
+			},
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: {
+				...makeToolContext(),
+				advanceTime: async () => {
+					throw new Error('快照写入失败');
+				}
+			},
+			maxTurns: 1,
+			onMetric
+		});
+		expect(result.status).toBe('error');
+		expect(result.error).toContain('快照写入失败');
+		expect(result.executed[0]?.output).toContain('工具执行失败：快照写入失败');
+		expect(onMetric).toHaveBeenCalledWith('tool.execution_error');
+	});
+
+	it('已有成功工具后请求异常时返回 partial_error 诊断', async () => {
+		const chatWithTools = vi
+			.fn()
+			.mockResolvedValueOnce({
+				content: null,
+				toolCalls: [{ id: 'c1', name: 'advance_time', arguments: { minutes: 60 } }]
+			})
+			.mockRejectedValueOnce(new Error('后续请求失败'));
+		const result = await runStateConfirmation({
+			state: createInitialState(),
+			lastUser,
+			lastAssistant,
+			client: { chat: vi.fn(), chatWithTools },
+			config,
+			tools: [...STATE_TOOLS],
+			toolContext: makeToolContext()
+		});
+		expect(result.status).toBe('partial_error');
+		expect(result.error).toContain('后续请求失败');
+		expect(result.executed).toHaveLength(1);
+		expect(result.messages.some((message) => message.role === 'tool')).toBe(true);
 	});
 });

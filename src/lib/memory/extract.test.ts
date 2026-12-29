@@ -6,6 +6,7 @@ import {
 	buildMemoryExtractionSystemPrompt,
 	buildMemoryExtractionUserPayload,
 	extractMemoriesFromConversation,
+	memoryExtractionProvenance,
 	parseExtractedMemories,
 	selectExistingForExtraction
 } from './extract';
@@ -67,6 +68,23 @@ describe('buildMemoryExtractionUserPayload', () => {
 	});
 });
 
+describe('memoryExtractionProvenance', () => {
+	it('记录实际提取窗口的消息 id、时间与摘录', () => {
+		const conversation: ChatMessageView[] = Array.from({ length: 14 }, (_, index) => ({
+			id: `m${index}`,
+			role: index % 2 === 0 ? ('user' as const) : ('assistant' as const),
+			content: index === 13 ? '关键事实' : `消息${index}`,
+			timestamp: index
+		}));
+		const provenance = memoryExtractionProvenance(conversation, 'batch-1');
+		expect(provenance.sourceMessageIds).toHaveLength(12);
+		expect(provenance.sourceMessageIds?.[0]).toBe('m2');
+		expect(provenance.sourceMessageAt).toBe(13);
+		expect(provenance.sourceExcerpt).toBe('关键事实');
+		expect(provenance.extractionId).toBe('batch-1');
+	});
+});
+
 describe('selectExistingForExtraction', () => {
 	function entry(overrides: Partial<MemoryEntry>): MemoryEntry {
 		return {
@@ -85,12 +103,9 @@ describe('selectExistingForExtraction', () => {
 		const high = entry({ id: 'b', importance: 5, pinned: false, lastUsedAt: 0 });
 		const pinned = entry({ id: 'c', importance: 1, pinned: true, lastUsedAt: 0 });
 		const recentlyUsed = entry({ id: 'd', importance: 5, pinned: false, lastUsedAt: 99 });
-		expect(selectExistingForExtraction([low, high, pinned, recentlyUsed]).map((e) => e.id)).toEqual([
-			'c',
-			'd',
-			'b',
-			'a'
-		]);
+		expect(selectExistingForExtraction([low, high, pinned, recentlyUsed]).map((e) => e.id)).toEqual(
+			['c', 'd', 'b', 'a']
+		);
 	});
 
 	it('超过 limit 时截断且至少保留一条', () => {
@@ -107,7 +122,12 @@ describe('parseExtractedMemories', () => {
 	it('解析合法 JSON 数组并清理字段', () => {
 		const items = parseExtractedMemories(
 			JSON.stringify([
-				{ content: ' 绫音怕打雷 ', category: '角色偏好', keywords: ['打雷', '打雷', ' 怕雷 '], importance: 4.6 },
+				{
+					content: ' 绫音怕打雷 ',
+					category: '角色偏好',
+					keywords: ['打雷', '打雷', ' 怕雷 '],
+					importance: 4.6
+				},
 				{ content: '', category: '其他', keywords: [], importance: 3 },
 				{ content: '不完整', importance: 99 }
 			])
@@ -128,7 +148,9 @@ describe('parseExtractedMemories', () => {
 	});
 
 	it('容忍 Markdown 代码块包裹', () => {
-		const items = parseExtractedMemories('```json\n[{"content":"事实","keywords":[],"importance":2}]\n```');
+		const items = parseExtractedMemories(
+			'```json\n[{"content":"事实","keywords":[],"importance":2}]\n```'
+		);
 		expect(items).toHaveLength(1);
 		expect(items[0]!.content).toBe('事实');
 	});
@@ -143,7 +165,9 @@ describe('parseExtractedMemories', () => {
 
 	it('接受 items/results/data 等兼容键包装', () => {
 		const items = parseExtractedMemories(
-			JSON.stringify({ items: [{ content: '约定周末去水族馆', keywords: ['水族馆'], importance: 3 }] })
+			JSON.stringify({
+				items: [{ content: '约定周末去水族馆', keywords: ['水族馆'], importance: 3 }]
+			})
 		);
 		expect(items).toHaveLength(1);
 		expect(items[0]!.content).toBe('约定周末去水族馆');
@@ -151,7 +175,9 @@ describe('parseExtractedMemories', () => {
 
 	it('接受任意数组值包装（如 {"result": [...]}）', () => {
 		const items = parseExtractedMemories(
-			JSON.stringify({ result: [{ content: '绫音在游泳课后约定去约会', keywords: ['约会'], importance: 4 }] })
+			JSON.stringify({
+				result: [{ content: '绫音在游泳课后约定去约会', keywords: ['约会'], importance: 4 }]
+			})
 		);
 		expect(items).toHaveLength(1);
 		expect(items[0]!.content).toBe('绫音在游泳课后约定去约会');
@@ -226,7 +252,9 @@ describe('extractMemoriesFromConversation', () => {
 				expect(options?.jsonMode).toBeUndefined();
 				expect(messages[0]!.role).toBe('system');
 				return {
-					content: JSON.stringify({ memories: [{ content: '绫音怕打雷', keywords: ['打雷'], importance: 4 }] }),
+					content: JSON.stringify({
+						memories: [{ content: '绫音怕打雷', keywords: ['打雷'], importance: 4 }]
+					}),
 					toolCalls: [],
 					usage: undefined
 				};

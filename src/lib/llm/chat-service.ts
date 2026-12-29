@@ -1190,7 +1190,7 @@ export class ChatService {
 		toolTurns: ChatMessage[];
 		debug: DecisionDebugView | null;
 	}> {
-		if (input.tools.length === 0 || this.client.chatWithTools === undefined) {
+		if (input.tools.length === 0) {
 			return { executed: [], rounds: [], toolTurns: [], debug: null };
 		}
 		const decision = await runStateDecision({
@@ -1223,9 +1223,20 @@ export class ChatService {
 			summaryOptions: input.stateSummaryOptions,
 			includeSensitiveOutfitHints: input.includeSensitiveOutfitHints
 		});
+		if (confirmation.status === 'error') {
+			input.onMetric?.('decision.confirmation_error');
+		} else if (confirmation.status === 'unsupported') {
+			input.onMetric?.('decision.confirmation_unsupported');
+		} else if (confirmation.status === 'no_tools') {
+			input.onMetric?.('decision.no_tool');
+		} else if (confirmation.status === 'partial_error') {
+			input.onMetric?.('decision.partial_error');
+		}
 		const debug: DecisionDebugView = {
 			...decision.debug,
 			confirmation: {
+				status: confirmation.status,
+				error: confirmation.error,
 				messages: confirmation.messages,
 				toolCalls: confirmation.toolCalls,
 				executed: confirmation.executed

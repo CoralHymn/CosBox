@@ -2,7 +2,12 @@ import { LlmError } from '../core/errors';
 import type { ChatMessageView } from '../core/types';
 import type { ChatMessage, LlmClient, LlmConfig } from '../llm/types';
 import { truncate } from '../utils/format';
-import { MEMORY_CATEGORIES, type ExtractedMemory, type MemoryEntry } from './types';
+import {
+	MEMORY_CATEGORIES,
+	type ExtractedMemory,
+	type MemoryEntry,
+	type MemoryExtractionProvenance
+} from './types';
 
 /** 提取时输入的最大对话轮数（取最近 N 条消息）。 */
 const EXTRACT_MESSAGE_LIMIT = 12;
@@ -46,9 +51,7 @@ export function buildMemoryExtractionSystemPrompt(
 	const existingLines =
 		existing.length === 0
 			? '（暂无既有记忆）'
-			: existing
-					.map((entry) => `- [${entry.category}] ${entry.content}`)
-					.join('\n');
+			: existing.map((entry) => `- [${entry.category}] ${entry.content}`).join('\n');
 	return [
 		'你是 CosBox 的长期记忆管理员。你的唯一任务：从最近一段角色扮演对话中，提取「值得跨会话记住」的持久事实。',
 		'【当前角色状态】',
@@ -73,11 +76,35 @@ export function buildMemoryExtractionSystemPrompt(
 	].join('\n');
 }
 
+/** 选择本次提取实际读取的来源消息，与提示词载荷保持同一窗口。 */
+export function selectMemorySourceMessages(
+	conversation: ReadonlyArray<ChatMessageView>
+): ChatMessageView[] {
+	return conversation.slice(-EXTRACT_MESSAGE_LIMIT);
+}
+
+/** 从来源窗口生成可追溯信息；跳过仅展示消息。 */
+export function memoryExtractionProvenance(
+	conversation: ReadonlyArray<ChatMessageView>,
+	extractionId?: string
+): MemoryExtractionProvenance {
+	const source = selectMemorySourceMessages(conversation).filter(
+		(message) => message.skipContext !== true
+	);
+	const latest = source[source.length - 1];
+	return {
+		...(extractionId !== undefined ? { extractionId } : {}),
+		sourceMessageIds: source.map((message) => message.id),
+		...(latest !== undefined ? { sourceMessageAt: latest.timestamp } : {}),
+		...(latest !== undefined ? { sourceExcerpt: latest.content.slice(0, 240) } : {})
+	};
+}
+
 /** 提取的用户载荷：最近对话转写（供 LLM 判断事实）。 */
 export function buildMemoryExtractionUserPayload(
 	conversation: ReadonlyArray<ChatMessageView>
 ): string {
-	const recent = conversation.slice(-EXTRACT_MESSAGE_LIMIT);
+	const recent = selectMemorySourceMessages(conversation);
 	const lines = recent.map((message) => {
 		if (message.role === 'system') {
 			return `[系统] ${message.content}`;
@@ -109,15 +136,15 @@ export function parseExtractedMemories(raw: string): ExtractedMemory[] {
 	// json_object 模式保证输出是对象：模型可能把数组包在 memories/items 等键下，按兼容键解包。
 	if (isRecord(itemsArray)) {
 		const record = itemsArray;
-		const wrapped = MEMORY_ARRAY_KEYS.map((key) => record[key]).find(
-			(value): value is unknown[] => Array.isArray(value)
+		const wrapped = MEMORY_ARRAY_KEYS.map((key) => record[key]).find((value): value is unknown[] =>
+			Array.isArray(value)
 		);
 		if (wrapped !== undefined) {
 			itemsArray = wrapped;
 		} else {
 			// 兼容任意数组值包装（如 {"result": [...]}）；空对象视为无新记忆。
-			const anyArray = Object.values(record).find(
-				(value): value is unknown[] => Array.isArray(value)
+			const anyArray = Object.values(record).find((value): value is unknown[] =>
+				Array.isArray(value)
 			);
 			if (anyArray !== undefined) {
 				itemsArray = anyArray;
@@ -190,12 +217,7 @@ function parseJsonLoose(text: string): unknown {
 }
 
 /** 从 start 起找到与 startChar/endChar 配对的结束下标（支持嵌套与字符串跳过）。 */
-function findBalancedEnd(
-	text: string,
-	start: number,
-	startChar: string,
-	endChar: string
-): number {
+function findBalancedEnd(text: string, start: number, startChar: string, endChar: string): number {
 	let depth = 0;
 	let inString = false;
 	let escaped = false;

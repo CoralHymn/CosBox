@@ -2,7 +2,7 @@ import type { CharacterState, ChatMessageView, WorldInfoEntry } from '../core/ty
 import type { ChatMessage } from '../llm/types';
 import { completedToolTurns } from '../llm/tool-history';
 import type { MemoryEntry } from '../memory/types';
-import { recallMemories } from '../memory/recall';
+import { recallMemoriesDetailed, type MemoryRecallDiagnostics } from '../memory/recall';
 import type { SearchResult } from '../search/types';
 import {
 	excludeFromContext,
@@ -67,6 +67,8 @@ export interface ContextBundle {
 	searchResults: SearchResult[];
 	/** 本次实际召回注入的记忆条目（供 UI 标记使用情况）。 */
 	recalledMemories: MemoryEntry[];
+	/** 记忆召回诊断：冲突抑制与过期条目，供本地监控与调试视图排查误注入。 */
+	memoryDiagnostics: MemoryRecallDiagnostics;
 }
 
 /** 默认角色扮演系统提示模板。 */
@@ -212,11 +214,12 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		contextConversation.map((message) => message.content),
 		input.worldInfo
 	);
-	const recalledMemories = recallMemories(
+	const memoryRecall = recallMemoriesDetailed(
 		input.memories ?? [],
 		[...contextConversation.map((message) => message.content), stateSummary],
 		input.memoryLimit ?? DEFAULT_MEMORY_INJECT_LIMIT
 	);
+	const recalledMemories = memoryRecall.entries;
 	const searchResults = [...(input.searchResults ?? [])];
 	const lastUserMessage = [...contextConversation]
 		.reverse()
@@ -226,11 +229,22 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		worldInfoHits.length > 0
 			? `\n【世界设定】\n${worldInfoHits.map((hit) => `- ${hit.content}`).join('\n')}`
 			: '';
+	const memoryNotices: string[] = [];
+	if (memoryRecall.diagnostics.conflicts.length > 0) {
+		memoryNotices.push(
+			`检测到 ${memoryRecall.diagnostics.conflicts.length} 组冲突记忆，已仅注入优先条目，请勿把被抑制的旧事实视为当前设定。`
+		);
+	}
+	if (memoryRecall.diagnostics.expiredIds.length > 0) {
+		memoryNotices.push(`${memoryRecall.diagnostics.expiredIds.length} 条记忆已过期，未注入。`);
+	}
 	const memoryBlock =
-		recalledMemories.length > 0
+		recalledMemories.length > 0 || memoryNotices.length > 0
 			? `\n【长期记忆】\n${recalledMemories
 					.map((entry) => `- [${entry.category}] ${entry.content}`)
-					.join('\n')}\n以上是角色过往经历中值得记住的事实，剧情需要时自然引用，不要生硬复述。`
+					.join(
+						'\n'
+					)}${recalledMemories.length > 0 ? '\n以上是角色过往经历中值得记住的事实，剧情需要时自然引用，不要生硬复述。' : ''}${memoryNotices.length > 0 ? `\n${memoryNotices.join('\n')}` : ''}`
 			: '';
 	const basePrompt = buildBaseSystemPrompt(name, {
 		systemPrompt: input.systemPrompt,
@@ -309,7 +323,8 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		history: historyResult.messages,
 		compressedCount: historyResult.compressedCount,
 		searchResults,
-		recalledMemories
+		recalledMemories,
+		memoryDiagnostics: memoryRecall.diagnostics
 	};
 }
 
