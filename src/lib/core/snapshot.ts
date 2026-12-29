@@ -52,6 +52,9 @@ export function isMessageDelta(delta: SnapshotDelta): delta is {
 	content: string;
 	worldTime?: WorldTime;
 	thinking?: string;
+	protocolContent?: string;
+	reasoningDetails?: unknown[];
+	toolTurns?: import('../llm/types').ChatMessage[];
 	skipContext?: boolean;
 } {
 	return delta !== null && delta.kind === 'message';
@@ -124,6 +127,13 @@ export function rebuildFromNodes(
 				...(delta.worldTime !== undefined ? { worldTime: delta.worldTime } : {}),
 				...(delta.thinking !== undefined && delta.thinking !== ''
 					? { thinking: delta.thinking }
+					: {}),
+				...(delta.protocolContent !== undefined ? { protocolContent: delta.protocolContent } : {}),
+				...(delta.reasoningDetails !== undefined && delta.reasoningDetails.length > 0
+					? { reasoningDetails: clonePlain(delta.reasoningDetails) }
+					: {}),
+				...(delta.toolTurns !== undefined && delta.toolTurns.length > 0
+					? { toolTurns: clonePlain(delta.toolTurns) }
 					: {}),
 				...(delta.segments !== undefined && delta.segments.length > 0
 					? { segments: delta.segments }

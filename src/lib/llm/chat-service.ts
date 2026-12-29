@@ -24,6 +24,7 @@ import {
 	type StateToolDefinition
 } from './state-tools';
 import { runStateConfirmation, runStateDecision, type DecisionDebugView } from './state-decision';
+import { completedToolTurns } from './tool-history';
 import { formatWorldTimeLabel, sanitizeAssistantText } from './message-time';
 import { extractTextToolCalls, stripTextToolCalls, TEXT_TOOL_FALLBACK_HINT } from './text-tools';
 import { buildRequestBody } from './openai-client';
@@ -181,12 +182,18 @@ export class ChatService {
 		signal?: AbortSignal
 	): Promise<{
 		reply: string;
+		/** 协议回放用的原始最终正文，不做展示清洗。 */
+		protocolContent: string;
 		bundle: ContextBundle;
 		executedTools: ExecutedToolCall[];
 		debug: DebugPromptView;
 		usage: TokenUsage | undefined;
 		compaction: CompactionState | null;
 		thinking: string | undefined;
+		/** 最终回复的提供商思考元数据（签名/加密内容）。 */
+		reasoningDetails?: unknown[];
+		/** 最终回复之前已完成且按序配对的工具消息。 */
+		toolTurns: ChatMessage[];
 		/** 端点的 finish_reason（stop / length 等）；正文为空时为「输出预算耗尽」排查提供依据。 */
 		finishReason: string | undefined;
 		/** 决策模型判断的调试视图（未启用或未触发时为 null）。 */
@@ -244,6 +251,7 @@ export class ChatService {
 		let debug: DebugPromptView = buildDebugView(bundle.systemMessage, messages, config, options);
 		const executedTools: ExecutedToolCall[] = [];
 		const rounds: ReplyRound[] = [];
+		const toolTurns: ChatMessage[] = [];
 
 		if (options.tools !== undefined && options.tools.length > 0 && options.toolContext) {
 			if (this.client.chatWithTools) {
@@ -424,12 +432,15 @@ export class ChatService {
 						debug = { ...debug, lastResponse: buildLastResponse(result) };
 						return {
 							reply: finalReply,
+							protocolContent: result.content ?? '',
 							bundle,
 							executedTools,
 							debug,
 							usage,
 							compaction,
 							thinking: preferThinking(result.thinking, firstResultThinking),
+							reasoningDetails: result.reasoningDetails,
+							toolTurns,
 							finishReason: result.finishReason,
 							decisionDebug,
 							rounds,
@@ -482,10 +493,21 @@ export class ChatService {
 							toolCalls: result.toolCalls,
 							// DeepSeek 思考模式要求工具轮次的 reasoning_content 原样回传，
 							// 否则续答时模型可能只思考、不输出正文（或端点直接 400）。
-							reasoning: result.thinking
+							reasoning: result.thinking,
+							reasoningDetails: result.reasoningDetails
 						},
 						...toolMessages
 					];
+					toolTurns.push(
+						{
+							role: 'assistant',
+							content: result.content ?? '',
+							toolCalls: result.toolCalls,
+							reasoning: result.thinking,
+							reasoningDetails: result.reasoningDetails
+						},
+						...toolMessages
+					);
 					// 状态工具已产生新快照，重新生成状态摘要，让模型感知最新状态。
 					bundle = buildContext({
 						...input,
@@ -499,12 +521,14 @@ export class ChatService {
 				options.onPhase?.(null);
 				return {
 					reply: '（AI 已连续执行多次状态变更，先暂停。请发送新消息继续。）',
+					protocolContent: '',
 					bundle,
 					executedTools,
 					debug,
 					usage,
 					compaction,
 					thinking: undefined,
+					toolTurns,
 					finishReason: undefined,
 					decisionDebug: null,
 					rounds,
@@ -551,6 +575,7 @@ export class ChatService {
 			executedTools.push(...decision.executed);
 			rounds.push(...decision.rounds);
 			decisionDebug = decision.debug;
+			toolTurns.push(...decision.toolTurns);
 		}
 		const plainReply = sanitizeAssistantText(result.content ?? '');
 		if (result.finishReason === 'length') {
@@ -562,12 +587,15 @@ export class ChatService {
 		options.onPhase?.(null);
 		return {
 			reply: plainReply,
+			protocolContent: result.content ?? '',
 			bundle,
 			executedTools,
 			debug,
 			usage: mergeUsage(usage, result.usage),
 			compaction,
 			thinking: preferThinking(result.thinking, firstResultThinking),
+			reasoningDetails: result.reasoningDetails,
+			toolTurns,
 			finishReason: result.finishReason,
 			decisionDebug,
 			rounds,
@@ -1076,6 +1104,7 @@ export class ChatService {
 	): Promise<{
 		executed: ExecutedToolCall[];
 		rounds: ReplyRound[];
+		toolTurns: ChatMessage[];
 		debug: DecisionDebugView | null;
 	}> {
 		if (
@@ -1088,7 +1117,7 @@ export class ChatService {
 			options.tools.length === 0 ||
 			this.client.chatWithTools === undefined
 		) {
-			return { executed: [], rounds: [], debug: null };
+			return { executed: [], rounds: [], toolTurns: [], debug: null };
 		}
 		const conversation = input.conversation;
 		const lastUser = [...conversation].reverse().find((message) => message.role === 'user');
@@ -1122,7 +1151,12 @@ export class ChatService {
 			stateSummaryOptions: options.stateSummaryOptions,
 			includeSensitiveOutfitHints: options.includeSensitiveOutfitHints
 		});
-		return { executed: result.executed, rounds: result.rounds, debug: result.debug };
+		return {
+			executed: result.executed,
+			rounds: result.rounds,
+			toolTurns: result.toolTurns,
+			debug: result.debug
+		};
 	}
 
 	/**
@@ -1153,10 +1187,11 @@ export class ChatService {
 	}): Promise<{
 		executed: ExecutedToolCall[];
 		rounds: ReplyRound[];
+		toolTurns: ChatMessage[];
 		debug: DecisionDebugView | null;
 	}> {
 		if (input.tools.length === 0 || this.client.chatWithTools === undefined) {
-			return { executed: [], rounds: [], debug: null };
+			return { executed: [], rounds: [], toolTurns: [], debug: null };
 		}
 		const decision = await runStateDecision({
 			state: input.state,
@@ -1168,7 +1203,7 @@ export class ChatService {
 		});
 		if (!decision.needsTool) {
 			input.onMetric?.('decision.no_change');
-			return { executed: [], rounds: [], debug: decision.debug };
+			return { executed: [], rounds: [], toolTurns: [], debug: decision.debug };
 		}
 		input.onMetric?.('decision.needs_tool');
 		input.onPhase?.('正在同步状态…');
@@ -1208,7 +1243,12 @@ export class ChatService {
 						}
 					]
 				: [];
-		return { executed: confirmation.executed, rounds, debug };
+		return {
+			executed: confirmation.executed,
+			rounds,
+			toolTurns: completedToolTurns(confirmation.messages),
+			debug
+		};
 	}
 }
 

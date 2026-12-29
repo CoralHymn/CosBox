@@ -30,6 +30,10 @@ export function effectiveModelMaxTokens(value: number | null | undefined): numbe
 		: DEFAULT_MODEL_MAX_TOKENS;
 }
 
+/** 当前支持的模型请求协议。 */
+export type LlmProtocol =
+	'openai-chat' | 'anthropic-messages' | 'openai-responses' | 'gemini-native';
+
 /** 一个服务商连接下的单个模型条目（可多选多个）。 */
 export interface ModelEntry {
 	id: string;
@@ -50,8 +54,6 @@ export interface DecisionModelConfig {
 	provider: 'jev';
 	/** System One 端点基址，如 https://api.typesafe.ai。 */
 	baseUrl: string;
-	/** 端点不允许浏览器 CORS 直连时经内置软件通道转发。 */
-	useProxy?: boolean;
 	apiKey: string;
 	/** 决策模型 id，如 jev-latest。 */
 	model: string;
@@ -62,7 +64,6 @@ export interface DecisionModelConfig {
 export const DEFAULT_DECISION_MODEL_CONFIG: DecisionModelConfig = {
 	provider: 'jev',
 	baseUrl: 'https://api.typesafe.ai',
-	useProxy: false,
 	apiKey: '',
 	model: 'jev-latest',
 	threshold: 0.5
@@ -80,8 +81,6 @@ export interface ModelService {
 	/** 服务商预设 id（见 providers.ts）；'custom' 表示自定义端点。 */
 	providerId: string;
 	baseUrl: string;
-	/** 端点不允许浏览器 CORS 直连时经内置软件通道转发（缺省视为不转发）。 */
-	useProxy?: boolean;
 	apiKey: string;
 	/** 该服务商连接下已保存的模型条目（多选）。 */
 	models: ModelEntry[];
@@ -95,8 +94,8 @@ export interface ModelService {
 	icon?: string;
 	/** 自定义提供商显示名；预设提供商可留空。 */
 	providerName?: string;
-	/** 请求协议；当前运行时支持 OpenAI Chat Completions。 */
-	protocol?: 'openai-chat';
+	/** 请求协议；缺省为 OpenAI Chat Completions。 */
+	protocol?: LlmProtocol;
 }
 
 /** LLM 服务配置（demo = 内置离线演示，openai-compatible = 任意兼容端点）。 */
@@ -104,10 +103,8 @@ export interface LlmConfig {
 	provider: 'demo' | 'openai-compatible';
 	/** 服务商预设 id（见 providers.ts）；'custom' 表示自定义端点。 */
 	providerId: string;
-	/** OpenAI-compatible 基址，如 http://localhost:4000/v1。 */
+	/** API 基址，如 http://localhost:4000/v1。 */
 	baseUrl: string;
-	/** 端点不允许浏览器 CORS 直连时经内置软件通道转发（缺省视为不转发）。 */
-	useProxy?: boolean;
 	apiKey: string;
 	model: string;
 	temperature: number;
@@ -151,9 +148,11 @@ export interface LlmConfig {
 	webSearch: WebSearchConfig;
 	/** 当前生效的自定义请求头（由绑定服务覆盖）。 */
 	headers?: Record<string, string>;
+	/** 请求协议；缺省为 OpenAI Chat Completions。 */
+	protocol?: LlmProtocol;
 }
 
-/** 工具调用角色（仅出现在 LLM 循环内，不会落成用户可见的快照）。 */
+/** 工具调用角色（出现在 LLM 循环与协议历史中，不单独形成用户可见气泡）。 */
 export type LlmMessageRole = MessageRole | 'tool';
 
 /** 模型发起的一次工具调用。 */
@@ -162,9 +161,11 @@ export interface ToolCall {
 	name: string;
 	/** 解析后的参数对象；非法 JSON 时为空对象。 */
 	arguments: Record<string, unknown>;
+	/** 提供商附加在调用上的原始元数据（如 Gemini thoughtSignature），后续请求原样回放。 */
+	providerMetadata?: Record<string, unknown>;
 }
 
-/** 与 OpenAI Chat Completions 兼容的消息结构。 */
+/** 协议无关的内部消息结构，由各客户端序列化为真实 API 格式。 */
 export interface ChatMessage {
 	role: LlmMessageRole;
 	content: string;
@@ -178,6 +179,8 @@ export interface ChatMessage {
 	 * reasoning_content，否则返回 400 或续答异常（只思考无正文）。
 	 */
 	reasoning?: string;
+	/** 提供商返回的结构化思考元数据（签名、加密内容等）；仅按提供商的协议要求回放。 */
+	reasoningDetails?: unknown[];
 	/** tool 消息指向的 tool_call id。 */
 	toolCallId?: string;
 	/** tool 消息对应的工具名。 */
@@ -204,8 +207,10 @@ export interface LlmChatResult {
 	/** 最终文本；若本轮全部是工具调用则为 null。 */
 	content: string | null;
 	toolCalls: ToolCall[];
-	/** 模型的思考过程（reasoning_content / reasoning）；仅展示，不随请求回传。 */
+	/** 模型的思考过程（reasoning_content / reasoning）。 */
 	thinking?: string;
+	/** 与思考对应的提供商元数据（签名、加密内容等），供后续请求回放。 */
+	reasoningDetails?: unknown[];
 	/** 端点的 finish_reason（stop / length 等）；正文为空且为 length 时用于提示输出预算耗尽。 */
 	finishReason?: string;
 	/** API 返回或本地估算的 token 用量；部分端点不提供时为 undefined。 */
@@ -260,8 +265,8 @@ export interface LlmClient {
 export const DEFAULT_LLM_CONFIG: LlmConfig = {
 	provider: 'demo',
 	providerId: 'custom',
+	protocol: 'openai-chat',
 	baseUrl: 'http://localhost:4000/v1',
-	useProxy: false,
 	apiKey: '',
 	model: 'gpt-4o-mini',
 	temperature: 0.8,

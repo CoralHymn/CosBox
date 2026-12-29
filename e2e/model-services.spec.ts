@@ -14,8 +14,29 @@ async function chooseContext(row: ReturnType<Page['locator']>, label: string): P
 	await row.getByRole('option', { name: label, exact: true }).click();
 }
 
+test('连接提供商：四种 API 协议可选', async ({ page }) => {
+	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
+	await openSettings(page, 'model');
+	await expect(page.getByRole('checkbox', { name: '通过内置转发（CORS 受限时）' })).toHaveCount(0);
+	await page.getByRole('button', { name: '连接提供商' }).click();
+	await page.locator('.model-provider-card').filter({ hasText: '自定义' }).click();
+	await expect(page.getByRole('checkbox', { name: '通过内置软件通道转发' })).toHaveCount(0);
+	await page.locator('#svc-protocol').click();
+	for (const label of [
+		'OpenAI Chat Completions',
+		'OpenAI Responses',
+		'Anthropic Messages',
+		'Gemini Native'
+	]) {
+		await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible();
+	}
+	await page.getByRole('option', { name: 'Anthropic Messages', exact: true }).click();
+	await expect(page.locator('#svc-protocol')).toHaveText('Anthropic Messages');
+});
+
 test('模型编辑：默认 256k、空输出内部 32k、旧自定义值可更新', async ({ page }) => {
-	await page.route('**/models', (route) =>
+	await page.route('**/llm-proxy/**', (route) =>
 		route.fulfill({
 			status: 200,
 			contentType: 'application/json',

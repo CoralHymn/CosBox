@@ -6,18 +6,16 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { AddressInfo } from 'node:net';
-import { isRelayPath, parseRelayTarget, RELAY_PREFIX } from './src/lib/platform/relay-host.ts';
+import {
+	isRelayPath,
+	normalizeLegacyRelayUrl,
+	parseRelayRequest,
+	RELAY_PREFIX
+} from './src/lib/platform/relay-host.ts';
 
 /**
- * 内置软件通道（D99 / D112）。
- *
- * 部分服务商端点不允许浏览器 CORS 直连（如 opencode.ai 的 OPTIONS 预检直接 404，
- * 浏览器侧表现为 TypeError: Failed to fetch，与 Key 无关）。这类请求由
- * src/lib/platform/http.ts 的 applyProxyPrefix 换成逻辑前缀
- * /llm-proxy/<host>/<path>，这里按前缀里的 host 动态转发——哪个服务商需要转发
- * 完全由配置里的 useProxy 决定，不再是 opencode.ai 专属。
- *
- * Vite 的静态 proxy 表只能指向固定目标，做不到按运行时 host 路由，所以自己实现中间件。
+ * 内置转发：Web 请求统一发往 /llm-proxy/?url=<编码后的真实端点>。
+ * 中间件校验 HTTP(S) 目标后动态转发；旧 /llm-proxy/... 地址在读取时升级。
  */
 
 /**
@@ -56,8 +54,8 @@ const RELAY_RESPONSE_SKIP_HEADERS = new Set([
 	'keep-alive'
 ]);
 
-/** 通道转发中间件：命中前缀则代理到 https://<host>/…，否则交给下一个中间件。 */
-async function relayLlmRequest(
+/** 内置转发中间件：命中前缀则代理到目标端点，否则交给下一个中间件。 */
+export async function relayLlmRequest(
 	req: IncomingMessage,
 	res: ServerResponse,
 	next: () => void
@@ -67,11 +65,12 @@ async function relayLlmRequest(
 		next();
 		return;
 	}
-	// 前缀之后的剩余部分整体就是「路径?查询」，无需拆开再拼回去。
-	const target = parseRelayTarget(url);
-	if (target === null) {
+	const target =
+		parseRelayRequest(url) ??
+		(url === RELAY_PREFIX.slice(0, -1) ? null : normalizeLegacyRelayUrl(url));
+	if (target === null || !/^https?:\/\//i.test(target)) {
 		res.statusCode = 400;
-		res.end('invalid relay host');
+		res.end('invalid relay target');
 		return;
 	}
 
@@ -132,7 +131,7 @@ async function relayLlmRequest(
 			Readable.fromWeb(upstream.body as unknown as WebReadableStream<Uint8Array>),
 			res
 		);
-	} catch (err) {
+	} catch {
 		// 客户端中断（停止生成）与上游不可达都走这里：必须吞掉，
 		// 否则 async handler 的 reject 会变成 unhandled rejection 打死 dev 服务器。
 		controller.abort();
@@ -141,11 +140,11 @@ async function relayLlmRequest(
 			return;
 		}
 		res.statusCode = 502;
-		res.end(`内置通道转发失败：${err instanceof Error ? err.message : String(err)}`);
+		res.end('内置转发失败');
 	}
 }
 
-/** dev 与 preview 都挂同一套通道转发；静态网页部署没有中间件，勾选通道的服务不可用。 */
+/** dev 与 preview 都挂同一套内置转发；静态部署由 platformFetch 自动直连。 */
 function llmRelay(): Plugin {
 	const handler = (req: IncomingMessage, res: ServerResponse, next: () => void): void =>
 		void relayLlmRequest(req, res, next);

@@ -30,12 +30,8 @@ describe('LLM_PROVIDER_PRESETS', () => {
 		for (const preset of LLM_PROVIDER_PRESETS) {
 			expect(preset.id.trim()).not.toBe('');
 			expect(preset.label.trim()).not.toBe('');
-			// baseUrl 一律是真实绝对端点；是否经内置通道转发由 useProxy 表达（D112）。
 			expect(preset.baseUrl).toMatch(/^https?:\/\//);
-			// 通道只改写 https 端点：标了 useProxy 却是 http 的预设会被静默直连。
-			if (preset.useProxy === true) {
-				expect(preset.baseUrl.startsWith('https://')).toBe(true);
-			}
+			expect(preset).not.toHaveProperty('useProxy');
 			expect(preset.defaultModel.trim()).not.toBe('');
 			expect(preset.models.length).toBeGreaterThan(0);
 			expect(ids.has(preset.id)).toBe(false);
@@ -56,13 +52,11 @@ describe('LLM_PROVIDER_PRESETS', () => {
 	});
 
 	it('包含订阅/网关类预设（OpenCode GO、GLM Coding Plan 等）', () => {
-		// opencode.ai 禁浏览器 CORS 直连：地址存真实的 https 端点，
-		// 由 useProxy 决定是否经内置通道转发（见 providers.ts 注释与 D112）。
 		expect(findProviderPreset('opencode-go')?.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(findProviderPreset('opencode-go')?.useProxy).toBe(true);
 		expect(findProviderPreset('opencode-go')?.models).toContain('kimi-k2.6');
 		expect(findProviderPreset('opencode-zen')?.baseUrl).toBe('https://opencode.ai/zen/v1');
-		expect(findProviderPreset('opencode-zen')?.useProxy).toBe(true);
+		expect(findProviderPreset('anthropic')?.protocol).toBe('anthropic-messages');
+		expect(findProviderPreset('google')?.protocol).toBe('gemini-native');
 		expect(findProviderPreset('glm-coding')?.baseUrl).toBe(
 			'https://open.bigmodel.cn/api/coding/paas/v4'
 		);
@@ -70,13 +64,11 @@ describe('LLM_PROVIDER_PRESETS', () => {
 		expect(findProviderPreset('cerebras')?.baseUrl).toBe('https://api.cerebras.ai/v1');
 	});
 
-	it('Command Code GOAT 直连，不走内置通道', () => {
-		// 实测 api.commandcode.ai 预检返回 204 + Access-Control-Allow-Origin: *，
-		// 与 opencode.ai 相反，因此这个预设必须保持不标 useProxy。
+	it('Command Code GOAT 使用 OpenAI Chat Completions', () => {
 		const preset = findProviderPreset('command-code');
 		expect(preset?.label).toBe('Command Code GOAT（订阅）');
 		expect(preset?.baseUrl).toBe('https://api.commandcode.ai/provider/v1');
-		expect(preset?.useProxy).toBeUndefined();
+		expect(preset?.protocol).toBeUndefined();
 		expect(preset?.requiresApiKey).toBe(true);
 		// 默认模型按用户要求选便宜的 mimo，不要退回按 token 计费的 GPT 系。
 		expect(preset?.defaultModel).toBe('xiaomi/mimo-v2.5');
@@ -107,39 +99,37 @@ describe('applyProviderPreset', () => {
 		expect(result.baseUrl).toBe(preset.baseUrl);
 		expect(result.model).toBe(preset.defaultModel);
 		expect(result.apiKey).toBe('keep-me');
-		expect(result.useProxy).toBe(false);
+		expect(result.protocol).toBe('openai-chat');
+		expect(result).not.toHaveProperty('useProxy');
 		expect(result.webSearch).toEqual(DEFAULT_LLM_CONFIG.webSearch);
 	});
 
-	it('需要转发时把预设的 useProxy 带进配置', () => {
-		const preset = findProviderPreset('opencode-go')!;
-		const result = applyProviderPreset({ ...DEFAULT_LLM_CONFIG }, preset);
-		expect(result.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(result.useProxy).toBe(true);
+	it('把预设协议带进配置并剥离旧转发字段', () => {
+		const preset = findProviderPreset('anthropic')!;
+		const legacy = { ...DEFAULT_LLM_CONFIG, useProxy: true };
+		const result = applyProviderPreset(legacy, preset);
+		expect(result.baseUrl).toBe(preset.baseUrl);
+		expect(result.protocol).toBe('anthropic-messages');
+		expect(result).not.toHaveProperty('useProxy');
 	});
 });
 
 describe('upgradeLegacyProxyBaseUrl', () => {
-	it('把通道藏在 baseUrl 里的旧存档升级成绝对端点 + useProxy', () => {
-		expect(upgradeLegacyProxyBaseUrl('/llm-proxy/zen/go/v1')).toEqual({
-			baseUrl: 'https://opencode.ai/zen/go/v1',
-			useProxy: true
-		});
-		expect(upgradeLegacyProxyBaseUrl('/llm-proxy/zen/v1', false)).toEqual({
-			baseUrl: 'https://opencode.ai/zen/v1',
-			useProxy: true
-		});
+	it('把旧 OpenCode 与 host 前缀升级成绝对端点', () => {
+		expect(upgradeLegacyProxyBaseUrl('/llm-proxy/zen/go/v1')).toBe('https://opencode.ai/zen/go/v1');
+		expect(upgradeLegacyProxyBaseUrl('/llm-proxy/zen/v1')).toBe('https://opencode.ai/zen/v1');
+		expect(upgradeLegacyProxyBaseUrl('/llm-proxy/api.example.com/v1/models?a=1')).toBe(
+			'https://api.example.com/v1/models?a=1'
+		);
 	});
 
-	it('已是绝对端点时保持不变，useProxy 缺省视为关闭', () => {
-		expect(upgradeLegacyProxyBaseUrl('https://api.deepseek.com/v1')).toEqual({
-			baseUrl: 'https://api.deepseek.com/v1',
-			useProxy: false
-		});
-		expect(upgradeLegacyProxyBaseUrl('https://opencode.ai/zen/go/v1', true)).toEqual({
-			baseUrl: 'https://opencode.ai/zen/go/v1',
-			useProxy: true
-		});
+	it('已是绝对端点时保持不变', () => {
+		expect(upgradeLegacyProxyBaseUrl('https://api.deepseek.com/v1')).toBe(
+			'https://api.deepseek.com/v1'
+		);
+		expect(upgradeLegacyProxyBaseUrl('http://localhost:11434/v1')).toBe(
+			'http://localhost:11434/v1'
+		);
 	});
 });
 
@@ -246,7 +236,7 @@ describe('normalizeLlmConfig', () => {
 			agentModelId: 's1',
 			agentModelEntryId: 'm1'
 		});
-		expect(result.modelServices).toEqual([service]);
+		expect(result.modelServices).toEqual([{ ...service, protocol: 'openai-chat' }]);
 		expect(result.agentModelId).toBe('s1');
 		expect(result.agentModelEntryId).toBe('m1');
 		const empty = normalizeLlmConfig({});
@@ -271,13 +261,66 @@ describe('normalizeLlmConfig', () => {
 		expect(normalizeLlmConfig({}).decisionConfirm).toBe(false);
 	});
 
-	it('useProxy 缺省为关闭，旧式 /llm-proxy 相对地址自动升级', () => {
-		expect(normalizeLlmConfig({ baseUrl: 'https://api.deepseek.com/v1' }).useProxy).toBe(false);
-		expect(
-			normalizeLlmConfig({ baseUrl: 'https://opencode.ai/zen/v1', useProxy: true }).useProxy
-		).toBe(true);
+	it('旧转发字段被剥离，旧式 /llm-proxy 地址升级，协议缺省为 openai-chat', () => {
+		const result = normalizeLlmConfig({
+			baseUrl: 'https://opencode.ai/zen/v1',
+			useProxy: true,
+			decisionModel: { useProxy: true }
+		} as never);
+		expect(result).not.toHaveProperty('useProxy');
+		expect(result.decisionModel).not.toHaveProperty('useProxy');
+		expect(result.protocol).toBe('openai-chat');
 		const legacy = normalizeLlmConfig({ baseUrl: '/llm-proxy/zen/go/v1' });
 		expect(legacy.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(legacy.useProxy).toBe(true);
+		expect(legacy).not.toHaveProperty('useProxy');
+	});
+
+	it.each([
+		[
+			'anthropic',
+			'https://api.anthropic.com/v1',
+			undefined,
+			'anthropic-messages',
+			'https://api.anthropic.com/v1'
+		],
+		[
+			'google',
+			'https://generativelanguage.googleapis.com/v1beta/openai',
+			undefined,
+			'gemini-native',
+			'https://generativelanguage.googleapis.com/v1beta'
+		],
+		[
+			'google',
+			'https://example.com/v1beta/openai',
+			'openai-chat',
+			'openai-chat',
+			'https://example.com/v1beta/openai'
+		],
+		['custom', 'https://example.com/v1', undefined, 'openai-chat', 'https://example.com/v1']
+	] as const)(
+		'旧 %s 顶层配置迁移协议',
+		(providerId, baseUrl, protocol, expectedProtocol, expectedUrl) => {
+			const result = normalizeLlmConfig({ providerId, baseUrl, protocol });
+			expect(result.protocol).toBe(expectedProtocol);
+			expect(result.baseUrl).toBe(expectedUrl);
+		}
+	);
+
+	it('归一化模型服务时升级旧地址并剥离转发字段', () => {
+		const legacyService = {
+			id: 's',
+			label: 'legacy',
+			provider: 'openai-compatible' as const,
+			providerId: 'custom',
+			baseUrl: '/llm-proxy/zen/v1',
+			useProxy: true,
+			apiKey: 'k',
+			models: [],
+			createdAt: 1
+		};
+		const result = normalizeLlmConfig({ modelServices: [legacyService] });
+		expect(result.modelServices?.[0]?.baseUrl).toBe('https://opencode.ai/zen/v1');
+		expect(result.modelServices?.[0]).not.toHaveProperty('useProxy');
 	});
 });

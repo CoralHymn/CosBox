@@ -8,6 +8,11 @@ import {
 import { WebSearchClient } from './search-client';
 import type { WebSearchConfig, WebSearchProvider } from './types';
 
+// 本文件验证搜索端点与鉴权；转发与直连兜底由 platform/http.test.ts 覆盖。
+vi.mock('../platform/http', () => ({
+	platformFetch: (url: string, init?: RequestInit) => fetch(url, init)
+}));
+
 const config: WebSearchConfig = {
 	enabled: true,
 	provider: 'tavily',

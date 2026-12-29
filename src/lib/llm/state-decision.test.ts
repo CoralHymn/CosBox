@@ -107,6 +107,16 @@ describe('normalizeDecisionConfig', () => {
 		expect(normalized.apiKey).toBe('ts_x');
 		expect(normalized.model).toBe(DEFAULT_DECISION_MODEL_CONFIG.model);
 		expect(normalized.threshold).toBe(1);
+		expect(normalized).not.toHaveProperty('useProxy');
+	});
+
+	it('忽略旧转发字段并升级旧端点', () => {
+		const normalized = normalizeDecisionConfig({
+			baseUrl: '/llm-proxy/zen/v1',
+			useProxy: true
+		} as never);
+		expect(normalized.baseUrl).toBe('https://opencode.ai/zen/v1');
+		expect(normalized).not.toHaveProperty('useProxy');
 	});
 });
 
@@ -213,7 +223,16 @@ describe('runStateConfirmation', () => {
 			.fn()
 			.mockResolvedValueOnce({
 				content: null,
-				toolCalls: [{ id: 'c1', name: 'advance_time', arguments: { minutes: 60 } }]
+				thinking: '推进时间',
+				reasoningDetails: [{ type: 'reasoning.text', text: '推进时间' }],
+				toolCalls: [
+					{
+						id: 'c1',
+						name: 'advance_time',
+						arguments: { minutes: 60 },
+						providerMetadata: { signature: 'sig' }
+					}
+				]
 			})
 			.mockResolvedValueOnce({ content: '已完成。', toolCalls: [] });
 		const result = await runStateConfirmation({
@@ -228,6 +247,10 @@ describe('runStateConfirmation', () => {
 		expect(result.toolCalls.map((call) => call.name)).toEqual(['advance_time']);
 		expect(result.executed.map((tool) => tool.name)).toEqual(['advance_time']);
 		expect(result.messages.some((message) => message.role === 'tool')).toBe(true);
+		const assistant = result.messages.find((message) => message.role === 'assistant');
+		expect(assistant?.reasoning).toBe('推进时间');
+		expect(assistant?.reasoningDetails).toEqual([{ type: 'reasoning.text', text: '推进时间' }]);
+		expect(assistant?.toolCalls?.[0]?.providerMetadata).toEqual({ signature: 'sig' });
 		expect(chatWithTools).toHaveBeenCalledTimes(2);
 	});
 });

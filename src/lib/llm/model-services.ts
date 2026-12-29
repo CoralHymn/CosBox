@@ -1,9 +1,15 @@
 import { newId } from '../utils/id';
-import { CUSTOM_PROVIDER_ID, findProviderPreset, upgradeLegacyProxyBaseUrl } from './providers';
+import {
+	CUSTOM_PROVIDER_ID,
+	findProviderPreset,
+	upgradeLegacyProtocolConfig,
+	upgradeLegacyProxyBaseUrl
+} from './providers';
 import {
 	effectiveModelContextWindow,
 	effectiveModelMaxTokens,
 	type LlmConfig,
+	type LlmProtocol,
 	type ModelEntry,
 	type ModelService
 } from './types';
@@ -31,7 +37,6 @@ export interface ModelServiceDraft {
 	provider: ModelService['provider'];
 	providerId: string;
 	baseUrl: string;
-	useProxy?: boolean;
 	apiKey: string;
 	models: ModelEntryDraft[];
 	notes?: string;
@@ -40,7 +45,7 @@ export interface ModelServiceDraft {
 	headers?: Record<string, string>;
 	icon?: string;
 	providerName?: string;
-	protocol?: 'openai-chat';
+	protocol?: LlmProtocol;
 }
 
 /** 模型选择器按服务商分组后的账号组。 */
@@ -86,10 +91,11 @@ export function normalizeModelEntry(draft: ModelEntryDraft): ModelEntry {
  */
 export function normalizeModelService(draft: ModelServiceDraft): ModelService {
 	const now = Date.now();
-	const endpoint = upgradeLegacyProxyBaseUrl(
-		draft.baseUrl.trim().replace(/\/+$/, ''),
-		draft.useProxy
-	);
+	const endpoint = upgradeLegacyProtocolConfig({
+		providerId: draft.providerId,
+		baseUrl: upgradeLegacyProxyBaseUrl(draft.baseUrl.trim().replace(/\/+$/, '')),
+		protocol: draft.protocol
+	});
 	const legacyModel = (draft as unknown as { model?: string }).model?.trim() ?? '';
 	const label = draft.label.trim() || legacyModel || '未命名服务';
 	const models = draft.models.map(normalizeModelEntry);
@@ -112,7 +118,6 @@ export function normalizeModelService(draft: ModelServiceDraft): ModelService {
 				? CUSTOM_PROVIDER_ID
 				: draft.providerId.trim() || CUSTOM_PROVIDER_ID,
 		baseUrl: endpoint.baseUrl,
-		...(endpoint.useProxy ? { useProxy: true } : {}),
 		apiKey: draft.apiKey.trim(),
 		models,
 		...(draft.notes !== undefined && draft.notes.trim() !== ''
@@ -127,7 +132,7 @@ export function normalizeModelService(draft: ModelServiceDraft): ModelService {
 		...(draft.providerName !== undefined && draft.providerName.trim() !== ''
 			? { providerName: draft.providerName.trim() }
 			: {}),
-		protocol: draft.protocol ?? 'openai-chat'
+		protocol: endpoint.protocol
 	};
 }
 
@@ -188,7 +193,6 @@ function modelServicesForPicker(config: LlmConfig): {
 				provider: config.provider,
 				providerId: normalizeProviderId(config.providerId),
 				baseUrl: config.baseUrl,
-				useProxy: config.useProxy,
 				apiKey: config.apiKey,
 				models: [
 					{
@@ -307,7 +311,7 @@ export function resolveServiceConfig(config: LlmConfig): LlmConfig {
 		provider: service.provider,
 		providerId: service.providerId,
 		baseUrl: service.baseUrl,
-		useProxy: service.useProxy ?? false,
+		protocol: service.protocol ?? 'openai-chat',
 		apiKey: service.apiKey,
 		model: entry.model,
 		modelContextWindow: effectiveModelContextWindow(entry.contextWindow),
@@ -330,7 +334,6 @@ export function ensureModelServiceBindings(config: LlmConfig): LlmConfig {
 			provider: config.provider,
 			providerId: config.providerId,
 			baseUrl: config.baseUrl,
-			useProxy: config.useProxy,
 			apiKey: config.apiKey,
 			models: [
 				{
@@ -343,16 +346,21 @@ export function ensureModelServiceBindings(config: LlmConfig): LlmConfig {
 			createdAt: now
 		});
 	}
-	// 老格式服务迁移：通道信息从 baseUrl 前缀搬到 useProxy（D112）；
+	// 老格式服务迁移：升级 /llm-proxy 地址、剥离废弃转发字段，
 	// 顶层 model/contextWindow/maxTokens 转成单条模型条目。
 	const migratedServices = services.map((item) => {
-		const endpoint = upgradeLegacyProxyBaseUrl(item.baseUrl, item.useProxy);
+		const endpoint = upgradeLegacyProtocolConfig({
+			providerId: item.providerId,
+			baseUrl: upgradeLegacyProxyBaseUrl(item.baseUrl),
+			protocol: item.protocol
+		});
 		const service: ModelService = {
 			...item,
 			baseUrl: endpoint.baseUrl,
-			...(endpoint.useProxy ? { useProxy: true } : {}),
+			protocol: endpoint.protocol,
 			models: (item.models ?? []).map((entry) => normalizeModelEntry(entry))
 		};
+		Reflect.deleteProperty(service, 'useProxy');
 		if (service.models.length > 0) {
 			return service;
 		}

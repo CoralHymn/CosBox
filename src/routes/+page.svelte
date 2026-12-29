@@ -54,7 +54,7 @@
 	import { extractMemoriesFromConversation } from '../lib/memory/extract';
 	import type { ExtractedMemory, MemoryEntry } from '../lib/memory/types';
 	import { sanitizeAssistantText } from '../lib/llm/message-time';
-	import { OpenAiCompatibleClient } from '../lib/llm/openai-client';
+	import { createLlmClient } from '../lib/llm/client';
 	import { findProviderPreset } from '../lib/llm/providers';
 	import {
 		deriveModelPickerOptions,
@@ -195,7 +195,7 @@
 	});
 	const toasts = createToasts();
 	const demoClient = new DemoLlmClient();
-	const openAiClient = new OpenAiCompatibleClient();
+
 	const searchClient = new WebSearchClient();
 
 	/** 版本规则在运行时解析一次，供界面、工具与上下文管道共用。 */
@@ -1569,7 +1569,9 @@
 			...(searchResults !== undefined ? { searchResults } : {})
 		};
 		const chatConfig = agentConfig();
-		const service = new ChatService(chatConfig.provider === 'demo' ? demoClient : openAiClient);
+		const service = new ChatService(
+			chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig)
+		);
 		const contextWindow = resolveContextWindow(chatConfig.modelContextWindow, chatConfig.model);
 		const compactionOptions =
 			chatConfig.autoCompact === true
@@ -1582,6 +1584,7 @@
 				: undefined;
 		const {
 			reply,
+			protocolContent,
 			debug,
 			bundle,
 			usage,
@@ -1591,6 +1594,8 @@
 			decisionDebug,
 			rounds,
 			replySegments,
+			reasoningDetails,
+			toolTurns,
 			executedTools
 		} = await service.generateReply(
 			input,
@@ -1739,7 +1744,10 @@
 				.join('\n');
 			await session.addMessage('assistant', plainText, {
 				segments: mergedSegments,
-				...(thinking !== undefined && thinking.trim() !== '' ? { thinking: thinking.trim() } : {})
+				protocolContent,
+				...(thinking !== undefined && thinking.trim() !== '' ? { thinking: thinking.trim() } : {}),
+				...(reasoningDetails !== undefined ? { reasoningDetails } : {}),
+				...(toolTurns.length > 0 ? { toolTurns } : {})
 			});
 		} else {
 			toasts.push(
@@ -1848,8 +1856,10 @@
 			// 用该轮发生时的状态（含世界配置覆盖）做判断，避免被后续消息污染。
 			const stateAt = await session.getStateAt(assistant.id);
 			const chatConfig = agentConfig();
-			const service = new ChatService(chatConfig.provider === 'demo' ? demoClient : openAiClient);
-			const { executed, debug } = await service.confirmStateForTurn({
+			const service = new ChatService(
+				chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig)
+			);
+			const { executed, toolTurns, debug } = await service.confirmStateForTurn({
 				state: stateAt,
 				lastUser,
 				lastAssistant: assistant,
@@ -1878,7 +1888,8 @@
 						content: tool.output,
 						toolName: tool.name,
 						...(isToolErrorOutput(tool.output) ? { status: 'error' as const } : {})
-					}))
+					})),
+					toolTurns
 				);
 			}
 			if (executed.length === 0) {
@@ -1915,7 +1926,9 @@
 		compacting = true;
 		try {
 			const chatConfig = agentConfig();
-			const service = new ChatService(chatConfig.provider === 'demo' ? demoClient : openAiClient);
+			const service = new ChatService(
+				chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig)
+			);
 			const result = await service.compactConversation(session.conversation, chatConfig, {
 				state: compactState,
 				keepRecent: DEFAULT_KEEP_RECENT
@@ -2020,7 +2033,7 @@
 		try {
 			// 记忆由对话模型管理（生成模型仅用于地点/衣柜/日程生成）。
 			const chatConfig = agentConfig();
-			const client = chatConfig.provider === 'demo' ? demoClient : openAiClient;
+			const client = chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig);
 			const result = await extractMemoriesFromConversation({
 				client,
 				config: chatConfig,
@@ -2095,7 +2108,7 @@
 		try {
 			// 记忆由对话模型管理（生成模型仅用于地点/衣柜/日程生成）。
 			const chatConfig = agentConfig();
-			const client = chatConfig.provider === 'demo' ? demoClient : openAiClient;
+			const client = chatConfig.provider === 'demo' ? demoClient : createLlmClient(chatConfig);
 			const result = await extractMemoriesFromConversation({
 				client,
 				config: chatConfig,
@@ -2415,10 +2428,7 @@
 		demoRolledBack = false;
 		tourIndex = null;
 		openSettings('model');
-		toasts.push(
-			'info',
-			'不收集对话、状态或 Key。'
-		);
+		toasts.push('info', '不收集对话、状态或 Key。');
 	}
 
 	/** 结尾：明确关闭预览，下次打开直接进工作区。 */
@@ -2798,7 +2808,12 @@
 	/** 获取模型列表（使用设置面板当前草稿配置）。失败返回空列表并由面板显示 toast。 */
 	async function handleFetchModels(draft: LlmConfig): Promise<FetchedModel[]> {
 		try {
-			const models = await fetchModelList(draft.baseUrl, draft.apiKey, draft.useProxy, draft.headers);
+			const models = await fetchModelList(
+				draft.baseUrl,
+				draft.apiKey,
+				draft.headers,
+				draft.protocol
+			);
 			toasts.success(`获取到 ${models.length} 个模型`);
 			return models;
 		} catch (err) {
@@ -2810,7 +2825,7 @@
 	/** 连接测试：验证当前草稿配置的端点与 API Key 是否可用。 */
 	async function handleTestConnection(draft: LlmConfig): Promise<void> {
 		try {
-			await testConnection(draft.baseUrl, draft.apiKey, draft.useProxy, draft.headers);
+			await testConnection(draft.baseUrl, draft.apiKey, draft.headers, draft.protocol);
 			toasts.success('连接成功，API 可用');
 		} catch (err) {
 			toasts.error(err);
@@ -2840,7 +2855,9 @@
 	/** AI 生成（地点/衣柜/日程）：走当前模型服务 + review_generation 审查循环。 */
 	async function handleAiGenerate(request: GenerationRequest): Promise<GenerationResult> {
 		const genConfig = agentConfig();
-		const service = new GeneratorService(genConfig.provider === 'demo' ? demoClient : openAiClient);
+		const service = new GeneratorService(
+			genConfig.provider === 'demo' ? demoClient : createLlmClient(genConfig)
+		);
 		// 衣柜生成按版本收敛类型：Web 版不会生成私密穿着条目。
 		const editionRequest: GenerationRequest =
 			request.kind === 'wardrobe'

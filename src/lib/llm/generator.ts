@@ -373,17 +373,19 @@ export class GeneratorService {
 				}
 				messages = [
 					...messages,
-					{ role: 'assistant', content: result.content ?? '', toolCalls: result.toolCalls },
+					{
+						role: 'assistant',
+						content: result.content ?? '',
+						toolCalls: result.toolCalls,
+						reasoning: result.thinking,
+						reasoningDetails: result.reasoningDetails
+					},
 					...toolMessages
 				];
 				continue;
 			}
 			lastRaw = result.content ?? '';
-			const parsed = parseGeneratedItems(
-				request.kind,
-				lastRaw,
-				request.allowedClothingKinds
-			);
+			const parsed = parseGeneratedItems(request.kind, lastRaw, request.allowedClothingKinds);
 			const issues = reviewGeneratedItems(
 				request.kind,
 				parsed.items,

@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LlmError } from '../core/errors';
 import { fetchModelList, parseModelListResponse, testConnection } from './model-service';
 
+// 本文件验证模型列表的 URL/鉴权/解析，转发与直连兜底由 platform/http.test.ts 覆盖。
+vi.mock('../platform/http', () => ({
+	platformFetch: (url: string, init?: RequestInit) => fetch(url, init)
+}));
+
 function response(body: unknown, ok = true, status = 200): Response {
 	return {
 		ok,
@@ -80,17 +85,50 @@ describe('fetchModelList', () => {
 		expect(headers.Authorization).toBe('Bearer secret');
 	});
 
-	it('开启内置通道时把 /models 换成 /llm-proxy/<host>/ 前缀', async () => {
+	it('连接测试始终请求真实 /models 地址，不手动添加转发前缀', async () => {
 		const fetchSpy = vi.fn<typeof fetch>();
 		fetchSpy.mockResolvedValue(response({ data: [] }));
 		vi.stubGlobal('fetch', fetchSpy);
-		await fetchModelList('https://opencode.ai/zen/go/v1', 'k', true);
-		expect(fetchSpy.mock.calls[0]![0]).toBe('/llm-proxy/opencode.ai/zen/go/v1/models');
-		await testConnection('https://opencode.ai/zen/v1', 'k', true);
-		expect(fetchSpy.mock.calls[1]![0]).toBe('/llm-proxy/opencode.ai/zen/v1/models');
-		// 不开通道就是直连。
-		await fetchModelList('https://opencode.ai/zen/v1', 'k');
-		expect(fetchSpy.mock.calls[2]![0]).toBe('https://opencode.ai/zen/v1/models');
+		await testConnection('https://opencode.ai/zen/go/v1', 'k');
+		expect(fetchSpy.mock.calls[0]![0]).toBe('https://opencode.ai/zen/go/v1/models');
+	});
+
+	it.each([
+		['openai-chat', 'Authorization', 'Bearer secret'],
+		['openai-responses', 'Authorization', 'Bearer secret'],
+		['anthropic-messages', 'x-api-key', 'secret'],
+		['gemini-native', 'x-goog-api-key', 'secret']
+	] as const)('%s 模型列表使用对应鉴权头', async (protocol, header, value) => {
+		const fetchSpy = vi.fn<typeof fetch>();
+		fetchSpy.mockResolvedValue(response({ data: [] }));
+		vi.stubGlobal('fetch', fetchSpy);
+		await fetchModelList('https://api.example.com/v1', ' secret ', undefined, protocol);
+		const [url, init] = fetchSpy.mock.calls[0]!;
+		expect(url).toBe('https://api.example.com/v1/models');
+		expect(init?.method).toBe('GET');
+		const headers = init?.headers as Record<string, string>;
+		expect(headers[header]).toBe(value);
+		expect(headers['anthropic-version']).toBe(
+			protocol === 'anthropic-messages' ? '2023-06-01' : undefined
+		);
+	});
+
+	it('Anthropic 与 Gemini 模型响应按各自格式解析', async () => {
+		expect(
+			parseModelListResponse(
+				{ data: [{ id: 'claude', context_window: 200_000 }] },
+				'anthropic-messages'
+			)
+		).toEqual([{ id: 'claude', contextWindow: 200_000 }]);
+		expect(
+			parseModelListResponse(
+				{ models: [{ name: 'models/gemini-2.5-flash', inputTokenLimit: 1_048_576 }] },
+				'gemini-native'
+			)
+		).toEqual([{ id: 'gemini-2.5-flash' }]);
+		expect(parseModelListResponse({ models: [{ name: 'gemini-pro' }] }, 'gemini-native')).toEqual([
+			{ id: 'gemini-pro' }
+		]);
 	});
 
 	it('无 apiKey 时不带 Authorization 头', async () => {

@@ -9,6 +9,10 @@ import {
 	type StateToolSchema
 } from './types';
 
+vi.mock('../platform/http', () => ({
+	platformFetch: (url: string, init?: RequestInit) => fetch(url, init)
+}));
+
 const config: LlmConfig = {
 	provider: 'openai-compatible',
 	providerId: 'custom',
@@ -112,7 +116,7 @@ describe('OpenAiCompatibleClient', () => {
 		expect(body.max_tokens).toBe(DEFAULT_MODEL_MAX_TOKENS);
 	});
 
-	it('useProxy 开启时对话请求走内置通道前缀', async () => {
+	it('旧 useProxy 字段被忽略，请求始终使用真实端点', async () => {
 		const fetchSpy = fetchMock();
 		fetchSpy.mockResolvedValue(okResponse('你好呀'));
 		vi.stubGlobal('fetch', fetchSpy);
@@ -121,9 +125,8 @@ describe('OpenAiCompatibleClient', () => {
 			...config,
 			baseUrl: 'https://opencode.ai/zen/go/v1',
 			useProxy: true
-		});
-		expect(fetchSpy.mock.calls[0]![0]).toBe('/llm-proxy/opencode.ai/zen/go/v1/chat/completions');
-		// 未标记的端点直连，不会被误转发。
+		} as never);
+		expect(fetchSpy.mock.calls[0]![0]).toBe('https://opencode.ai/zen/go/v1/chat/completions');
 		await client.chat([{ role: 'user', content: 'hi' }], config);
 		expect(fetchSpy.mock.calls[1]![0]).toBe('http://localhost:4000/v1/chat/completions');
 	});

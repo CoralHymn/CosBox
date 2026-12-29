@@ -202,6 +202,15 @@ export class CharacterManager {
 					...(delta.thinking !== undefined && delta.thinking !== ''
 						? { thinking: delta.thinking }
 						: {}),
+					...(delta.protocolContent !== undefined
+						? { protocolContent: delta.protocolContent }
+						: {}),
+					...(delta.reasoningDetails !== undefined && delta.reasoningDetails.length > 0
+						? { reasoningDetails: delta.reasoningDetails }
+						: {}),
+					...(delta.toolTurns !== undefined && delta.toolTurns.length > 0
+						? { toolTurns: delta.toolTurns }
+						: {}),
 					...(delta.segments !== undefined && delta.segments.length > 0
 						? { segments: delta.segments }
 						: {}),
@@ -306,7 +315,14 @@ export class CharacterManager {
 	addMessage(
 		role: MessageRole,
 		content: string,
-		options: { skipContext?: boolean; thinking?: string; segments?: MessageSegment[] } = {}
+		options: {
+			skipContext?: boolean;
+			thinking?: string;
+			protocolContent?: string;
+			reasoningDetails?: unknown[];
+			toolTurns?: import('../llm/types').ChatMessage[];
+			segments?: MessageSegment[];
+		} = {}
 	): Promise<SnapshotNode> {
 		return this.enqueue(() => this.doAddMessage(role, content, options));
 	}
@@ -314,7 +330,14 @@ export class CharacterManager {
 	private async doAddMessage(
 		role: MessageRole,
 		content: string,
-		options: { skipContext?: boolean; thinking?: string; segments?: MessageSegment[] }
+		options: {
+			skipContext?: boolean;
+			thinking?: string;
+			protocolContent?: string;
+			reasoningDetails?: unknown[];
+			toolTurns?: import('../llm/types').ChatMessage[];
+			segments?: MessageSegment[];
+		}
 	): Promise<SnapshotNode> {
 		await this.ensureInit();
 		const trimmed = content.trim();
@@ -337,6 +360,15 @@ export class CharacterManager {
 				...(options.thinking !== undefined && options.thinking.trim() !== ''
 					? { thinking: options.thinking.trim() }
 					: {}),
+				...(options.protocolContent !== undefined
+					? { protocolContent: options.protocolContent }
+					: {}),
+				...(options.reasoningDetails !== undefined && options.reasoningDetails.length > 0
+					? { reasoningDetails: clonePlain(options.reasoningDetails) }
+					: {}),
+				...(options.toolTurns !== undefined && options.toolTurns.length > 0
+					? { toolTurns: clonePlain(options.toolTurns) }
+					: {}),
 				...(hasSegments ? { segments: clonePlain(options.segments!) } : {}),
 				...(options.skipContext === true ? { skipContext: true } : {})
 			},
@@ -357,14 +389,22 @@ export class CharacterManager {
 	}
 
 	/** 向一条已有消息追加分段（手动状态确认补执行工具时使用，原地改写不新增快照）。 */
-	appendSegments(id: string, segments: MessageSegment[]): Promise<void> {
-		return this.enqueue(() => this.doAppendSegments(id, segments));
+	appendSegments(
+		id: string,
+		segments: MessageSegment[],
+		toolTurns?: import('../llm/types').ChatMessage[]
+	): Promise<void> {
+		return this.enqueue(() => this.doAppendSegments(id, segments, toolTurns));
 	}
 
-	private async doAppendSegments(id: string, segments: MessageSegment[]): Promise<void> {
+	private async doAppendSegments(
+		id: string,
+		segments: MessageSegment[],
+		toolTurns?: import('../llm/types').ChatMessage[]
+	): Promise<void> {
 		await this.ensureInit();
 		const clean = segments.filter((segment) => segment.content.trim() !== '');
-		if (clean.length === 0) {
+		if (clean.length === 0 && (toolTurns ?? []).length === 0) {
 			return;
 		}
 		const node = await this.deps.snapshots.getNode(id);
@@ -388,7 +428,13 @@ export class CharacterManager {
 		const updated: SnapshotNode = {
 			...node,
 			metadata: { ...node.metadata, desc: '追加工具分段' },
-			delta: { ...node.delta, segments: [...existing, ...clean] }
+			delta: {
+				...node.delta,
+				segments: [...existing, ...clean],
+				...(toolTurns !== undefined && toolTurns.length > 0
+					? { toolTurns: [...(node.delta.toolTurns ?? []), ...clonePlain(toolTurns)] }
+					: {})
+			}
 		};
 		await this.deps.snapshots.updateNode(updated);
 		await this.refresh();

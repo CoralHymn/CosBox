@@ -4,9 +4,11 @@ import {
 	effectiveModelContextWindow,
 	effectiveModelMaxTokens,
 	type DecisionModelConfig,
-	type LlmConfig
+	type LlmConfig,
+	type LlmProtocol
 } from './types';
 import type { WebSearchConfig } from '../search/types';
+import { normalizeLegacyRelayUrl } from '../platform/relay-host';
 
 /** 主流模型服务商预设。 */
 export interface LlmProviderPreset {
@@ -14,10 +16,10 @@ export interface LlmProviderPreset {
 	id: string;
 	/** 展示名。 */
 	label: string;
-	/** OpenAI-compatible 基址。 */
+	/** API 基址。 */
 	baseUrl: string;
-	/** 端点禁浏览器 CORS 直连，需走内置软件通道转发（缺省视为不需要）。 */
-	useProxy?: boolean;
+	/** 原生 API 协议；缺省为 OpenAI Chat Completions。 */
+	protocol?: LlmProtocol;
 	/** 默认模型。 */
 	defaultModel: string;
 	/** 常用模型建议（datalist 下拉）。 */
@@ -51,6 +53,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		id: 'anthropic',
 		label: 'Anthropic Claude',
 		baseUrl: 'https://api.anthropic.com/v1',
+		protocol: 'anthropic-messages',
 		defaultModel: 'claude-sonnet-4-6',
 		models: ['claude-sonnet-4-6', 'claude-opus-4-7', 'claude-haiku-4-5'],
 		requiresApiKey: true
@@ -58,7 +61,8 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 	{
 		id: 'google',
 		label: 'Google Gemini',
-		baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+		baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+		protocol: 'gemini-native',
 		defaultModel: 'gemini-2.5-flash',
 		models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash', 'gemini-3-pro'],
 		requiresApiKey: true
@@ -189,12 +193,7 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 	{
 		id: 'opencode-go',
 		label: 'OpenCode GO（订阅）',
-		// opencode.ai 不允许浏览器 CORS 直连（OPTIONS 预检直接 404），故标 useProxy：
-		// 请求前由 platform/http.ts 换成 /llm-proxy/<host>/ 逻辑前缀——浏览器
-		// dev/preview 交给 vite.config.ts 的 llmRelay 中间件（D99），Tauri 打包版
-		// 在 platform/http.ts 里还原成真实端点并走 HTTP 插件（D109 / D112）。
 		baseUrl: 'https://opencode.ai/zen/go/v1',
-		useProxy: true,
 		defaultModel: 'kimi-k2.6',
 		models: [
 			'kimi-k2.6',
@@ -213,7 +212,6 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 		id: 'opencode-zen',
 		label: 'OpenCode Zen（按量计费）',
 		baseUrl: 'https://opencode.ai/zen/v1',
-		useProxy: true,
 		defaultModel: 'minimax-m3',
 		models: [
 			'minimax-m3',
@@ -230,8 +228,6 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
 	{
 		id: 'command-code',
 		label: 'Command Code GOAT（订阅）',
-		// 与 OpenCode 相反：api.commandcode.ai 允许浏览器 CORS 直连（预检 204 +
-		// Access-Control-Allow-Origin: *），因此不标 useProxy。
 		baseUrl: 'https://api.commandcode.ai/provider/v1',
 		defaultModel: 'xiaomi/mimo-v2.5',
 		models: [
@@ -318,32 +314,47 @@ export function findProviderPreset(id: string): LlmProviderPreset | undefined {
 	return LLM_PROVIDER_PRESETS.find((preset) => preset.id === id);
 }
 
-/**
- * 旧存档升级：早期把「走内置通道」藏在 baseUrl 里（如 `/llm-proxy/zen/go/v1`，
- * 前缀后第一段是路径而非主机名，当时通道只指向 opencode.ai）。
- * 现在通道由 `useProxy` 表达，baseUrl 一律存真实绝对地址（见 D112）。
- */
-export function upgradeLegacyProxyBaseUrl(
-	baseUrl: string,
-	useProxy?: boolean
-): { baseUrl: string; useProxy: boolean } {
-	if (!baseUrl.startsWith('/llm-proxy/')) {
-		return { baseUrl, useProxy: useProxy ?? false };
+/** 旧存档升级：把 /llm-proxy 前缀还原成真实绝对地址。 */
+export function upgradeLegacyProxyBaseUrl(baseUrl: string): string {
+	return normalizeLegacyRelayUrl(baseUrl);
+}
+
+/** 移除旧存档的转发标记，避免已废弃的运行字段继续随配置传播。 */
+function withoutLegacyProxyField<T extends { baseUrl: string; providerId: string }>(value: T): T {
+	const copy = { ...value, baseUrl: upgradeLegacyProxyBaseUrl(value.baseUrl) };
+	Reflect.deleteProperty(copy, 'useProxy');
+	return { ...copy, ...upgradeLegacyProtocolConfig(copy) };
+}
+
+/** 旧 Anthropic/Google 服务没有协议字段，按服务商迁移；显式协议永不改写。 */
+export function upgradeLegacyProtocolConfig(value: {
+	providerId: string;
+	baseUrl: string;
+	protocol?: LlmProtocol;
+}): { baseUrl: string; protocol: LlmProtocol } {
+	if (value.protocol !== undefined) {
+		return { baseUrl: value.baseUrl, protocol: value.protocol };
 	}
-	return {
-		baseUrl: `https://opencode.ai/${baseUrl.slice('/llm-proxy/'.length)}`,
-		useProxy: true
-	};
+	if (value.providerId === 'anthropic') {
+		return { baseUrl: value.baseUrl, protocol: 'anthropic-messages' };
+	}
+	if (value.providerId === 'google') {
+		return {
+			baseUrl: value.baseUrl.replace(/\/v1beta\/openai\/?$/, '/v1beta'),
+			protocol: 'gemini-native'
+		};
+	}
+	return { baseUrl: value.baseUrl, protocol: 'openai-chat' };
 }
 
 /** 应用预设：返回以该预设填充的完整配置（保留已有 key 之外的显式值）。 */
 export function applyProviderPreset(config: LlmConfig, preset: LlmProviderPreset): LlmConfig {
 	return {
-		...config,
+		...withoutLegacyProxyField(config),
 		provider: 'openai-compatible',
 		providerId: preset.id,
-		baseUrl: preset.baseUrl,
-		useProxy: preset.useProxy ?? false,
+		baseUrl: upgradeLegacyProxyBaseUrl(preset.baseUrl),
+		protocol: preset.protocol ?? 'openai-chat',
 		model: preset.defaultModel,
 		apiKey: config.apiKey
 	};
@@ -367,9 +378,9 @@ export interface LlmConfigPatch {
 	provider?: LlmConfig['provider'];
 	providerId?: string;
 	baseUrl?: string;
-	useProxy?: boolean;
 	apiKey?: string;
 	model?: string;
+	protocol?: LlmProtocol;
 	temperature?: number;
 	maxTokens?: number;
 	modelContextWindow?: number;
@@ -412,15 +423,19 @@ export function normalizeLlmConfig(partial: LlmConfigPatch): LlmConfig {
 		apiKey: savedSearch?.apiKey ?? defaults.webSearch.apiKey,
 		maxResults: savedSearch?.maxResults ?? defaults.webSearch.maxResults
 	};
-	const endpoint = upgradeLegacyProxyBaseUrl(partial.baseUrl ?? defaults.baseUrl, partial.useProxy);
+	const endpoint = upgradeLegacyProtocolConfig({
+		providerId: partial.providerId ?? defaults.providerId,
+		baseUrl: upgradeLegacyProxyBaseUrl(partial.baseUrl ?? defaults.baseUrl),
+		protocol: partial.protocol
+	});
 	const decisionDefaults = DEFAULT_DECISION_MODEL_CONFIG;
 	const savedDecision = partial.decisionModel;
 	const decisionModel: DecisionModelConfig = {
 		provider: 'jev',
-		baseUrl:
+		baseUrl: upgradeLegacyProxyBaseUrl(
 			(savedDecision?.baseUrl ?? decisionDefaults.baseUrl).trim().replace(/\/+$/, '') ||
-			decisionDefaults.baseUrl,
-		useProxy: savedDecision?.useProxy ?? decisionDefaults.useProxy,
+				decisionDefaults.baseUrl
+		),
 		apiKey: savedDecision?.apiKey ?? decisionDefaults.apiKey,
 		model: savedDecision?.model?.trim() || decisionDefaults.model,
 		threshold: clampUnit(savedDecision?.threshold ?? decisionDefaults.threshold)
@@ -429,9 +444,9 @@ export function normalizeLlmConfig(partial: LlmConfigPatch): LlmConfig {
 		provider: partial.provider ?? defaults.provider,
 		providerId: partial.providerId ?? CUSTOM_PROVIDER_ID,
 		baseUrl: endpoint.baseUrl,
-		useProxy: endpoint.useProxy,
 		apiKey: partial.apiKey ?? defaults.apiKey,
 		model: partial.model ?? defaults.model,
+		protocol: endpoint.protocol,
 		temperature: partial.temperature ?? defaults.temperature,
 		maxTokens: effectiveModelMaxTokens(partial.maxTokens ?? defaults.maxTokens),
 		modelContextWindow: effectiveModelContextWindow(partial.modelContextWindow),
@@ -445,7 +460,9 @@ export function normalizeLlmConfig(partial: LlmConfigPatch): LlmConfig {
 		memoryEnabled: partial.memoryEnabled ?? defaults.memoryEnabled ?? true,
 		memoryInjectLimit: partial.memoryInjectLimit ?? defaults.memoryInjectLimit ?? 5,
 		memoryAutoExtract: partial.memoryAutoExtract ?? defaults.memoryAutoExtract ?? false,
-		modelServices: Array.isArray(partial.modelServices) ? [...partial.modelServices] : [],
+		modelServices: Array.isArray(partial.modelServices)
+			? partial.modelServices.map(withoutLegacyProxyField)
+			: [],
 		agentModelId: partial.agentModelId ?? partial.chatModelId ?? '',
 		agentModelEntryId: partial.agentModelEntryId ?? partial.chatModelEntryId ?? '',
 		webSearch: search

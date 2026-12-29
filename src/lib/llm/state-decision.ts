@@ -1,6 +1,7 @@
 import { summarizeState, type StateSummaryOptions } from '../context/state-summary';
 import type { CharacterState, ChatMessageView } from '../core/types';
-import { applyProxyPrefix, platformFetch } from '../platform/http';
+import { platformFetch } from '../platform/http';
+import { normalizeLegacyRelayUrl } from '../platform/relay-host';
 import {
 	executeStateTool,
 	isToolErrorOutput,
@@ -94,8 +95,9 @@ export function normalizeDecisionConfig(
 		: DEFAULT_DECISION_MODEL_CONFIG.threshold;
 	return {
 		provider: 'jev',
-		baseUrl: merged.baseUrl.trim().replace(/\/+$/, '') || DEFAULT_DECISION_MODEL_CONFIG.baseUrl,
-		useProxy: merged.useProxy === true,
+		baseUrl:
+			normalizeLegacyRelayUrl(merged.baseUrl.trim().replace(/\/+$/, '')) ||
+			DEFAULT_DECISION_MODEL_CONFIG.baseUrl,
 		apiKey: merged.apiKey.trim(),
 		model: merged.model.trim() || DEFAULT_DECISION_MODEL_CONFIG.model,
 		threshold
@@ -147,7 +149,7 @@ export async function runStateDecision(input: {
 	}
 	const doFetch = input.fetchImpl ?? platformFetch;
 	try {
-		const response = await doFetch(applyProxyPrefix(url, config.useProxy), {
+		const response = await doFetch(url, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
@@ -340,8 +342,11 @@ export async function runStateConfirmation(input: {
 			{
 				role: 'assistant',
 				content: result.content ?? '',
-				toolCalls: result.toolCalls,
-				reasoning: result.thinking
+				toolCalls: result.toolCalls.map((call) => ({ ...call })),
+				reasoning: result.thinking,
+				...(result.reasoningDetails !== undefined
+					? { reasoningDetails: result.reasoningDetails }
+					: {})
 			},
 			...toolMessages
 		);

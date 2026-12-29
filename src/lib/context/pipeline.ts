@@ -1,5 +1,6 @@
 import type { CharacterState, ChatMessageView, WorldInfoEntry } from '../core/types';
 import type { ChatMessage } from '../llm/types';
+import { completedToolTurns } from '../llm/tool-history';
 import type { MemoryEntry } from '../memory/types';
 import { recallMemories } from '../memory/recall';
 import type { SearchResult } from '../search/types';
@@ -270,8 +271,11 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
 		}
 		messages.push({
 			role: message.role,
-			content: message.content,
+			content: message.protocolContent ?? message.content,
 			...(message.worldTime !== undefined ? { worldTime: message.worldTime } : {}),
+			...(message.role === 'assistant' && message.reasoningDetails !== undefined
+				? { reasoningDetails: message.reasoningDetails }
+				: {}),
 			// DeepSeek V4 思考模式要求历史中的 assistant 消息尽量带 reasoning_content
 			// （部分部署对缺失字段会续答异常）；把落库的思考原样回传，非 DeepSeek 端点忽略。
 			...(message.role === 'assistant' && message.thinking !== undefined
@@ -319,7 +323,7 @@ export function buildContext(input: ContextPipelineInput): ContextBundle {
  * 世界时间标注与原实现一致：跟随消息注入。
  */
 function expandSegmentedMessage(message: ChatMessageView): ChatMessage[] {
-	const result: ChatMessage[] = [];
+	const result: ChatMessage[] = completedToolTurns(message.toolTurns ?? []);
 	const segments = message.segments ?? [];
 	const worldTime = message.worldTime;
 	let lastToolIndex = -1;
@@ -334,11 +338,13 @@ function expandSegmentedMessage(message: ChatMessageView): ChatMessage[] {
 		if (segment.kind === 'thinking') {
 			reasoningParts.push(segment.content);
 		} else if (segment.kind === 'tool') {
-			result.push({
-				role: 'system',
-				content: `【工具调用】${segment.toolName ?? ''}：${segment.content}`,
-				...(worldTime !== undefined ? { worldTime } : {})
-			});
+			if (result.length === 0) {
+				result.push({
+					role: 'system',
+					content: `【工具调用】${segment.toolName ?? ''}：${segment.content}`,
+					...(worldTime !== undefined ? { worldTime } : {})
+				});
+			}
 		} else if (index > lastToolIndex && segment.content.trim() !== '') {
 			finalTexts.push(segment.content);
 		}
@@ -356,9 +362,12 @@ function expandSegmentedMessage(message: ChatMessageView): ChatMessage[] {
 	if (text.trim() !== '' || reasoning.length > 0) {
 		result.push({
 			role: 'assistant',
-			content: text,
+			content: message.protocolContent ?? text,
 			...(worldTime !== undefined ? { worldTime } : {}),
-			...(reasoning.length > 0 ? { reasoning: reasoning.join('\n\n') } : {})
+			...(reasoning.length > 0 ? { reasoning: reasoning.join('\n\n') } : {}),
+			...(message.reasoningDetails !== undefined
+				? { reasoningDetails: message.reasoningDetails }
+				: {})
 		});
 	}
 	return result;

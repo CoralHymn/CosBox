@@ -1,5 +1,5 @@
 import { LlmError } from '../core/errors';
-import { applyProxyPrefix, platformFetch } from '../platform/http';
+import { platformFetch } from '../platform/http';
 import type { MessageSegment } from '../core/types';
 import { annotateWorldTime } from './message-time';
 import { isDeepSeekModel } from './providers';
@@ -70,27 +70,24 @@ export class OpenAiCompatibleClient implements LlmClient {
 
 		let response: Response;
 		try {
-			response = await platformFetch(
-				applyProxyPrefix(`${baseUrl}/chat/completions`, config.useProxy),
-				{
-					method: 'POST',
-					headers: {
-						...(config.headers ?? {}),
-						'Content-Type': 'application/json',
-						...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {})
-					},
-					body: JSON.stringify(
-						buildRequestBody(
-							messages,
-							tools,
-							config,
-							options?.forceToolCall === true,
-							options?.jsonMode === true
-						)
-					),
-					signal
-				}
-			);
+			response = await platformFetch(`${baseUrl}/chat/completions`, {
+				method: 'POST',
+				headers: {
+					...(config.headers ?? {}),
+					'Content-Type': 'application/json',
+					...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {})
+				},
+				body: JSON.stringify(
+					buildRequestBody(
+						messages,
+						tools,
+						config,
+						options?.forceToolCall === true,
+						options?.jsonMode === true
+					)
+				),
+				signal
+			});
 		} catch (err) {
 			if (err instanceof Error && err.name === 'AbortError') {
 				throw new LlmError('请求已取消');
@@ -128,6 +125,7 @@ function buildChatResult(data: unknown): LlmChatResult {
 	const toolCalls = extractToolCalls(data);
 	const usage = extractUsage(data);
 	const thinking = extractThinking(data);
+	const reasoningDetails = extractReasoningDetails(data);
 	const finishReason = extractFinishReason(data);
 	// 响应里带 tool_calls 数组但没有任何合法条目（函数名为空/结构残缺）：
 	// 说明模型试图调用工具但格式无效，标记给上层回写错误提示，而不是静默当作普通回复。
@@ -135,7 +133,16 @@ function buildChatResult(data: unknown): LlmChatResult {
 	// 非流式响应只有一个 thinking + 一个 content，不存在交错；仍按段返回方便气泡统一渲染。
 	const segments = buildSimpleSegments(thinking, content);
 	if (toolCalls.length > 0) {
-		return { content, toolCalls, usage, thinking, finishReason, segments, malformedToolCall };
+		return {
+			content,
+			toolCalls,
+			usage,
+			thinking,
+			reasoningDetails,
+			finishReason,
+			segments,
+			malformedToolCall
+		};
 	}
 	if (content !== null) {
 		const inline = extractInlineToolCall(content);
@@ -145,12 +152,22 @@ function buildChatResult(data: unknown): LlmChatResult {
 				toolCalls: inline,
 				usage,
 				thinking,
+				reasoningDetails,
 				finishReason,
 				segments,
 				malformedToolCall
 			};
 		}
-		return { content, toolCalls: [], usage, thinking, finishReason, segments, malformedToolCall };
+		return {
+			content,
+			toolCalls: [],
+			usage,
+			thinking,
+			reasoningDetails,
+			finishReason,
+			segments,
+			malformedToolCall
+		};
 	}
 	// content 为 null/缺失但响应结构里有 choices[0].message：这是合法的「空回复」
 	// （仅思考过程 / 命中长度上限 / 模型没说话），按空正文处理，不再误报协议错误。
@@ -165,6 +182,7 @@ function buildChatResult(data: unknown): LlmChatResult {
 			toolCalls: [],
 			usage,
 			thinking,
+			reasoningDetails,
 			finishReason,
 			segments,
 			malformedToolCall
@@ -190,7 +208,11 @@ async function parseStreamedResult(
 	let lastSegmentKind: 'thinking' | 'text' | null = null;
 	let usage: TokenUsage | undefined;
 	let finishReason: string | undefined;
-	const toolMap = new Map<number, { id: string; name: string; argumentsRaw: string }>();
+	const toolMap = new Map<
+		number,
+		{ id: string; name: string; argumentsRaw: string; providerMetadata?: Record<string, unknown> }
+	>();
+	const reasoningDetails: unknown[] = [];
 	// 流中是否出现过 tool_calls delta（即使全部无效也记一次，用于判定「尝试调用但失败」）。
 	let sawToolCallDeltas = false;
 	let sawEvent = false;
@@ -210,6 +232,7 @@ async function parseStreamedResult(
 				delta.content !== undefined ||
 				delta.thinking !== undefined ||
 				delta.toolCalls !== undefined ||
+				delta.reasoningDetails !== undefined ||
 				delta.usage !== undefined
 			) {
 				sawMeaningfulEvent = true;
@@ -237,6 +260,9 @@ async function parseStreamedResult(
 			if (delta.toolCalls !== undefined) {
 				sawToolCallDeltas = true;
 				accumulateStreamToolCalls(toolMap, delta.toolCalls);
+			}
+			if (delta.reasoningDetails !== undefined) {
+				reasoningDetails.push(...delta.reasoningDetails);
 			}
 			if (delta.usage !== undefined) {
 				usage = delta.usage;
@@ -272,7 +298,10 @@ async function parseStreamedResult(
 				: {
 						id: entry.id === '' ? `call_${index}` : entry.id,
 						name: entry.name,
-						arguments: parseJsonObject(entry.argumentsRaw)
+						arguments: parseJsonObject(entry.argumentsRaw),
+						...(entry.providerMetadata !== undefined
+							? { providerMetadata: entry.providerMetadata }
+							: {})
 					}
 		)
 		.filter((call): call is ToolCall => call !== null);
@@ -282,12 +311,14 @@ async function parseStreamedResult(
 	const malformedToolCall = sawToolCallDeltas && (toolCalls.length === 0 || droppedToolEntries);
 	const finalSegments = segments.length > 0 ? segments : undefined;
 	const thinking = thinkingParts.join('').trim() || undefined;
+	const finalReasoningDetails = reasoningDetails.length > 0 ? reasoningDetails : undefined;
 	if (toolCalls.length > 0) {
 		return {
 			content: content === '' ? null : content,
 			toolCalls,
 			usage,
 			thinking,
+			reasoningDetails: finalReasoningDetails,
 			finishReason,
 			segments: finalSegments,
 			malformedToolCall
@@ -299,6 +330,7 @@ async function parseStreamedResult(
 			toolCalls: [],
 			usage,
 			thinking,
+			reasoningDetails: finalReasoningDetails,
 			finishReason,
 			segments: finalSegments,
 			malformedToolCall
@@ -312,6 +344,7 @@ async function parseStreamedResult(
 			toolCalls: [],
 			usage,
 			thinking,
+			reasoningDetails: finalReasoningDetails,
 			finishReason,
 			segments: finalSegments,
 			malformedToolCall
@@ -414,6 +447,7 @@ function extractStreamDelta(data: unknown): {
 	content?: string;
 	thinking?: string;
 	toolCalls?: unknown[];
+	reasoningDetails?: unknown[];
 	usage?: TokenUsage;
 	finishReason?: string;
 } {
@@ -434,6 +468,7 @@ function extractStreamDelta(data: unknown): {
 		content?: string;
 		thinking?: string;
 		toolCalls?: unknown[];
+		reasoningDetails?: unknown[];
 		finishReason?: string;
 	} = {};
 	if (typeof choices[0].finish_reason === 'string') {
@@ -461,12 +496,18 @@ function extractStreamDelta(data: unknown): {
 	if (Array.isArray(delta.tool_calls)) {
 		result.toolCalls = delta.tool_calls;
 	}
+	if (Array.isArray(delta.reasoning_details)) {
+		result.reasoningDetails = delta.reasoning_details;
+	}
 	return result;
 }
 
 /** 累积流式 tool_calls 增量（按 index 合并 id/name/arguments 片段）。 */
 function accumulateStreamToolCalls(
-	map: Map<number, { id: string; name: string; argumentsRaw: string }>,
+	map: Map<
+		number,
+		{ id: string; name: string; argumentsRaw: string; providerMetadata?: Record<string, unknown> }
+	>,
 	entries: unknown[]
 ): void {
 	for (const entry of entries) {
@@ -475,6 +516,10 @@ function accumulateStreamToolCalls(
 		}
 		const index = typeof entry.index === 'number' ? entry.index : 0;
 		const current = map.get(index) ?? { id: '', name: '', argumentsRaw: '' };
+		const providerMetadata = extractToolProviderMetadata(entry);
+		if (providerMetadata !== undefined) {
+			current.providerMetadata = { ...current.providerMetadata, ...providerMetadata };
+		}
 		if (typeof entry.id === 'string' && entry.id !== '') {
 			current.id = entry.id;
 		}
@@ -515,6 +560,17 @@ function extractThinking(data: unknown): string | undefined {
 	return trimmed === '' ? undefined : trimmed;
 }
 
+/** 提取结构化思考详情；普通兼容端点的 reasoning_details 原样保存供网关回放。 */
+function extractReasoningDetails(data: unknown): unknown[] | undefined {
+	if (!isRecord(data) || !Array.isArray(data.choices) || data.choices.length === 0) {
+		return undefined;
+	}
+	const message = isRecord(data.choices[0]) ? data.choices[0].message : undefined;
+	return isRecord(message) && Array.isArray(message.reasoning_details)
+		? message.reasoning_details
+		: undefined;
+}
+
 /** 从响应中提取 finish_reason（stop / length 等）；缺失或非法返回 undefined。 */
 function extractFinishReason(data: unknown): string | undefined {
 	if (!isRecord(data) || !Array.isArray(data.choices) || data.choices.length === 0) {
@@ -538,10 +594,9 @@ export function buildRequestBody(
 	// DeepSeek V4 思考模式：多轮历史里每条 assistant 消息都必须带 reasoning_content
 	// （空字符串也可），否则切换模型/跨轮次后 API 返回 400 或思考行为异常。
 	// 这里统一在序列化层补全，避免上层各调用点遗漏。
-	const deepSeekThinking = isDeepSeekModel(config);
 	const body: Record<string, unknown> = {
 		model: config.model,
-		messages: messages.map((message) => serializeMessage(message, deepSeekThinking)),
+		messages: messages.map((message) => serializeMessage(message, config)),
 		temperature: config.temperature,
 		max_tokens: effectiveModelMaxTokens(config.maxTokens)
 	};
@@ -565,7 +620,8 @@ export function buildRequestBody(
 }
 
 /** 把内部消息结构序列化为 OpenAI-compatible 消息。 */
-function serializeMessage(message: ChatMessage, deepSeekThinking = false): Record<string, unknown> {
+function serializeMessage(message: ChatMessage, config: LlmConfig): Record<string, unknown> {
+	const deepSeekThinking = isDeepSeekModel(config);
 	// 世界时间只在「序列化给模型」这一步注入为元数据行，消息正文始终纯净。
 	const content =
 		message.worldTime !== undefined
@@ -576,7 +632,8 @@ function serializeMessage(message: ChatMessage, deepSeekThinking = false): Recor
 		serialized.tool_calls = message.toolCalls.map((call) => ({
 			id: call.id,
 			type: 'function',
-			function: { name: call.name, arguments: JSON.stringify(call.arguments) }
+			function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+			...call.providerMetadata
 		}));
 	}
 	// DeepSeek 思考模式：所有 assistant 历史消息都必须带 reasoning_content——
@@ -584,9 +641,39 @@ function serializeMessage(message: ChatMessage, deepSeekThinking = false): Recor
 	if (message.role === 'assistant' && deepSeekThinking) {
 		serialized.reasoning_content =
 			message.reasoning !== undefined && message.reasoning !== '' ? message.reasoning : '';
+	} else if (
+		message.role === 'assistant' &&
+		message.reasoning !== undefined &&
+		message.reasoning !== '' &&
+		config.providerId.toLowerCase() === 'ollama'
+	) {
+		serialized.reasoning = message.reasoning;
+	}
+	if (message.role === 'assistant' && message.reasoningDetails !== undefined) {
+		const replayable = message.reasoningDetails.filter((detail) => {
+			if (!isRecord(detail)) {
+				return false;
+			}
+			return [
+				'signature',
+				'encrypted_content',
+				'redactedData',
+				'redacted_data',
+				'thoughtSignature',
+				'thought_signature'
+			].some((key) => typeof detail[key] === 'string' && detail[key] !== '');
+		});
+		if (replayable.length > 0) {
+			serialized.reasoning_details = replayable;
+		}
 	}
 	if (message.role === 'tool') {
-		serialized.tool_call_id = message.toolCallId ?? '';
+		if (message.toolCallId !== undefined && message.toolCallId !== '') {
+			serialized.tool_call_id = message.toolCallId;
+		}
+		if (message.name !== undefined && message.name !== '') {
+			serialized.name = message.name;
+		}
 	}
 	return serialized;
 }
@@ -676,6 +763,24 @@ function summarizeResponse(data: unknown): string {
 	return text.slice(0, 200);
 }
 
+/** 保留工具调用上的提供商元数据（Gemini thoughtSignature / OpenRouter 等）。 */
+function extractToolProviderMetadata(
+	entry: Record<string, unknown>
+): Record<string, unknown> | undefined {
+	const metadata: Record<string, unknown> = {};
+	for (const key of [
+		'extra_content',
+		'thoughtSignature',
+		'thought_signature',
+		'provider_metadata'
+	]) {
+		if (entry[key] !== undefined) {
+			metadata[key] = entry[key];
+		}
+	}
+	return Object.keys(metadata).length > 0 ? metadata : undefined;
+}
+
 /** 从响应中提取标准 tool_calls；格式不符返回空数组。 */
 function extractToolCalls(data: unknown): ToolCall[] {
 	if (!isRecord(data) || !Array.isArray(data.choices) || data.choices.length === 0) {
@@ -705,10 +810,12 @@ function extractToolCalls(data: unknown): ToolCall[] {
 				: isRecord(fn.arguments)
 					? JSON.stringify(fn.arguments)
 					: '';
+		const providerMetadata = extractToolProviderMetadata(entry);
 		calls.push({
 			id: typeof entry.id === 'string' && entry.id !== '' ? entry.id : `call_${index}`,
 			name,
-			arguments: parseJsonObject(argumentsRaw)
+			arguments: parseJsonObject(argumentsRaw),
+			...(providerMetadata !== undefined ? { providerMetadata } : {})
 		});
 	});
 	return calls;

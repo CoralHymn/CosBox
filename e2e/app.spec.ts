@@ -756,7 +756,7 @@ test('开启 AI 状态工具后，演示模式 set_outfit 换装生成快照并�
 
 test('AI 一次回复可包含多段：工具轮次叙事文本与最终回复都保留', async ({ page }) => {
 	let call = 0;
-	await page.route('**/chat/completions', async (route) => {
+	await page.route('**/llm-proxy/**', async (route) => {
 		call += 1;
 		if (call === 1) {
 			await route.fulfill({
@@ -833,7 +833,7 @@ test('AI 一次回复可包含多段：工具轮次叙事文本与最终回复�
 
 test('流式输出：开启后按 SSE 逐块渲染，请求携带 stream: true', async ({ page }) => {
 	let requestBody: Record<string, unknown> | null = null;
-	await page.route('**/chat/completions', async (route) => {
+	await page.route('**/llm-proxy/**', async (route) => {
 		requestBody = route.request().postDataJSON();
 		const chunks = [
 			'data: {"choices":[{"delta":{"role":"assistant","content":"你"}}]}\n\n',
@@ -866,7 +866,7 @@ test('流式输出：开启后按 SSE 逐块渲染，请求携带 stream: true',
 });
 
 test('流式输出：思考内容实时渲染并保留在气泡思考区', async ({ page }) => {
-	await page.route('**/chat/completions', async (route) => {
+	await page.route('**/llm-proxy/**', async (route) => {
 		const chunks = [
 			'data: {"choices":[{"delta":{"reasoning_content":"让我想想"}}]}\n\n',
 			'data: {"choices":[{"delta":{"reasoning_content":"现在回答"}}]}\n\n',
@@ -895,7 +895,7 @@ test('流式输出：思考内容实时渲染并保留在气泡思考区', async
 });
 
 test('打断生成：busy 时发送按钮变「停止」，点击中止请求', async ({ page }) => {
-	await page.route('**/chat/completions', async (route) => {
+	await page.route('**/llm-proxy/**', async (route) => {
 		// 挂起响应，保持请求进行中，直到用户点击停止
 		await new Promise((resolve) => setTimeout(resolve, 30_000));
 		await route.fulfill({
@@ -1416,7 +1416,7 @@ test('对话后侧栏显示上下文用量、费用估算与压缩状态', async
 });
 
 test('设置：获取模型列表自动填充上下文窗口，连接测试验证 API', async ({ page }) => {
-	await page.route('**/models', (route) =>
+	await page.route('**/llm-proxy/**', (route) =>
 		route.fulfill({
 			status: 200,
 			contentType: 'application/json',

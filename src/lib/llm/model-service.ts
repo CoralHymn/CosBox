@@ -1,5 +1,6 @@
 import { LlmError } from '../core/errors';
-import { applyProxyPrefix, platformFetch } from '../platform/http';
+import { platformFetch } from '../platform/http';
+import type { LlmProtocol } from './types';
 
 /** 从服务端获取的模型条目。 */
 export interface FetchedModel {
@@ -13,17 +14,32 @@ export interface FetchedModel {
  * 兼容常见上下文窗口字段：context_window / context_length / max_context_length /
  * max_context_window / meta.context_length（Ollama 等）。
  */
-export function parseModelListResponse(data: unknown): FetchedModel[] {
-	if (!isRecord(data) || !Array.isArray(data.data)) {
+export function parseModelListResponse(
+	data: unknown,
+	protocol: LlmProtocol = 'openai-chat'
+): FetchedModel[] {
+	if (!isRecord(data)) {
+		return [];
+	}
+	const entries = protocol === 'gemini-native' ? data.models : data.data;
+	if (!Array.isArray(entries)) {
 		return [];
 	}
 	const models: FetchedModel[] = [];
-	for (const entry of data.data) {
-		if (!isRecord(entry) || typeof entry.id !== 'string' || entry.id.trim() === '') {
+	for (const entry of entries) {
+		if (!isRecord(entry)) {
+			continue;
+		}
+		const rawId = entry.id ?? entry.name;
+		if (typeof rawId !== 'string' || rawId.trim() === '') {
 			continue;
 		}
 		const contextWindow = readContextWindow(entry);
-		models.push(contextWindow === undefined ? { id: entry.id } : { id: entry.id, contextWindow });
+		const id =
+			protocol === 'gemini-native' && rawId.startsWith('models/')
+				? rawId.slice('models/'.length)
+				: rawId;
+		models.push(contextWindow === undefined ? { id } : { id, contextWindow });
 	}
 	return models;
 }
@@ -32,22 +48,32 @@ export function parseModelListResponse(data: unknown): FetchedModel[] {
 export async function fetchModelList(
 	baseUrl: string,
 	apiKey: string,
-	useProxy?: boolean,
-	headers?: Record<string, string>
+	headers?: Record<string, string>,
+	protocol: LlmProtocol = 'openai-chat'
 ): Promise<FetchedModel[]> {
 	const base = baseUrl.trim().replace(/\/+$/, '');
 	if (base === '') {
 		throw new LlmError('未配置模型服务地址');
 	}
 
+	const key = apiKey.trim();
+	const authHeaders: Record<string, string> =
+		protocol === 'anthropic-messages'
+			? {
+					...(key ? { 'x-api-key': key } : {}),
+					'anthropic-version': '2023-06-01'
+				}
+			: protocol === 'gemini-native'
+				? { ...(key ? { 'x-goog-api-key': key } : {}) }
+				: { ...(key ? { Authorization: `Bearer ${key}` } : {}) };
 	let response: Response;
 	try {
-		response = await platformFetch(applyProxyPrefix(`${base}/models`, useProxy), {
+		response = await platformFetch(`${base}/models`, {
 			method: 'GET',
 			headers: {
 				...(headers ?? {}),
 				Accept: 'application/json',
-				...(apiKey.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : {})
+				...authHeaders
 			}
 		});
 	} catch (err) {
@@ -70,17 +96,17 @@ export async function fetchModelList(
 			`模型服务返回了无法解析的响应：${err instanceof Error ? err.message : 'JSON 错误'}`
 		);
 	}
-	return parseModelListResponse(body);
+	return parseModelListResponse(body, protocol);
 }
 
 /** 连接测试：GET /models 成功即通过；失败抛 LlmError。 */
 export async function testConnection(
 	baseUrl: string,
 	apiKey: string,
-	useProxy?: boolean,
-	headers?: Record<string, string>
+	headers?: Record<string, string>,
+	protocol: LlmProtocol = 'openai-chat'
 ): Promise<void> {
-	await fetchModelList(baseUrl, apiKey, useProxy, headers);
+	await fetchModelList(baseUrl, apiKey, headers, protocol);
 }
 
 /** 从模型条目中读取上下文窗口字段；缺失或非法返回 undefined。 */

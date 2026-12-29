@@ -17,6 +17,7 @@
 		MODEL_CONTEXT_OPTIONS,
 		effectiveModelMaxTokens,
 		type LlmConfig,
+		type LlmProtocol,
 		type ModelService
 	} from '../llm/types';
 	import type { SettingsSectionId } from '../nav';
@@ -105,8 +106,6 @@
 	/** 服务商选择：'demo' | 预设 id | CUSTOM_PROVIDER_ID。 */
 	let presetSelection = $state<string>('demo');
 	let baseUrl = $state('');
-	/** 端点禁浏览器 CORS 直连时改走内置软件通道转发。 */
-	let useProxy = $state(false);
 	let apiKey = $state('');
 	let model = $state('');
 	let temperature = $state(0.8);
@@ -153,7 +152,6 @@
 	let decisionBaseUrl = $state(DEFAULT_DECISION_MODEL_CONFIG.baseUrl);
 	let decisionApiKey = $state('');
 	let decisionModel = $state(DEFAULT_DECISION_MODEL_CONFIG.model);
-	let decisionUseProxy = $state(false);
 	let decisionThreshold = $state(DEFAULT_DECISION_MODEL_CONFIG.threshold);
 	/** 服务编辑草稿（复用 provider/baseUrl/apiKey/model 等字段）。 */
 	let editingServiceId = $state<string | null>(null);
@@ -166,7 +164,7 @@
 	let serviceNote = $state('');
 	let serviceProviderName = $state('');
 	let serviceIcon = $state('layers');
-	let serviceProtocol = $state<'openai-chat'>('openai-chat');
+	let serviceProtocol = $state<LlmProtocol>('openai-chat');
 	let serviceHeaders = $state<{ id: string; key: string; value: string }[]>([]);
 	let modelDiscoveryMode = $state<'auto' | 'manual'>('manual');
 	let customProviderId = $state('');
@@ -231,7 +229,12 @@
 				description: preset.notes ?? '模型服务',
 				models: preset.models.length
 			})),
-			{ id: CUSTOM_PROVIDER_ID, label: '自定义提供商', description: '自定义 Base URL 与协议', models: 0 }
+			{
+				id: CUSTOM_PROVIDER_ID,
+				label: '自定义提供商',
+				description: '自定义 Base URL 与协议',
+				models: 0
+			}
 		];
 		return items.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(q));
 	});
@@ -278,7 +281,6 @@
 		decisionBaseUrl = decision.baseUrl;
 		decisionApiKey = decision.apiKey;
 		decisionModel = decision.model;
-		decisionUseProxy = decision.useProxy === true;
 		decisionThreshold = decision.threshold;
 		profileName = profile.name;
 		devMode = developerMode;
@@ -428,7 +430,6 @@
 			provider: presetSelection === 'demo' ? 'demo' : 'openai-compatible',
 			providerId: presetSelection === 'demo' ? CUSTOM_PROVIDER_ID : presetSelection,
 			baseUrl: baseUrl.trim(),
-			useProxy,
 			apiKey: apiKey.trim(),
 			model: model.trim() || DEFAULT_LLM_CONFIG.model,
 			temperature: Math.min(2, Math.max(0, temperature)),
@@ -443,7 +444,6 @@
 				baseUrl: decisionBaseUrl,
 				apiKey: decisionApiKey,
 				model: decisionModel,
-				useProxy: decisionUseProxy,
 				threshold: decisionThreshold
 			}),
 			textToolFallback,
@@ -572,7 +572,6 @@
 			provider: presetSelection === 'demo' ? 'demo' : 'openai-compatible',
 			providerId: presetSelection === 'demo' ? CUSTOM_PROVIDER_ID : presetSelection,
 			baseUrl: baseUrl.trim(),
-			useProxy,
 			apiKey: apiKey.trim(),
 			model: model.trim() || DEFAULT_LLM_CONFIG.model,
 			modelContextWindow,
@@ -594,28 +593,28 @@
 			value
 		}));
 		modelDiscoveryMode = 'manual';
-		customProviderId = service && service.provider !== 'demo' && !findProviderPreset(service.providerId)
-			? service.providerId === CUSTOM_PROVIDER_ID
-				? ''
-				: service.providerId
-			: '';
+		customProviderId =
+			service && service.provider !== 'demo' && !findProviderPreset(service.providerId)
+				? service.providerId === CUSTOM_PROVIDER_ID
+					? ''
+					: service.providerId
+				: '';
 		editorModels = (service?.models ?? []).map((entry) => ({ ...entry }));
 		selectedFetchedModels = [];
 		if (service === null) {
 			const requested = presetId ?? CUSTOM_PROVIDER_ID;
 			const preset = findProviderPreset(requested);
-			presetSelection = requested === 'demo' || preset !== undefined || requested === CUSTOM_PROVIDER_ID
-				? requested
-				: CUSTOM_PROVIDER_ID;
+			presetSelection =
+				requested === 'demo' || preset !== undefined || requested === CUSTOM_PROVIDER_ID
+					? requested
+					: CUSTOM_PROVIDER_ID;
 			baseUrl = preset?.baseUrl ?? '';
-			useProxy = preset?.useProxy === true;
+			serviceProtocol = preset?.protocol ?? 'openai-chat';
 			apiKey = '';
 			model = preset?.defaultModel ?? (requested === 'demo' ? 'demo' : '');
 			modelContextWindow = DEFAULT_MODEL_CONTEXT_WINDOW;
 			serviceMaxTokens = undefined;
-			editorModels = model !== ''
-				? [{ model, contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW }]
-				: [];
+			editorModels = model !== '' ? [{ model, contextWindow: DEFAULT_MODEL_CONTEXT_WINDOW }] : [];
 			model = '';
 		} else {
 			presetSelection =
@@ -625,7 +624,6 @@
 						? service.providerId
 						: CUSTOM_PROVIDER_ID;
 			baseUrl = service.baseUrl;
-			useProxy = service.useProxy ?? false;
 			apiKey = service.apiKey;
 			model = '';
 			modelContextWindow = DEFAULT_MODEL_CONTEXT_WINDOW;
@@ -695,18 +693,21 @@
 		}
 		savingService = true;
 		try {
-			const existing = editingServiceId === null ? undefined : services.find((item) => item.id === editingServiceId);
+			const existing =
+				editingServiceId === null
+					? undefined
+					: services.find((item) => item.id === editingServiceId);
 			const draft = {
 				id: editingServiceId ?? undefined,
 				label: serviceLabel,
 				provider: (presetSelection === 'demo'
 					? 'demo'
 					: 'openai-compatible') as ModelService['provider'],
-				providerId: presetSelection === CUSTOM_PROVIDER_ID
-					? customProviderId.trim() || CUSTOM_PROVIDER_ID
-					: presetSelection,
+				providerId:
+					presetSelection === CUSTOM_PROVIDER_ID
+						? customProviderId.trim() || CUSTOM_PROVIDER_ID
+						: presetSelection,
 				baseUrl,
-				useProxy,
 				apiKey,
 				models: editorModels,
 				notes: serviceNote,
@@ -737,11 +738,12 @@
 			}
 			await persistModelConfig();
 			editingServiceId = null;
-			selectedProviderKey = normalized.provider === 'demo'
-				? 'demo'
-				: findProviderPreset(normalized.providerId)
-					? normalized.providerId
-					: `custom:${normalized.id}`;
+			selectedProviderKey =
+				normalized.provider === 'demo'
+					? 'demo'
+					: findProviderPreset(normalized.providerId)
+						? normalized.providerId
+						: `custom:${normalized.id}`;
 			modelView = 'provider';
 		} finally {
 			savingService = false;
@@ -773,9 +775,11 @@
 
 	async function toggleServiceEnabled(service: ModelService): Promise<void> {
 		const enabled = service.enabled === false;
-		services = services.map((item) => item.id === service.id ? { ...item, enabled } : item);
+		services = services.map((item) => (item.id === service.id ? { ...item, enabled } : item));
 		if (!enabled && agentModelId === service.id) {
-			const next = services.find((item) => item.id !== service.id && item.enabled !== false && item.models.length > 0);
+			const next = services.find(
+				(item) => item.id !== service.id && item.enabled !== false && item.models.length > 0
+			);
 			agentModelId = next?.id ?? '';
 			agentModelEntryId = next?.models[0]?.id ?? '';
 		}
@@ -786,13 +790,24 @@
 		const target = service.models.find((entry) => entry.id === entryId);
 		if (target === undefined) return;
 		const hidden = target.hidden !== true;
-		services = services.map((item) => item.id === service.id
-			? { ...item, models: item.models.map((entry) => entry.id === entryId ? { ...entry, hidden } : entry) }
-			: item);
+		services = services.map((item) =>
+			item.id === service.id
+				? {
+						...item,
+						models: item.models.map((entry) =>
+							entry.id === entryId ? { ...entry, hidden } : entry
+						)
+					}
+				: item
+		);
 		if (hidden && agentModelId === service.id && agentModelEntryId === entryId) {
 			const next = services
 				.filter((item) => item.enabled !== false)
-				.flatMap((item) => item.models.filter((entry) => entry.hidden !== true).map((entry) => ({ service: item, entry })))
+				.flatMap((item) =>
+					item.models
+						.filter((entry) => entry.hidden !== true)
+						.map((entry) => ({ service: item, entry }))
+				)
 				.find((item) => !(item.service.id === service.id && item.entry.id === entryId));
 			agentModelId = next?.service.id ?? '';
 			agentModelEntryId = next?.entry.id ?? '';
@@ -919,21 +934,33 @@
 	{#if show('model')}
 		{#if modelView === 'connect'}
 			<div class="model-providers-view" data-settings-item="model.services">
-				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}>‹ 提供商</button>
+				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}
+					>‹ 提供商</button
+				>
 				<div class="connect-provider-head">
 					<h2>连接提供商</h2>
-					</div>
+				</div>
 				<div class="search-box model-provider-search connect-search">
 					<Icon name="search" size={14} />
 					<input bind:value={connectQuery} placeholder="搜索提供商" aria-label="搜索提供商" />
 				</div>
 				<div class="model-provider-grid">
 					{#each connectableProviders as provider (provider.id)}
-						<button type="button" class="model-provider-card" onclick={() => openServiceEditor(null, provider.id)}>
-							<span class="provider-card-top"><span class="provider-card-icon"><Icon name="layers" size={20} /></span></span>
+						<button
+							type="button"
+							class="model-provider-card"
+							onclick={() => openServiceEditor(null, provider.id)}
+						>
+							<span class="provider-card-top"
+								><span class="provider-card-icon"><Icon name="layers" size={20} /></span></span
+							>
 							<strong class="provider-card-title">{provider.label}</strong>
 							<span class="provider-card-desc">{provider.description}</span>
-							<span class="provider-card-foot"><span>{provider.models > 0 ? `${provider.models} 个建议模型` : '手动配置模型'}</span><span>连接</span></span>
+							<span class="provider-card-foot"
+								><span
+									>{provider.models > 0 ? `${provider.models} 个建议模型` : '手动配置模型'}</span
+								><span>连接</span></span
+							>
 						</button>
 					{/each}
 				</div>
@@ -943,17 +970,28 @@
 				<div class="model-providers-toolbar">
 					<div class="search-box model-provider-search">
 						<Icon name="search" size={14} />
-						<input bind:value={modelProviderQuery} placeholder="搜索提供商" aria-label="搜索提供商" />
+						<input
+							bind:value={modelProviderQuery}
+							placeholder="搜索提供商"
+							aria-label="搜索提供商"
+						/>
 					</div>
 				</div>
 				<div class="model-provider-grid">
-					<button type="button" class="model-provider-card add-provider-card" onclick={() => (modelView = 'connect')}>
+					<button
+						type="button"
+						class="model-provider-card add-provider-card"
+						onclick={() => (modelView = 'connect')}
+					>
 						<span class="provider-add-icon">＋</span>
 						<strong>连接提供商</strong>
 						<small>API 密钥或自定义端点</small>
 					</button>
 					{#each filteredModelProviderGroups as group (group.key)}
-						{@const preset = group.key === 'demo' || group.key === CUSTOM_PROVIDER_ID ? null : findProviderPreset(group.key)}
+						{@const preset =
+							group.key === 'demo' || group.key === CUSTOM_PROVIDER_ID
+								? null
+								: findProviderPreset(group.key)}
 						<button
 							type="button"
 							class="model-provider-card"
@@ -968,7 +1006,9 @@
 								<span class="badge-pill">已连接</span>
 							</span>
 							<strong class="provider-card-title">{group.providerLabel}</strong>
-							<span class="provider-card-desc">{preset?.description ?? preset?.notes ?? '模型服务'}</span>
+							<span class="provider-card-desc"
+								>{preset?.description ?? preset?.notes ?? '模型服务'}</span
+							>
 							<span class="provider-card-foot">
 								<span>{group.services.length} 个账号</span>
 								<span>{group.modelCount} 个模型</span>
@@ -982,9 +1022,14 @@
 			</div>
 		{:else if modelView === 'provider' && selectedModelProvider !== null}
 			{@const group = selectedModelProvider}
-			{@const preset = group.key === 'demo' || group.key === CUSTOM_PROVIDER_ID ? null : findProviderPreset(group.key)}
+			{@const preset =
+				group.key === 'demo' || group.key === CUSTOM_PROVIDER_ID
+					? null
+					: findProviderPreset(group.key)}
 			<div class="model-provider-detail" data-settings-item="model.services">
-				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}>‹ 提供商</button>
+				<button type="button" class="provider-back-btn" onclick={() => (modelView = 'grid')}
+					>‹ 提供商</button
+				>
 				<div class="provider-detail-head">
 					<div class="provider-detail-title">
 						<span class="provider-card-icon"><Icon name="layers" size={22} /></span>
@@ -993,23 +1038,53 @@
 							<p>{preset?.description ?? preset?.notes ?? '模型服务'}</p>
 						</div>
 					</div>
-					<button type="button" class="btn" onclick={() => openServiceEditor(null, group.key === 'demo' ? 'demo' : (preset?.id ?? CUSTOM_PROVIDER_ID))}>＋ 添加账号</button>
+					<button
+						type="button"
+						class="btn"
+						onclick={() =>
+							openServiceEditor(
+								null,
+								group.key === 'demo' ? 'demo' : (preset?.id ?? CUSTOM_PROVIDER_ID)
+							)}>＋ 添加账号</button
+					>
 				</div>
 
 				<section class="provider-detail-section">
-					<div class="provider-section-head"><h3>账号</h3><span>{group.services.length}</span></div>
+					<div class="provider-section-head">
+						<h3>账号</h3>
+						<span>{group.services.length}</span>
+					</div>
 					<div class="provider-account-list">
 						{#each group.services as service (service.id)}
 							<div class="provider-account-row">
 								<span class="provider-account-mark"><Icon name="user" size={16} /></span>
 								<span class="provider-account-copy">
 									<strong>{service.label}</strong>
-									<small>{service.apiKey ? 'API 密钥已保存' : service.provider === 'demo' ? '内置离线演示' : '未填写 API 密钥'}</small>
+									<small
+										>{service.apiKey
+											? 'API 密钥已保存'
+											: service.provider === 'demo'
+												? '内置离线演示'
+												: '未填写 API 密钥'}</small
+									>
 								</span>
 								{#if service.enabled === false}<span class="badge-pill">已停用</span>{/if}
-								<button type="button" class="btn btn-small" onclick={() => openServiceEditor(service)}>编辑</button>
-								<button type="button" class="btn btn-small" onclick={() => void toggleServiceEnabled(service)}>{service.enabled === false ? '启用' : '停用'}</button>
-								<button type="button" class="btn btn-small btn-danger" onclick={() => void deleteService(service)}>移除</button>
+								<button
+									type="button"
+									class="btn btn-small"
+									onclick={() => openServiceEditor(service)}>编辑</button
+								>
+								<button
+									type="button"
+									class="btn btn-small"
+									onclick={() => void toggleServiceEnabled(service)}
+									>{service.enabled === false ? '启用' : '停用'}</button
+								>
+								<button
+									type="button"
+									class="btn btn-small btn-danger"
+									onclick={() => void deleteService(service)}>移除</button
+								>
 							</div>
 						{/each}
 					</div>
@@ -1021,7 +1096,11 @@
 						<div class="provider-model-tools">
 							<div class="search-box model-search">
 								<Icon name="search" size={13} />
-								<input bind:value={modelDetailQuery} placeholder="筛选模型…" aria-label="筛选模型" />
+								<input
+									bind:value={modelDetailQuery}
+									placeholder="筛选模型…"
+									aria-label="筛选模型"
+								/>
 							</div>
 						</div>
 					</div>
@@ -1030,7 +1109,13 @@
 							<div class="provider-model-row" class:hidden={entry.hidden === true}>
 								<span class="provider-model-copy">
 									<strong>{entry.model}</strong>
-									<small>{service.label}{entry.contextWindow !== undefined ? ` · ${contextLabel(entry.contextWindow)} 上下文` : ''}{entry.maxTokens !== undefined ? ` · 输出 ${entry.maxTokens}` : ''}</small>
+									<small
+										>{service.label}{entry.contextWindow !== undefined
+											? ` · ${contextLabel(entry.contextWindow)} 上下文`
+											: ''}{entry.maxTokens !== undefined
+											? ` · 输出 ${entry.maxTokens}`
+											: ''}</small
+									>
 								</span>
 								<button
 									type="button"
@@ -1048,17 +1133,40 @@
 			</div>
 		{:else}
 			<div class="card provider-editor-card" data-settings-item="model.services">
-				<button type="button" class="provider-back-btn" onclick={() => (modelView = modelProviderGroups.some((group) => group.key === selectedProviderKey) ? 'provider' : 'grid')}>‹ 返回</button>
+				<button
+					type="button"
+					class="provider-back-btn"
+					onclick={() =>
+						(modelView = modelProviderGroups.some((group) => group.key === selectedProviderKey)
+							? 'provider'
+							: 'grid')}>‹ 返回</button
+				>
 				<div class="provider-editor-head">
 					<div>
 						<h2>{editingServiceId === null ? '连接提供商' : '编辑提供商'}</h2>
-						<p>{presetSelection === CUSTOM_PROVIDER_ID ? '自定义 OpenAI 兼容端点' : (findProviderPreset(presetSelection)?.label ?? '演示模式')} · 用户配置</p>
+						<p>
+							{presetSelection === CUSTOM_PROVIDER_ID
+								? '自定义 API 端点与协议'
+								: (findProviderPreset(presetSelection)?.label ?? '演示模式')} · 用户配置
+						</p>
 					</div>
 					<div class="provider-editor-actions">
 						{#if presetSelection !== 'demo'}
-							<button type="button" class="btn" onclick={test} disabled={fetchingModels || testingConnection}>{testingConnection ? '测试中…' : '连接测试'}</button>
+							<button
+								type="button"
+								class="btn"
+								onclick={test}
+								disabled={fetchingModels || testingConnection}
+								>{testingConnection ? '测试中…' : '连接测试'}</button
+							>
 						{/if}
-						<button type="button" class="btn btn-primary" onclick={saveService} disabled={savingService || editorModels.length === 0}>{savingService ? '保存中…' : '保存'}</button>
+						<button
+							type="button"
+							class="btn btn-primary"
+							onclick={saveService}
+							disabled={savingService || editorModels.length === 0}
+							>{savingService ? '保存中…' : '保存'}</button
+						>
 					</div>
 				</div>
 
@@ -1067,25 +1175,47 @@
 					<div class="provider-editor-grid">
 						<label class="editor-field">
 							<span>提供商 ID</span>
-							<input id="svc-provider-id" class="input" value={customProviderId} disabled={presetSelection !== CUSTOM_PROVIDER_ID || editingServiceId !== null} placeholder="my-provider" oninput={(event) => (customProviderId = event.currentTarget.value)} />
+							<input
+								id="svc-provider-id"
+								class="input"
+								value={customProviderId}
+								disabled={presetSelection !== CUSTOM_PROVIDER_ID || editingServiceId !== null}
+								placeholder="my-provider"
+								oninput={(event) => (customProviderId = event.currentTarget.value)}
+							/>
 						</label>
 						<label class="editor-field">
 							<span>API 协议</span>
 							<Select
 								id="svc-protocol"
 								value={serviceProtocol}
-								options={[{ value: 'openai-chat', label: 'OpenAI Chat Completions' }]}
+								options={[
+									{ value: 'openai-chat', label: 'OpenAI Chat Completions' },
+									{ value: 'openai-responses', label: 'OpenAI Responses' },
+									{ value: 'anthropic-messages', label: 'Anthropic Messages' },
+									{ value: 'gemini-native', label: 'Gemini Native' }
+								]}
 								disabled={editingServiceId !== null}
-								onChange={(value) => (serviceProtocol = value as 'openai-chat')}
+								onChange={(value) => (serviceProtocol = value as LlmProtocol)}
 							/>
 						</label>
 						<label class="editor-field">
 							<span>显示名称</span>
-							<input id="svc-provider-name" class="input" bind:value={serviceProviderName} placeholder="提供商显示名" />
+							<input
+								id="svc-provider-name"
+								class="input"
+								bind:value={serviceProviderName}
+								placeholder="提供商显示名"
+							/>
 						</label>
 						<label class="editor-field">
 							<span>账号名称</span>
-							<input id="svc-label" class="input" bind:value={serviceLabel} placeholder="例如：DeepSeek 主账号" />
+							<input
+								id="svc-label"
+								class="input"
+								bind:value={serviceLabel}
+								placeholder="例如：DeepSeek 主账号"
+							/>
 						</label>
 						<label class="editor-field">
 							<span>图标</span>
@@ -1104,21 +1234,26 @@
 						</label>
 						<label class="editor-field">
 							<span>Base URL</span>
-							<input id="svc-base-url" class="input" bind:value={baseUrl} placeholder="https://api.example.com/v1" />
+							<input
+								id="svc-base-url"
+								class="input"
+								bind:value={baseUrl}
+								placeholder="https://api.example.com/v1"
+							/>
 						</label>
 						<label class="editor-field editor-field-wide">
 							<span>API Key</span>
-							<input id="svc-api-key" class="input" type="password" bind:value={apiKey} placeholder={currentPreset?.requiresApiKey === false ? '本地服务通常无需 Key' : 'your-api-key'} />
+							<input
+								id="svc-api-key"
+								class="input"
+								type="password"
+								bind:value={apiKey}
+								placeholder={currentPreset?.requiresApiKey === false
+									? '本地服务通常无需 Key'
+									: 'your-api-key'}
+							/>
 						</label>
 					</div>
-					{#if presetSelection === CUSTOM_PROVIDER_ID}
-						<Checkbox
-							id="svc-use-proxy"
-							checked={useProxy}
-							label="通过内置软件通道转发"
-							onChange={(checked) => (useProxy = checked)}
-						/>
-					{/if}
 				</section>
 
 				<section class="provider-editor-section">
@@ -1147,37 +1282,56 @@
 					</div>
 					{#if modelDiscoveryMode === 'auto' && presetSelection !== 'demo'}
 						<div class="model-discovery-box">
-							<button type="button" class="btn" onclick={fetchModels} disabled={fetchingModels || testingConnection}>{fetchingModels ? '获取中…' : '获取模型列表'}</button>
+							<button
+								type="button"
+								class="btn"
+								onclick={fetchModels}
+								disabled={fetchingModels || testingConnection}
+								>{fetchingModels ? '获取中…' : '获取模型列表'}</button
+							>
 							{#if availableModels.length > 0}
 								<div class="fetched-models">
 									<p class="muted">已获取 {availableModels.length} 个模型，勾选后导入。</p>
 									<div class="fetched-model-grid">
 										{#each availableModels as fetched (fetched)}
 											<div class="fetched-model-item">
-	<Checkbox
-		checked={selectedFetchedModels.includes(fetched)}
-		ariaLabel={`选择模型 ${fetched}`}
-		onChange={(checked) => {
-			selectedFetchedModels = checked
-				? [...selectedFetchedModels, fetched]
-				: selectedFetchedModels.filter((id) => id !== fetched);
-		}}
-	/>
-	<span>{fetched}</span>
-</div>
-									{/each}
+												<Checkbox
+													checked={selectedFetchedModels.includes(fetched)}
+													ariaLabel={`选择模型 ${fetched}`}
+													onChange={(checked) => {
+														selectedFetchedModels = checked
+															? [...selectedFetchedModels, fetched]
+															: selectedFetchedModels.filter((id) => id !== fetched);
+													}}
+												/>
+												<span>{fetched}</span>
+											</div>
+										{/each}
+									</div>
+									<button
+										type="button"
+										class="btn btn-small"
+										onclick={addFetchedModels}
+										disabled={selectedFetchedModels.length === 0}
+										>导入所选（{selectedFetchedModels.length}）</button
+									>
 								</div>
-								<button type="button" class="btn btn-small" onclick={addFetchedModels} disabled={selectedFetchedModels.length === 0}>导入所选（{selectedFetchedModels.length}）</button>
-							</div>
-						{/if}
-					</div>
+							{/if}
+						</div>
 					{/if}
 					<div class="editor-model-list">
 						{#each editorModels as entry, index (index)}
 							<div class="editor-model-row">
 								<label class="editor-model-field editor-model-name">
 									<span>模型 ID</span>
-									<input class="input" value={entry.model} placeholder="模型 ID" aria-label="模型 ID" onchange={(event) => updateEditorModel(index, { model: event.currentTarget.value })} />
+									<input
+										class="input"
+										value={entry.model}
+										placeholder="模型 ID"
+										aria-label="模型 ID"
+										onchange={(event) =>
+											updateEditorModel(index, { model: event.currentTarget.value })}
+									/>
 								</label>
 								<label class="editor-model-field">
 									<span>上下文</span>
@@ -1185,21 +1339,45 @@
 										value={contextValue(entry.contextWindow)}
 										options={contextOptions(entry.contextWindow)}
 										ariaLabel="上下文"
-										onChange={(value) => selectContext(value, (contextWindow) => updateEditorModel(index, { contextWindow }))}
+										onChange={(value) =>
+											selectContext(value, (contextWindow) =>
+												updateEditorModel(index, { contextWindow })
+											)}
 									/>
 								</label>
 								<label class="editor-model-field">
 									<span>输出</span>
-									<input class="input" type="number" min="1" value={entry.maxTokens ?? ''} aria-label="输出" onchange={(event) => updateEditorModel(index, { maxTokens: outputInput(event.currentTarget.value) })} />
+									<input
+										class="input"
+										type="number"
+										min="1"
+										value={entry.maxTokens ?? ''}
+										aria-label="输出"
+										onchange={(event) =>
+											updateEditorModel(index, {
+												maxTokens: outputInput(event.currentTarget.value)
+											})}
+									/>
 								</label>
-								<button type="button" class="btn btn-danger btn-small" onclick={() => removeEditorModel(index)} aria-label="移除模型"><X size={13} /></button>
+								<button
+									type="button"
+									class="btn btn-danger btn-small"
+									onclick={() => removeEditorModel(index)}
+									aria-label="移除模型"><X size={13} /></button
+								>
 							</div>
 						{/each}
 					</div>
 					<div class="editor-model-add">
 						<label class="editor-model-field editor-model-name">
 							<span>模型 ID</span>
-							<ModelCombobox value={model} candidates={modelCandidates} inputId="svc-model" placeholder="输入或选择模型" onChange={onModelChange} />
+							<ModelCombobox
+								value={model}
+								candidates={modelCandidates}
+								inputId="svc-model"
+								placeholder="输入或选择模型"
+								onChange={onModelChange}
+							/>
 						</label>
 						<label class="editor-model-field">
 							<span>上下文</span>
@@ -1207,28 +1385,71 @@
 								value={contextValue(modelContextWindow)}
 								options={contextOptions(modelContextWindow)}
 								ariaLabel="上下文"
-								onChange={(value) => selectContext(value, (contextWindow) => (modelContextWindow = contextWindow))}
+								onChange={(value) =>
+									selectContext(value, (contextWindow) => (modelContextWindow = contextWindow))}
 							/>
 						</label>
 						<label class="editor-model-field">
 							<span>输出</span>
-							<input class="input" type="number" min="1" value={serviceMaxTokens ?? ''} aria-label="输出" onchange={(event) => (serviceMaxTokens = outputInput(event.currentTarget.value))} />
+							<input
+								class="input"
+								type="number"
+								min="1"
+								value={serviceMaxTokens ?? ''}
+								aria-label="输出"
+								onchange={(event) => (serviceMaxTokens = outputInput(event.currentTarget.value))}
+							/>
 						</label>
-						<button type="button" class="btn" onclick={addEditorModel} disabled={model.trim() === ''}>添加模型</button>
+						<button
+							type="button"
+							class="btn"
+							onclick={addEditorModel}
+							disabled={model.trim() === ''}>添加模型</button
+						>
 					</div>
 				</section>
 
 				<section class="provider-editor-section">
 					<div class="provider-section-head">
 						<h3>请求头</h3>
-						<button type="button" class="btn btn-small" onclick={() => (serviceHeaders = [...serviceHeaders, { id: newId(), key: '', value: '' }])}>＋ 添加请求头</button>
+						<button
+							type="button"
+							class="btn btn-small"
+							onclick={() =>
+								(serviceHeaders = [...serviceHeaders, { id: newId(), key: '', value: '' }])}
+							>＋ 添加请求头</button
+						>
 					</div>
 					<div class="editor-header-list">
 						{#each serviceHeaders as row (row.id)}
 							<div class="editor-header-row">
-								<input class="input" value={row.key} placeholder="请求头名称" aria-label="请求头名称" oninput={(event) => (serviceHeaders = serviceHeaders.map((item) => item.id === row.id ? { ...item, key: event.currentTarget.value } : item))} />
-								<input class="input" value={row.value} placeholder="请求头值" aria-label="请求头值" oninput={(event) => (serviceHeaders = serviceHeaders.map((item) => item.id === row.id ? { ...item, value: event.currentTarget.value } : item))} />
-								<button type="button" class="btn btn-danger btn-small" onclick={() => (serviceHeaders = serviceHeaders.filter((item) => item.id !== row.id))} aria-label="移除请求头"><X size={13} /></button>
+								<input
+									class="input"
+									value={row.key}
+									placeholder="请求头名称"
+									aria-label="请求头名称"
+									oninput={(event) =>
+										(serviceHeaders = serviceHeaders.map((item) =>
+											item.id === row.id ? { ...item, key: event.currentTarget.value } : item
+										))}
+								/>
+								<input
+									class="input"
+									value={row.value}
+									placeholder="请求头值"
+									aria-label="请求头值"
+									oninput={(event) =>
+										(serviceHeaders = serviceHeaders.map((item) =>
+											item.id === row.id ? { ...item, value: event.currentTarget.value } : item
+										))}
+								/>
+								<button
+									type="button"
+									class="btn btn-danger btn-small"
+									onclick={() =>
+										(serviceHeaders = serviceHeaders.filter((item) => item.id !== row.id))}
+									aria-label="移除请求头"><X size={13} /></button
+								>
 							</div>
 						{/each}
 					</div>
@@ -1242,422 +1463,453 @@
 				</section>
 
 				<div class="provider-editor-footer">
-					<button type="button" class="btn" onclick={() => {
-									editingServiceId = null;
-						modelView = modelProviderGroups.some((group) => group.key === selectedProviderKey) ? 'provider' : 'grid';
-					}}>取消</button>
-					<button type="button" class="btn btn-primary" onclick={saveService} disabled={savingService || editorModels.length === 0}>{savingService ? '保存中…' : (editingServiceId === null ? '连接提供商' : '更新')}</button>
-				</div>
-			</div>
-	{/if}
-
-	{#if modelView === 'grid'}
-	<div class="card" data-settings-item="model.decision">
-		<h3 class="card-title">决策模型</h3>
-		<div class="field">
-			<label for="decision-base-url">System One 端点</label>
-			<input
-				id="decision-base-url"
-				class="input"
-				bind:value={decisionBaseUrl}
-				placeholder={DEFAULT_DECISION_MODEL_CONFIG.baseUrl}
-				onchange={() => void persistModelConfig()}
-			/>
-		</div>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox
-				id="decision-use-proxy"
-				checked={decisionUseProxy}
-				label="通过内置转发（CORS 受限时）"
-				onChange={(checked) => {
-					decisionUseProxy = checked;
-					void persistModelConfig();
-				}}
-			/>
-		</div>
-		<div class="grid-2">
-			<div class="field">
-				<label for="decision-api-key">API Key</label>
-				<input
-					id="decision-api-key"
-					class="input"
-					type="password"
-					bind:value={decisionApiKey}
-					placeholder="ts_..."
-					onchange={() => void persistModelConfig()}
-				/>
-			</div>
-			<div class="field">
-				<label for="decision-model">模型</label>
-				<input
-					id="decision-model"
-					class="input"
-					bind:value={decisionModel}
-					placeholder={DEFAULT_DECISION_MODEL_CONFIG.model}
-					onchange={() => void persistModelConfig()}
-				/>
-			</div>
-		</div>
-		<div class="field">
-			<label for="decision-threshold">补执行阈值：{Math.round(decisionThreshold * 100)}%</label>
-			<input
-				id="decision-threshold"
-				type="range"
-				min="0.1"
-				max="0.9"
-				step="0.05"
-				bind:value={decisionThreshold}
-				style="width: 100%;"
-				onchange={() => void persistModelConfig()}
-			/>
-		</div>
-		<p class="muted" style="margin: 0;">未配置 Key 或请求失败时仍会补执行状态。</p>
-	</div>
-	{/if}
-	{/if}
-
-	{#if show('behavior')}
-	<div class="card">
-		<h3 class="card-title">AI 行为</h3>
-		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.stream">
-			<Checkbox id="stream-enabled" checked={stream} label="流式输出" onChange={(checked) => (stream = checked)} />
-		</div>
-		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.state-tools">
-			<Checkbox
-				id="ai-tools-enabled"
-				checked={allowAiStateTools}
-				label="允许 AI 修改状态"
-				onChange={(checked) => (allowAiStateTools = checked)}
-			/>
-		</div>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox
-				id="decision-confirm"
-				checked={decisionConfirm}
-				disabled={!allowAiStateTools}
-				label="决策模型补执行"
-				onChange={(checked) => (decisionConfirm = checked)}
-			/>
-		</div>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox
-				id="text-tool-fallback"
-				checked={textToolFallback}
-				disabled={!allowAiStateTools}
-				label="解析文本形式工具调用"
-				onChange={(checked) => (textToolFallback = checked)}
-			/>
-		</div>
-	</div>
-	{/if}
-
-	{#if show('memory')}
-	<div class="card">
-		<h3 class="card-title">长期记忆</h3>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox
-				id="memory-enabled"
-				checked={memoryEnabled}
-				label="启用记忆召回"
-				onChange={(checked) => (memoryEnabled = checked)}
-			/>
-		</div>
-		<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="memory.auto-extract">
-			<Checkbox
-				id="memory-auto-extract"
-				checked={memoryAutoExtract}
-				disabled={!memoryEnabled}
-				label="每次回复后提取新记忆（消耗 token）"
-				onChange={(checked) => (memoryAutoExtract = checked)}
-			/>
-		</div>
-		<div class="field">
-			<label for="memory-inject-limit">单次请求最多注入 {memoryInjectLimit} 条记忆</label>
-			<input
-				id="memory-inject-limit"
-				type="range"
-				min="1"
-				max="12"
-				step="1"
-				bind:value={memoryInjectLimit}
-				disabled={!memoryEnabled}
-				style="width: 100%;"
-			/>
-		</div>
-	</div>
-
-	<div class="card" data-settings-item="memory.compact">
-		<h3 class="card-title">上下文压缩</h3>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox
-				id="auto-compact-enabled"
-				checked={autoCompact}
-				label="自动压缩"
-				onChange={(checked) => (autoCompact = checked)}
-			/>
-		</div>
-		<div class="field">
-			<label for="compact-threshold">触发阈值：{Math.round(compactThreshold * 100)}%</label>
-			<input
-				id="compact-threshold"
-				type="range"
-				min="0.5"
-				max="0.95"
-				step="0.05"
-				bind:value={compactThreshold}
-				disabled={!autoCompact}
-				style="width: 100%;"
-			/>
-		</div>
-	</div>
-	{/if}
-
-	{#if show('theme')}
-	<div class="card" data-settings-item="theme.preset">
-		<h3 class="card-title">主题</h3>
-		<div class="field">
-			<label for="theme-preset">预设</label>
-			<Select
-				id="theme-preset"
-				value={themePresetId}
-				options={[
-					...THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
-					{ value: 'custom', label: '自定义…' }
-				]}
-				onChange={selectThemePreset}
-			/>
-		</div>
-
-		<fieldset class="field official-bg-fieldset">
-			<legend>官方背景</legend>
-			<div class="official-bg-grid">
-				{#each OFFICIAL_BACKGROUNDS as bg (bg.id)}
 					<button
 						type="button"
-						class="official-bg-card"
-						class:selected={officialBackgroundId === bg.id}
-						onclick={() => selectOfficialBackground(bg.id)}
-						title={bg.description}
+						class="btn"
+						onclick={() => {
+							editingServiceId = null;
+							modelView = modelProviderGroups.some((group) => group.key === selectedProviderKey)
+								? 'provider'
+								: 'grid';
+						}}>取消</button
 					>
-						<img class="official-bg-thumb" src={bg.thumbnailPath} alt={bg.label} loading="lazy" />
-						<span class="official-bg-label">{bg.label}</span>
-					</button>
-				{/each}
+					<button
+						type="button"
+						class="btn btn-primary"
+						onclick={saveService}
+						disabled={savingService || editorModels.length === 0}
+						>{savingService ? '保存中…' : editingServiceId === null ? '连接提供商' : '更新'}</button
+					>
+				</div>
 			</div>
-		</fieldset>
+		{/if}
 
-		<div class="field">
-			<label for="theme-bg-file">自定义背景图</label>
-			<div class="row-actions">
-				<button class="btn btn-small" onclick={() => themeInput?.click()}>
-					{officialBackgroundId !== ''
-						? '上传自定义图片'
-						: themeBackground === ''
-							? '选择背景图'
-							: '更换背景图'}
-				</button>
-				{#if themeBackground !== '' || officialBackgroundId !== ''}
-					<button class="btn btn-small btn-danger" onclick={removeThemeBackground}>
-						移除背景图
-					</button>
-				{/if}
-				<input
-					id="theme-bg-file"
-					bind:this={themeInput}
-					type="file"
-					accept="image/*"
-					style="display: none;"
-					onchange={pickThemeBackground}
-				/>
-			</div>
-			{#if themeBackground !== '' || officialBackgroundId !== ''}
+		{#if modelView === 'grid'}
+			<div class="card" data-settings-item="model.decision">
+				<h3 class="card-title">决策模型</h3>
 				<div class="field">
-					<label for="theme-bg-opacity">背景图透明度：{Math.round(themeOpacity * 100)}%</label>
+					<label for="decision-base-url">System One 端点</label>
 					<input
-						id="theme-bg-opacity"
-						type="range"
-						min="0"
-						max="100"
-						value={Math.round(themeOpacity * 100)}
-						oninput={(event) => {
-							themeOpacity = Number((event.currentTarget as HTMLInputElement).value) / 100;
-							void persistTheme();
-						}}
+						id="decision-base-url"
+						class="input"
+						bind:value={decisionBaseUrl}
+						placeholder={DEFAULT_DECISION_MODEL_CONFIG.baseUrl}
+						onchange={() => void persistModelConfig()}
 					/>
 				</div>
-				<div class="field">
-					<label for="theme-bg-blur">磨砂程度：{themeBlur}px</label>
-					<input
-						id="theme-bg-blur"
-						type="range"
-						min="0"
-						max="50"
-						value={themeBlur}
-						oninput={(event) => {
-							themeBlur = Number((event.currentTarget as HTMLInputElement).value);
-							void persistTheme();
-						}}
-					/>
-				</div>
-			{/if}
-		</div>
-
-		<div class="theme-grid">
-			{#each themeColorKeys as item (item.key)}
-				<div class="field theme-color-field">
-					<label for={`theme-color-${item.key}`}>{item.label}</label>
-					<div style="display: flex; gap: 6px; align-items: center;">
-						{#if !item.rgba}
-							<input
-								id={`theme-color-${item.key}`}
-								class="color-input"
-								type="color"
-								value={toHex(themeColors[item.key] ?? '')}
-								oninput={(event) =>
-									setThemeColor(item.key, (event.currentTarget as HTMLInputElement).value)}
-							/>
-						{/if}
+				<div class="grid-2">
+					<div class="field">
+						<label for="decision-api-key">API Key</label>
 						<input
+							id="decision-api-key"
 							class="input"
-							value={themeColors[item.key] ?? ''}
-							placeholder={item.rgba ? 'rgba(…)' : '#rrggbb'}
-							onchange={(event) =>
-								setThemeColor(item.key, (event.currentTarget as HTMLInputElement).value)}
+							type="password"
+							bind:value={decisionApiKey}
+							placeholder="ts_..."
+							onchange={() => void persistModelConfig()}
+						/>
+					</div>
+					<div class="field">
+						<label for="decision-model">模型</label>
+						<input
+							id="decision-model"
+							class="input"
+							bind:value={decisionModel}
+							placeholder={DEFAULT_DECISION_MODEL_CONFIG.model}
+							onchange={() => void persistModelConfig()}
 						/>
 					</div>
 				</div>
-			{/each}
+				<div class="field">
+					<label for="decision-threshold">补执行阈值：{Math.round(decisionThreshold * 100)}%</label>
+					<input
+						id="decision-threshold"
+						type="range"
+						min="0.1"
+						max="0.9"
+						step="0.05"
+						bind:value={decisionThreshold}
+						style="width: 100%;"
+						onchange={() => void persistModelConfig()}
+					/>
+				</div>
+				<p class="muted" style="margin: 0;">未配置 Key 或请求失败时仍会补执行状态。</p>
+			</div>
+		{/if}
+	{/if}
+
+	{#if show('behavior')}
+		<div class="card">
+			<h3 class="card-title">AI 行为</h3>
+			<div class="row-actions" style="margin-bottom: 10px;" data-settings-item="behavior.stream">
+				<Checkbox
+					id="stream-enabled"
+					checked={stream}
+					label="流式输出"
+					onChange={(checked) => (stream = checked)}
+				/>
+			</div>
+			<div
+				class="row-actions"
+				style="margin-bottom: 10px;"
+				data-settings-item="behavior.state-tools"
+			>
+				<Checkbox
+					id="ai-tools-enabled"
+					checked={allowAiStateTools}
+					label="允许 AI 修改状态"
+					onChange={(checked) => (allowAiStateTools = checked)}
+				/>
+			</div>
+			<div class="row-actions" style="margin-bottom: 10px;">
+				<Checkbox
+					id="decision-confirm"
+					checked={decisionConfirm}
+					disabled={!allowAiStateTools}
+					label="决策模型补执行"
+					onChange={(checked) => (decisionConfirm = checked)}
+				/>
+			</div>
+			<div class="row-actions" style="margin-bottom: 10px;">
+				<Checkbox
+					id="text-tool-fallback"
+					checked={textToolFallback}
+					disabled={!allowAiStateTools}
+					label="解析文本形式工具调用"
+					onChange={(checked) => (textToolFallback = checked)}
+				/>
+			</div>
 		</div>
-		<div class="row-actions" style="margin-top: 10px;">
-			<button class="btn btn-small" onclick={resetTheme} disabled={themeBusy}>恢复默认主题</button>
-			{#if themeBusy}<span class="muted">保存中…</span>{/if}
+	{/if}
+
+	{#if show('memory')}
+		<div class="card">
+			<h3 class="card-title">长期记忆</h3>
+			<div class="row-actions" style="margin-bottom: 10px;">
+				<Checkbox
+					id="memory-enabled"
+					checked={memoryEnabled}
+					label="启用记忆召回"
+					onChange={(checked) => (memoryEnabled = checked)}
+				/>
+			</div>
+			<div
+				class="row-actions"
+				style="margin-bottom: 10px;"
+				data-settings-item="memory.auto-extract"
+			>
+				<Checkbox
+					id="memory-auto-extract"
+					checked={memoryAutoExtract}
+					disabled={!memoryEnabled}
+					label="每次回复后提取新记忆（消耗 token）"
+					onChange={(checked) => (memoryAutoExtract = checked)}
+				/>
+			</div>
+			<div class="field">
+				<label for="memory-inject-limit">单次请求最多注入 {memoryInjectLimit} 条记忆</label>
+				<input
+					id="memory-inject-limit"
+					type="range"
+					min="1"
+					max="12"
+					step="1"
+					bind:value={memoryInjectLimit}
+					disabled={!memoryEnabled}
+					style="width: 100%;"
+				/>
+			</div>
 		</div>
-	</div>
+
+		<div class="card" data-settings-item="memory.compact">
+			<h3 class="card-title">上下文压缩</h3>
+			<div class="row-actions" style="margin-bottom: 10px;">
+				<Checkbox
+					id="auto-compact-enabled"
+					checked={autoCompact}
+					label="自动压缩"
+					onChange={(checked) => (autoCompact = checked)}
+				/>
+			</div>
+			<div class="field">
+				<label for="compact-threshold">触发阈值：{Math.round(compactThreshold * 100)}%</label>
+				<input
+					id="compact-threshold"
+					type="range"
+					min="0.5"
+					max="0.95"
+					step="0.05"
+					bind:value={compactThreshold}
+					disabled={!autoCompact}
+					style="width: 100%;"
+				/>
+			</div>
+		</div>
+	{/if}
+
+	{#if show('theme')}
+		<div class="card" data-settings-item="theme.preset">
+			<h3 class="card-title">主题</h3>
+			<div class="field">
+				<label for="theme-preset">预设</label>
+				<Select
+					id="theme-preset"
+					value={themePresetId}
+					options={[
+						...THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
+						{ value: 'custom', label: '自定义…' }
+					]}
+					onChange={selectThemePreset}
+				/>
+			</div>
+
+			<fieldset class="field official-bg-fieldset">
+				<legend>官方背景</legend>
+				<div class="official-bg-grid">
+					{#each OFFICIAL_BACKGROUNDS as bg (bg.id)}
+						<button
+							type="button"
+							class="official-bg-card"
+							class:selected={officialBackgroundId === bg.id}
+							onclick={() => selectOfficialBackground(bg.id)}
+							title={bg.description}
+						>
+							<img class="official-bg-thumb" src={bg.thumbnailPath} alt={bg.label} loading="lazy" />
+							<span class="official-bg-label">{bg.label}</span>
+						</button>
+					{/each}
+				</div>
+			</fieldset>
+
+			<div class="field">
+				<label for="theme-bg-file">自定义背景图</label>
+				<div class="row-actions">
+					<button class="btn btn-small" onclick={() => themeInput?.click()}>
+						{officialBackgroundId !== ''
+							? '上传自定义图片'
+							: themeBackground === ''
+								? '选择背景图'
+								: '更换背景图'}
+					</button>
+					{#if themeBackground !== '' || officialBackgroundId !== ''}
+						<button class="btn btn-small btn-danger" onclick={removeThemeBackground}>
+							移除背景图
+						</button>
+					{/if}
+					<input
+						id="theme-bg-file"
+						bind:this={themeInput}
+						type="file"
+						accept="image/*"
+						style="display: none;"
+						onchange={pickThemeBackground}
+					/>
+				</div>
+				{#if themeBackground !== '' || officialBackgroundId !== ''}
+					<div class="field">
+						<label for="theme-bg-opacity">背景图透明度：{Math.round(themeOpacity * 100)}%</label>
+						<input
+							id="theme-bg-opacity"
+							type="range"
+							min="0"
+							max="100"
+							value={Math.round(themeOpacity * 100)}
+							oninput={(event) => {
+								themeOpacity = Number((event.currentTarget as HTMLInputElement).value) / 100;
+								void persistTheme();
+							}}
+						/>
+					</div>
+					<div class="field">
+						<label for="theme-bg-blur">磨砂程度：{themeBlur}px</label>
+						<input
+							id="theme-bg-blur"
+							type="range"
+							min="0"
+							max="50"
+							value={themeBlur}
+							oninput={(event) => {
+								themeBlur = Number((event.currentTarget as HTMLInputElement).value);
+								void persistTheme();
+							}}
+						/>
+					</div>
+				{/if}
+			</div>
+
+			<div class="theme-grid">
+				{#each themeColorKeys as item (item.key)}
+					<div class="field theme-color-field">
+						<label for={`theme-color-${item.key}`}>{item.label}</label>
+						<div style="display: flex; gap: 6px; align-items: center;">
+							{#if !item.rgba}
+								<input
+									id={`theme-color-${item.key}`}
+									class="color-input"
+									type="color"
+									value={toHex(themeColors[item.key] ?? '')}
+									oninput={(event) =>
+										setThemeColor(item.key, (event.currentTarget as HTMLInputElement).value)}
+								/>
+							{/if}
+							<input
+								class="input"
+								value={themeColors[item.key] ?? ''}
+								placeholder={item.rgba ? 'rgba(…)' : '#rrggbb'}
+								onchange={(event) =>
+									setThemeColor(item.key, (event.currentTarget as HTMLInputElement).value)}
+							/>
+						</div>
+					</div>
+				{/each}
+			</div>
+			<div class="row-actions" style="margin-top: 10px;">
+				<button class="btn btn-small" onclick={resetTheme} disabled={themeBusy}>恢复默认主题</button
+				>
+				{#if themeBusy}<span class="muted">保存中…</span>{/if}
+			</div>
+		</div>
 	{/if}
 
 	{#if show('profile')}
-	<div class="card">
-		<h3 class="card-title">角色档案</h3>
-		<div class="field">
-			<label for="profile-name">角色名</label>
-			<input id="profile-name" class="input" bind:value={profileName} />
+		<div class="card">
+			<h3 class="card-title">角色档案</h3>
+			<div class="field">
+				<label for="profile-name">角色名</label>
+				<input id="profile-name" class="input" bind:value={profileName} />
+			</div>
+			<button class="btn" onclick={resetProfileName}>恢复默认角色名</button>
 		</div>
-		<button class="btn" onclick={resetProfileName}>恢复默认角色名</button>
-	</div>
 
-	<div class="card">
-		<h3 class="card-title">开发者功能</h3>
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox id="dev-mode-enabled" checked={devMode} label="开发者模式" onChange={(checked) => (devMode = checked)} />
+		<div class="card">
+			<h3 class="card-title">开发者功能</h3>
+			<div class="row-actions" style="margin-bottom: 10px;">
+				<Checkbox
+					id="dev-mode-enabled"
+					checked={devMode}
+					label="开发者模式"
+					onChange={(checked) => (devMode = checked)}
+				/>
+			</div>
 		</div>
-	</div>
 	{/if}
 
 	{#if show('data')}
-	<div class="card" data-settings-item="data.import">
-		<h3 class="card-title">工作区</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			导入会覆盖当前工作区，无法撤销。不含模型配置与 API Key。
-		</p>
-		<div class="row-actions">
-			<button class="btn" onclick={onExportWorkspace}>导出工作区</button>
-			<button class="btn" onclick={() => workspaceInput?.click()}>导入工作区</button>
-			<input
-				bind:this={workspaceInput}
-				type="file"
-				accept=".cbox"
-				style="display: none;"
-				onchange={onImportFile}
-			/>
-		</div>
-	</div>
-
-	<div class="card" data-settings-item="data.sync">
-		<h3 class="card-title">数据同步</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			不同步模型配置与 API Key。
-		</p>
-		{#if syncConflict && syncEnabled}
-			<div class="sync-conflict" role="alert">
-				<strong>本地与远端都有更新</strong>
-				<span>自动同步已暂停。选择保留一端后才会继续，未选择前不会覆盖任何数据。</span>
-				<div class="row-actions">
-					<button class="btn" onclick={() => void resolveSyncConflict('local')} disabled={syncBusy}>
-						用本地覆盖远端
-					</button>
-					<button class="btn" onclick={() => void resolveSyncConflict('remote')} disabled={syncBusy}>
-						用远端覆盖本地
-					</button>
-				</div>
+		<div class="card" data-settings-item="data.import">
+			<h3 class="card-title">工作区</h3>
+			<p class="muted" style="margin: 0 0 10px;">
+				导入会覆盖当前工作区，无法撤销。不含模型配置与 API Key。
+			</p>
+			<div class="row-actions">
+				<button class="btn" onclick={onExportWorkspace}>导出工作区</button>
+				<button class="btn" onclick={() => workspaceInput?.click()}>导入工作区</button>
+				<input
+					bind:this={workspaceInput}
+					type="file"
+					accept=".cbox"
+					style="display: none;"
+					onchange={onImportFile}
+				/>
 			</div>
-		{/if}
-		<div class="row-actions" style="margin-bottom: 10px;">
-			<Checkbox id="sync-enabled" checked={syncEnabled} label="启用远程同步" onChange={(checked) => (syncEnabled = checked)} />
 		</div>
-		<div class="field">
-			<label for="sync-server-url">服务器地址</label>
-			<input
-				id="sync-server-url"
-				class="input"
-				bind:value={syncServerUrl}
-				placeholder="https://sync.example.com 或 http://1.2.3.4:8787"
-			/>
-		</div>
-		<div class="field">
-			<label for="sync-server-key">服务器密钥</label>
-			<input
-				id="sync-server-key"
-				class="input"
-				bind:value={syncServerKey}
-				placeholder="服务器生成的同步密钥"
-			/>
-		</div>
-		<div class="row-actions">
-			<button class="btn" onclick={testSync} disabled={syncBusy}>连接测试</button>
-			<button class="btn" onclick={syncNow} disabled={syncBusy || !syncEnabled}>立即同步</button>
-			{#if syncStatus}
-				<span class="muted">{syncStatus}</span>
+
+		<div class="card" data-settings-item="data.sync">
+			<h3 class="card-title">数据同步</h3>
+			<p class="muted" style="margin: 0 0 10px;">不同步模型配置与 API Key。</p>
+			{#if syncConflict && syncEnabled}
+				<div class="sync-conflict" role="alert">
+					<strong>本地与远端都有更新</strong>
+					<span>自动同步已暂停。选择保留一端后才会继续，未选择前不会覆盖任何数据。</span>
+					<div class="row-actions">
+						<button
+							class="btn"
+							onclick={() => void resolveSyncConflict('local')}
+							disabled={syncBusy}
+						>
+							用本地覆盖远端
+						</button>
+						<button
+							class="btn"
+							onclick={() => void resolveSyncConflict('remote')}
+							disabled={syncBusy}
+						>
+							用远端覆盖本地
+						</button>
+					</div>
+				</div>
 			{/if}
+			<div class="row-actions" style="margin-bottom: 10px;">
+				<Checkbox
+					id="sync-enabled"
+					checked={syncEnabled}
+					label="启用远程同步"
+					onChange={(checked) => (syncEnabled = checked)}
+				/>
+			</div>
+			<div class="field">
+				<label for="sync-server-url">服务器地址</label>
+				<input
+					id="sync-server-url"
+					class="input"
+					bind:value={syncServerUrl}
+					placeholder="https://sync.example.com 或 http://1.2.3.4:8787"
+				/>
+			</div>
+			<div class="field">
+				<label for="sync-server-key">服务器密钥</label>
+				<input
+					id="sync-server-key"
+					class="input"
+					bind:value={syncServerKey}
+					placeholder="服务器生成的同步密钥"
+				/>
+			</div>
+			<div class="row-actions">
+				<button class="btn" onclick={testSync} disabled={syncBusy}>连接测试</button>
+				<button class="btn" onclick={syncNow} disabled={syncBusy || !syncEnabled}>立即同步</button>
+				{#if syncStatus}
+					<span class="muted">{syncStatus}</span>
+				{/if}
+			</div>
 		</div>
-	</div>
 	{/if}
 
 	{#if show('about')}
-	<div class="card">
-		<h3 class="card-title">开源协议声明</h3>
-		<button class="btn" onclick={() => (showCredits = true)}>查看开源协议声明</button>
-	</div>
+		<div class="card">
+			<h3 class="card-title">开源协议声明</h3>
+			<button class="btn" onclick={() => (showCredits = true)}>查看开源协议声明</button>
+		</div>
 
-	<div class="card">
-		<h3 class="card-title">关于</h3>
-		<p class="muted" style="margin: 0 0 10px;">
-			CosBox v{APP_VERSION}（测试版）。{isDesktopTauri() || isAndroidTauri()
-				? ''
-				: 'Web 版不支持自动更新，请使用桌面版或 Android 端。'}
-		</p>
-		{#if isDesktopTauri() || isAndroidTauri()}
-			<div class="row-actions">
-				<button class="btn" onclick={checkUpdates} disabled={updateBusy}>
-					{updateBusy && updateInfo === null ? '检查中…' : '检查更新'}
-				</button>
-				{#if updateInfo !== null}
-					<button class="btn btn-primary" onclick={installUpdateNow} disabled={updateBusy}>
-						{installProgress !== ''
-							? installProgress
-							: isAndroidTauri()
-								? '更新'
-								: `立即更新到 v${updateInfo.version}`}
+		<div class="card">
+			<h3 class="card-title">关于</h3>
+			<p class="muted" style="margin: 0 0 10px;">
+				CosBox v{APP_VERSION}（测试版）。{isDesktopTauri() || isAndroidTauri()
+					? ''
+					: 'Web 版不支持自动更新，请使用桌面版或 Android 端。'}
+			</p>
+			{#if isDesktopTauri() || isAndroidTauri()}
+				<div class="row-actions">
+					<button class="btn" onclick={checkUpdates} disabled={updateBusy}>
+						{updateBusy && updateInfo === null ? '检查中…' : '检查更新'}
 					</button>
+					{#if updateInfo !== null}
+						<button class="btn btn-primary" onclick={installUpdateNow} disabled={updateBusy}>
+							{installProgress !== ''
+								? installProgress
+								: isAndroidTauri()
+									? '更新'
+									: `立即更新到 v${updateInfo.version}`}
+						</button>
+					{/if}
+					{#if updateStatus}
+						<span class="muted">{updateStatus}</span>
+					{/if}
+				</div>
+				{#if updateInfo !== null && updateInfo.notes !== ''}
+					<p class="muted" style="margin: 8px 0 0;">更新说明：{updateInfo.notes}</p>
 				{/if}
-				{#if updateStatus}
-					<span class="muted">{updateStatus}</span>
-				{/if}
-			</div>
-			{#if updateInfo !== null && updateInfo.notes !== ''}
-				<p class="muted" style="margin: 8px 0 0;">更新说明：{updateInfo.notes}</p>
 			{/if}
-		{/if}
-	</div>
+		</div>
 	{/if}
 
 	{#if showCredits}
@@ -1823,7 +2075,10 @@
 		color: var(--text-1);
 		text-align: left;
 		cursor: pointer;
-		transition: background 0.14s, transform 0.14s, box-shadow 0.14s;
+		transition:
+			background 0.14s,
+			transform 0.14s,
+			box-shadow 0.14s;
 	}
 
 	.model-provider-card:hover {

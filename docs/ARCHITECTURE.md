@@ -166,6 +166,13 @@ sequenceDiagram
 
 ## 模块边界
 
+### 网络请求与内置转发
+
+- LLM、模型列表、连接测试与搜索统一经 `platformFetch` 发出，调用方只传真实端点。
+- Web 优先请求同源 `/llm-proxy/?url=<编码后的目标>`，由 Vite dev/preview 中间件转发；遇到网络错误、5xx 或 HTML fallback 时取消该响应并直接请求原 URL。已返回的响应体（含 SSE 流）不读取、不重放。
+- Tauri 固定使用 `tauri-plugin-http`，不经过 WebView CORS；旧 `/llm-proxy/...` 配置在归一化时还原为绝对地址，废弃的转发开关字段被剥离。
+- API Key 只放请求头，不进入转发 URL 或日志。
+
 ### 远程数据同步（server 文件夹 + SyncService）
 
 - 服务端：`server/index.mjs`（零依赖 Node）——`/api/health` 连接测试、
@@ -304,9 +311,7 @@ Chat Completions API 的 `messages` 数组。
 
 ### 流式输出
 
-- 设置「流式输出」开启后，请求带 `stream: true` + `stream_options.include_usage`；
-  OpenAI 兼容客户端按 SSE 逐块解析 content / reasoning / tool_calls / usage，
-  通过 `onDelta` 实时回调增量文本，对话区边生成边显示（完成后落快照）。
+- 设置「流式输出」开启后，各协议使用自身流式参数与 SSE 事件（OpenAI `stream_options`、Anthropic `message_*` / `content_block_*`、Responses `response.*`、Gemini `streamGenerateContent?alt=sse`），统一通过 `onDelta` 实时回调增量文本，完成后落快照。
 - 端点忽略 stream 参数返回完整 JSON 时自动降级为非流式解析；demo 模式不流式（一次性返回）。
 - 解析容错：content 兼容字符串与多段数组（`[{type:'text',text:'…'}]`）；响应结构完整但
   正文为空（仅思考 / 命中长度上限 / 模型没说话）按空回复处理并保留思考，不再误报
@@ -341,7 +346,7 @@ flowchart LR
   （前端以工具气泡展示），随快照持久化并持续进入后续上下文——AI 能长期记得自己改过什么。
 - 最大轮数（默认 4）防死循环；工具失败以错误文本回馈模型继续尝试，而不是中断。
 - 设置项「允许 AI 自主修改状态」默认开启；关闭时退化为纯文本对话。
-- 工具调用与 `tool` 结果只是循环内的临时消息，绝不落成用户可见快照。
+- 工具调用与 `tool` 结果在循环内按协议传输；已完成回合随 assistant 快照保存为协议元数据，界面仍只展示工具分段。
 
 ### 决策模型状态补执行（TypeSafe Jev / System One）
 
@@ -378,9 +383,10 @@ flowchart LR
 
 ## AI 思考过程
 
-- OpenAI 兼容响应中的 `reasoning_content` / `reasoning` 字段解析为 `LlmChatResult.thinking`，
-  随 assistant 消息存入快照（`ChatMessageView.thinking`），对话中默认收起、点击「思考过程」展开。
-- 思考内容只用于展示，绝不随请求回传（序列化时仅发送最终 content 与工具调用）。
+- 模型服务可选 OpenAI Chat Completions、Anthropic Messages、OpenAI Responses、Gemini Native 四种协议，由 `createLlmClient` 分发；连接测试与模型列表使用相同协议。
+- 思考文本用于展示并存入快照；签名、redacted thinking、加密 reasoning 与 thoughtSignature 存入 `reasoningDetails`，工具附加元数据存入 `ToolCall.providerMetadata`。
+- 历史重放按目标协议过滤：普通 OpenAI 默认不回传无签名思考，DeepSeek 使用 `reasoning_content`，Ollama 使用 `reasoning`；Anthropic 仅回传签名或 redacted thinking，Responses 仅回传加密 reasoning item，Gemini 仅回传带 `thoughtSignature` 的 part。
+- `toolTurns` 保存最终回复前已完成配对的 assistant/tool 消息；缺失结果、id 不匹配或旧存档残缺元数据不会作为已完成调用注入。旧展示段仍回退为系统工具反馈。
 
 ## 错误处理约定
 

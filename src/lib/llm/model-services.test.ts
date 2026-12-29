@@ -160,8 +160,8 @@ describe('normalizeModelService', () => {
 		expect(service.providerId).toBe('custom');
 	});
 
-	it('useProxy 仅在开启时写入，缺省不落字段', () => {
-		const relay = normalizeModelService({
+	it('旧转发字段被剥离，协议缺省为 openai-chat', () => {
+		const service = normalizeModelService({
 			label: 'OpenCode',
 			provider: 'openai-compatible',
 			providerId: 'opencode-go',
@@ -169,21 +169,59 @@ describe('normalizeModelService', () => {
 			useProxy: true,
 			apiKey: 'k',
 			models: [{ model: 'kimi-k2.6' }]
-		});
-		expect(relay.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(relay.useProxy).toBe(true);
-		const direct = normalizeModelService({
-			label: 'DeepSeek',
-			provider: 'openai-compatible',
-			providerId: 'deepseek',
-			baseUrl: 'https://api.deepseek.com/v1',
-			apiKey: 'k',
-			models: [{ model: 'deepseek-v4-flash' }]
-		});
-		expect(direct.useProxy).toBeUndefined();
+		} as never);
+		expect(service.baseUrl).toBe('https://opencode.ai/zen/go/v1');
+		expect(service.protocol).toBe('openai-chat');
+		expect(service).not.toHaveProperty('useProxy');
 	});
 
-	it('旧草稿把通道藏在 baseUrl 前缀里，归一化时搬到 useProxy', () => {
+	it.each([
+		[
+			'anthropic',
+			'https://api.anthropic.com/v1',
+			undefined,
+			'anthropic-messages',
+			'https://api.anthropic.com/v1'
+		],
+		[
+			'google',
+			'https://generativelanguage.googleapis.com/v1beta/openai',
+			undefined,
+			'gemini-native',
+			'https://generativelanguage.googleapis.com/v1beta'
+		],
+		[
+			'google',
+			'https://example.com/v1beta/openai',
+			'openai-chat',
+			'openai-chat',
+			'https://example.com/v1beta/openai'
+		],
+		[
+			'deepseek',
+			'https://api.deepseek.com/v1',
+			undefined,
+			'openai-chat',
+			'https://api.deepseek.com/v1'
+		]
+	] as const)(
+		'旧 %s 服务迁移协议 %s',
+		(providerId, baseUrl, protocol, expectedProtocol, expectedUrl) => {
+			const service = normalizeModelService({
+				label: 'legacy',
+				provider: 'openai-compatible',
+				providerId,
+				baseUrl,
+				protocol,
+				apiKey: 'k',
+				models: [{ model: 'm' }]
+			});
+			expect(service.protocol).toBe(expectedProtocol);
+			expect(service.baseUrl).toBe(expectedUrl);
+		}
+	);
+
+	it('旧草稿把通道藏在 baseUrl 前缀里，归一化时升级为绝对地址', () => {
 		const upgraded = normalizeModelService({
 			label: 'OpenCode',
 			provider: 'openai-compatible',
@@ -193,7 +231,7 @@ describe('normalizeModelService', () => {
 			models: [{ model: 'kimi-k2.6' }]
 		});
 		expect(upgraded.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(upgraded.useProxy).toBe(true);
+		expect(upgraded).not.toHaveProperty('useProxy');
 	});
 });
 
@@ -223,11 +261,10 @@ describe('resolveServiceConfig', () => {
 		expect(resolved.model).toBe('kimi-k3');
 		expect(resolved.modelContextWindow).toBe(128_000);
 		expect(resolved.maxTokens).toBe(1024);
-		// 通道跟着服务走：服务没开就不因主配置开着而误转发。
-		expect(resolved.useProxy).toBe(false);
+		expect(resolved.protocol).toBe('openai-chat');
 	});
 
-	it('服务标记了通道时按服务地址走内置转发', () => {
+	it('服务协议覆盖主配置协议', () => {
 		const config = {
 			...BASE,
 			modelServices: [
@@ -235,7 +272,7 @@ describe('resolveServiceConfig', () => {
 					id: 'go',
 					providerId: 'opencode-go',
 					baseUrl: 'https://opencode.ai/zen/go/v1',
-					useProxy: true,
+					protocol: 'anthropic-messages',
 					apiKey: 'k',
 					models: [{ id: 'm', model: 'kimi-k2.6' }]
 				})
@@ -245,7 +282,7 @@ describe('resolveServiceConfig', () => {
 		};
 		const resolved = resolveServiceConfig(config);
 		expect(resolved.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(resolved.useProxy).toBe(true);
+		expect(resolved.protocol).toBe('anthropic-messages');
 	});
 
 	it('模型条目缺省时用服务第一条；上下文字段缺省时默认 256k', () => {
@@ -333,7 +370,7 @@ describe('ensureModelServiceBindings', () => {
 		});
 		const upgraded = migrated.modelServices![0]!;
 		expect(upgraded.baseUrl).toBe('https://opencode.ai/zen/go/v1');
-		expect(upgraded.useProxy).toBe(true);
+		expect(upgraded).not.toHaveProperty('useProxy');
 		// 未命中旧格式的服务保持原样。
 		expect(
 			ensureModelServiceBindings({ ...BASE, modelServices: [service()] }).modelServices![0]!.baseUrl

@@ -170,8 +170,14 @@ export interface ChatMessageView {
 	timestamp: number;
 	/** 消息产生时的世界时间（供上下文标注，如「（周一 09:00）」）。 */
 	worldTime?: WorldTime;
-	/** 模型的思考过程（reasoning_content / reasoning），仅展示不发送。 */
+	/** 模型的思考过程（reasoning_content / reasoning）。 */
 	thinking?: string;
+	/** 协议回放用的未清洗正文；展示仍使用 content。 */
+	protocolContent?: string;
+	/** 提供商返回的结构化思考元数据（签名、加密内容等）。 */
+	reasoningDetails?: unknown[];
+	/** 最终回复之前已完成回传的 assistant/tool 消息，按原顺序重放。 */
+	toolTurns?: import('../llm/types').ChatMessage[];
 	/**
 	 * AI 一轮回复的分段内容（思考 / 正文 / 工具调用按序排列）。
 	 * 存在时气泡按段渲染；旧数据无此字段时回退到 thinking + content。
@@ -197,6 +203,9 @@ export type SnapshotDelta =
 			content: string;
 			worldTime?: WorldTime;
 			thinking?: string;
+			protocolContent?: string;
+			reasoningDetails?: unknown[];
+			toolTurns?: import('../llm/types').ChatMessage[];
 			segments?: MessageSegment[];
 			skipContext?: boolean;
 	  }

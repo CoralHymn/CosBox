@@ -87,6 +87,22 @@ describe('ChatService', () => {
 		).rejects.toThrow('模型挂了');
 	});
 
+	it('协议正文保留原文，展示正文继续清洗时间标注', async () => {
+		const client: LlmClient = {
+			chat: vi.fn(async () => ({
+				content: '【世界时间：周一 12:00】\n  我们到了  ',
+				toolCalls: []
+			}))
+		};
+		const service = new ChatService(client);
+		const result = await service.generateReply(
+			{ state: createInitialState(), conversation: [], worldInfo: [] },
+			config
+		);
+		expect(result.reply).toBe('我们到了');
+		expect(result.protocolContent).toBe('【世界时间：周一 12:00】\n  我们到了  ');
+	});
+
 	it('清洗模型回复中误输出的时间标注', async () => {
 		const client: LlmClient = {
 			chat: vi.fn(async () => ({
@@ -1003,7 +1019,9 @@ describe('ChatService', () => {
 			}
 		);
 		const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
-		expect(url).toBe('https://decision.example.com/v1/systemone');
+		const requestUrl = new URL(url, 'http://localhost');
+		expect(requestUrl.pathname).toBe('/llm-proxy/');
+		expect(requestUrl.searchParams.get('url')).toBe('https://decision.example.com/v1/systemone');
 		expect((init.headers as Record<string, string>).Authorization).toBe('Bearer ts-custom');
 		const body = JSON.parse(init.body as string) as { model: string };
 		expect(body.model).toBe('jev-custom');
