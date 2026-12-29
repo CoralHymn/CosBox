@@ -38,6 +38,29 @@ jobs:
 
       - run: npm run build
 
+  web-production:
+    name: 更新 Web 生产分支
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: web-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 创建或更新 production 分支
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git push --force origin "${RELEASE_SHA}:refs/heads/production"
+          echo "production 已指向 ${GITHUB_REF_NAME} (${RELEASE_SHA})"
+
   windows:
     name: Windows 安装包
     needs: verify
