@@ -74,7 +74,7 @@ adb reverse tcp:1420 tcp:1420
 
 ### 版本号
 
-SemVer（xyz）。当前 `0.1.1`（测试版）。升级时四处保持一致：
+SemVer（xyz）。当前 `0.1.4`（测试版）。升级时四处保持一致：
 
 - `package.json` → `version`
 - `src-tauri/Cargo.toml` → `[package] version`
@@ -153,15 +153,15 @@ Release 同时是分发与自动更新渠道。流水线会上传安装包、upd
 ```bash
 # 1. 先把四处版本号改成同一个 x.y.z（见上）
 # 2. 提交后打 tag 并推送
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.4
+git push origin v0.1.4
 ```
 
 到 Actions 页面确认工作流成功，Releases 页面会出现对应版本。失败时在该次
 run 页面点「Re-run all jobs」重试即可（同名附件会被覆盖）。Windows 与 Android
 都成功才会创建 Release；任一构建失败都不会发布。
 
-预发布后缀（如 `v0.1.0-beta.1`）会被校验拒绝：Windows 的 MSI/WiX 不接受
+预发布后缀（如 `v0.1.4-beta.1`）会被校验拒绝：Windows 的 MSI/WiX 不接受
 这种版本号。
 
 ### 必需的仓库 Secrets

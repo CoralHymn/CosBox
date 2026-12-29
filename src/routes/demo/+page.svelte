@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-	<title>CosBox 0.1.3 · 交互演示</title>
+	<title>CosBox 0.1.4 · 交互演示</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
