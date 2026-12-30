@@ -10,6 +10,7 @@
 		WorldInfoEntry
 	} from '../lib/core/types';
 	import { formatWorldTime } from '../lib/core/state';
+	import { clonePlain } from '../lib/core/clone';
 	import {
 		buildBaseSystemPrompt,
 		buildContext,
@@ -96,7 +97,17 @@
 		isWardrobeItemHidden,
 		stateSummaryOptionsFor
 	} from '../lib/platform/edition';
-	import { isTauri } from '../lib/platform/updater';
+	import { isDesktopTauri, isTauri } from '../lib/platform/updater';
+	import {
+		focusMainWindow,
+		isMiniChatWindow,
+		openMiniChatWindow
+	} from '../lib/platform/mini-chat-window';
+	import {
+		createWindowSync,
+		type WindowSync,
+		type WindowSyncMessage
+	} from '../lib/platform/window-sync';
 	import { createHistoryBackSync } from '../lib/platform/back-nav';
 	import { hasStorageInitializationMarker, markStorageInitialized } from '../lib/platform/storage';
 	import { validateSnapshotGraph } from '../lib/core/snapshot';
@@ -169,6 +180,7 @@
 	import Icon from '../lib/components/Icon.svelte';
 	import ImportExportPanel from '../lib/components/ImportExportPanel.svelte';
 	import Inspector from '../lib/components/Inspector.svelte';
+	import MiniChatWindow from '../lib/components/MiniChatWindow.svelte';
 	import LocationsPanel from '../lib/components/LocationsPanel.svelte';
 	import MemoryPanel from '../lib/components/MemoryPanel.svelte';
 	import MonitorPanel from '../lib/components/MonitorPanel.svelte';
@@ -255,7 +267,8 @@
 	 * Tauri 桌面版（非 Android WebView）：渲染自定义标题栏（窗口控制 + 工作区切换器）；
 	 * Web 桌面保留顶部状态栏 .header。
 	 */
-	const tauriDesktop = isTauri() && !navigator.userAgent.includes('Android');
+	const tauriDesktop = isDesktopTauri();
+	const miniWindow = isMiniChatWindow();
 	/** 首访示例与导览仅限浏览器 WebUI；所有 Tauri 环境均不播种、不引导、不展示演示 Dock/Cue。 */
 	const demoFeaturesEnabled = demoFeaturesEnabledForRuntime(isTauri());
 	/** 是否处于移动端视口（≤768px）：决定是否渲染移动端外壳。 */
@@ -418,6 +431,21 @@
 	let streamingPhase = $state<string | null>(null);
 	/** 最近一次生成错误；在消息流内显示并提供重试。 */
 	let generationError = $state<string | null>(null);
+	/** Another webview owns the active generation for this workspace. */
+	let remoteStream = $state<{
+		ownerId: string;
+		segments: MessageSegment[];
+		phase: string | null;
+		error: string | null;
+	} | null>(null);
+	let windowSync: WindowSync | null = null;
+	let applyingRemoteState = false;
+	const chatBusy = $derived(busy || remoteStream !== null);
+	const visibleStreamingSegments = $derived(
+		busy ? streamingSegments : (remoteStream?.segments ?? null)
+	);
+	const visibleStreamingPhase = $derived(busy ? streamingPhase : (remoteStream?.phase ?? null));
+	const visibleGenerationError = $derived(generationError ?? remoteStream?.error ?? null);
 	/** 当前生成任务的取消控制器（发送按钮在 busy 时变为「停止」）。 */
 	let abortController: AbortController | null = null;
 	/** 最近消息日志：从最近一次用户发言开始实时记录，再次发言时重置。 */
@@ -1358,6 +1386,12 @@
 	/** 全局命令面板快捷键：Ctrl/⌘+K 打开/关闭。 */
 	onMount(() => {
 		const onKeydown = (event: KeyboardEvent): void => {
+			if (miniWindow) return;
+			if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'm') {
+				event.preventDefault();
+				void openMiniChatWindow().catch((err) => toasts.error(err));
+				return;
+			}
 			if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
 				event.preventDefault();
 				toggleCommandPalette();
@@ -1386,6 +1420,99 @@
 		const current = workspaces.getById(currentWorkspaceId ?? '');
 		currentWorkspaceName = current?.name ?? '';
 	}
+
+	function publishWindowStream(phase: string | null = streamingPhase): void {
+		if (windowSync === null || !busy) return;
+		windowSync.publish({
+			type: 'stream-state',
+			workspaceId: scope.get(),
+			segments: clonePlain(streamingSegments ?? []),
+			phase,
+			error: generationError
+		});
+	}
+
+	async function reloadRemoteSnapshot(): Promise<void> {
+		applyingRemoteState = true;
+		try {
+			await Promise.all([
+				manager.reload(),
+				worldInfo.init(),
+				memoryStore.load(),
+				workspaces.load(),
+				settings.load()
+			]);
+			refreshWorkspaceList();
+			updateWorkspaceSummary();
+		} finally {
+			applyingRemoteState = false;
+		}
+	}
+
+	function handleWindowSyncMessage(message: WindowSyncMessage): void {
+		if (message.sender === windowSync?.id || !entered) return;
+		if (message.type === 'hello') {
+			windowSync?.publish({ type: 'workspace', workspaceId: scope.get() });
+			if (chatBusy) {
+				windowSync?.publish({ type: 'stream-start', workspaceId: scope.get() });
+				publishWindowStream();
+			}
+			return;
+		}
+		if (message.type === 'stop-request') {
+			if (message.ownerId === windowSync?.id) handleStop();
+			return;
+		}
+		if (message.type === 'workspace') {
+			if (message.workspaceId !== currentWorkspaceId) {
+				void (async () => {
+					await workspaces.load();
+					refreshWorkspaceList();
+					await handleEnterWorkspace(message.workspaceId, false);
+				})();
+			}
+			return;
+		}
+		if (message.workspaceId !== scope.get()) return;
+		if (message.type === 'snapshot') {
+			void reloadRemoteSnapshot();
+			return;
+		}
+		if (message.type === 'stream-start') {
+			remoteStream = { ownerId: message.sender, segments: [], phase: null, error: null };
+			return;
+		}
+		if (message.type === 'stream-state') {
+			remoteStream = {
+				ownerId: message.sender,
+				segments: message.segments,
+				phase: message.phase,
+				error: message.error
+			};
+			return;
+		}
+		if (message.type === 'stream-end' && remoteStream?.ownerId === message.sender) {
+			remoteStream = null;
+			void reloadRemoteSnapshot();
+		}
+	}
+
+	function startWindowSync(): void {
+		if (!tauriDesktop || windowSync !== null) return;
+		windowSync = createWindowSync(miniWindow ? 'mini' : 'main', handleWindowSyncMessage);
+		const beforeUnload = (): void => {
+			if (chatBusy) windowSync?.publish({ type: 'stream-end', workspaceId: scope.get() });
+		};
+		window.addEventListener('beforeunload', beforeUnload);
+		windowSyncDisposers.push(() => window.removeEventListener('beforeunload', beforeUnload));
+	}
+
+	const windowSyncDisposers: Array<() => void> = [];
+	onMount(() => () => {
+		for (const dispose of windowSyncDisposers) dispose();
+		windowSync?.dispose();
+		windowSync = null;
+	});
 
 	/** 切换工作区后由 service 触发的宿主重载：stores、瞬态、同步全部复位。 */
 	async function reloadStoresAfterSwitch(): Promise<void> {
@@ -1541,9 +1668,22 @@
 			session.subscribe(() => {
 				syncService.notifyChanged();
 				updateWorkspaceSummary();
+				if (!applyingRemoteState) {
+					windowSync?.publish({ type: 'snapshot', workspaceId: scope.get() });
+				}
 			});
-			worldInfo.subscribe(() => syncService.notifyChanged());
-			settings.subscribe(() => syncService.notifyChanged());
+			worldInfo.subscribe(() => {
+				syncService.notifyChanged();
+				if (!applyingRemoteState) {
+					windowSync?.publish({ type: 'snapshot', workspaceId: scope.get() });
+				}
+			});
+			settings.subscribe(() => {
+				syncService.notifyChanged();
+				if (!applyingRemoteState) {
+					windowSync?.publish({ type: 'snapshot', workspaceId: scope.get() });
+				}
+			});
 		} catch (err) {
 			toasts.error(err);
 			if (!storageReady) {
@@ -1560,6 +1700,7 @@
 			}
 		} finally {
 			booted = true;
+			startWindowSync();
 		}
 	});
 
@@ -1580,11 +1721,12 @@
 	}
 
 	async function handleSend(content: string, options: { search: boolean }): Promise<void> {
-		if (busy) {
+		if (chatBusy) {
 			return;
 		}
 		busy = true;
 		generationError = null;
+		remoteStream = null;
 		let searchResults: SearchResult[] | undefined;
 		try {
 			const command = parseSlashCommand(content);
@@ -1601,6 +1743,7 @@
 				return;
 			}
 			// 普通发言：重置最近日志，从本条用户发言开始实时记录。
+			windowSync?.publish({ type: 'stream-start', workspaceId: scope.get() });
 			recentLog = `[用户] ${content}`;
 			if (options.search) {
 				searching = true;
@@ -1619,6 +1762,7 @@
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
 			if (abortController?.signal.aborted !== true) {
 				generationError = err instanceof Error ? err.message : String(err);
+				publishWindowStream();
 				toasts.error(err);
 			}
 		} finally {
@@ -1627,15 +1771,20 @@
 			abortController = null;
 			busy = false;
 			searching = false;
+			windowSync?.publish({ type: 'stream-end', workspaceId: scope.get() });
 		}
 	}
 
-	/** 打断生成：中止当前请求；busy 时发送按钮变为「停止」。 */
+	/** 打断本地生成，或把停止请求转发给拥有当前流式任务的原生窗口。 */
 	function handleStop(): void {
 		if (!busy) {
+			if (remoteStream !== null && windowSync !== null) {
+				windowSync.publish({ type: 'stop-request', ownerId: remoteStream.ownerId });
+			}
 			return;
 		}
 		abortController?.abort();
+		windowSync?.publish({ type: 'stream-end', workspaceId: scope.get() });
 		streamingSegments = null;
 		streamingPhase = null;
 		generationError = null;
@@ -1709,6 +1858,8 @@
 		streamedAny = false;
 		streamingSegments = [];
 		generationError = null;
+		windowSync?.publish({ type: 'stream-start', workspaceId: scope.get() });
+		publishWindowStream();
 		const turnStartAt = Date.now();
 		let turnRetries = 0;
 		let turnFallbacks = 0;
@@ -1773,10 +1924,12 @@
 					if (!streamedAny) recentLog += '\n\n[角色] ';
 					recentLog += delta;
 					streamedAny = true;
+					publishWindowStream();
 				},
 				onThinkingDelta: (delta) => {
 					// 思考增量实时展示（流式气泡的工作过程区），让用户知道 AI 正在思考。
 					streamingSegments = appendStreamThinking(streamingSegments ?? [], delta);
+					publishWindowStream();
 				},
 				onToolStart: (call: ToolCall) => {
 					// 工具开始执行：气泡里立即出现「工具调用中」，避免长时间无反馈。
@@ -1791,16 +1944,20 @@
 							status: 'running'
 						}
 					];
+					publishWindowStream();
 				},
 				onToolResult: (result: ExecutedToolCall) => {
 					streamingSegments = markStreamToolResult(streamingSegments ?? [], result);
+					publishWindowStream();
 				},
 				onRestart: () => {
 					// 思考循环中断重启：首次请求已流式输出的内容不会落库，清空草稿保持一致。
 					streamingSegments = [];
+					publishWindowStream();
 				},
 				onPhase: (label) => {
 					streamingPhase = label;
+					publishWindowStream(label);
 				},
 				onMetric: (name) => {
 					metrics.record(name);
@@ -1999,7 +2156,7 @@
 
 	/** 消息重试（用户气泡）：回溯到该条用户消息并重新生成其回复；旧分支保留为备选。 */
 	async function handleRetry(messageId: string): Promise<void> {
-		if (busy) {
+		if (chatBusy) {
 			return;
 		}
 		const index = session.conversation.findIndex((message) => message.id === messageId);
@@ -2019,6 +2176,7 @@
 			// 用户主动停止：请求按 AbortError 结束，不弹错误提示。
 			if (abortController?.signal.aborted !== true) {
 				generationError = err instanceof Error ? err.message : String(err);
+				publishWindowStream();
 				toasts.error(err);
 			}
 		} finally {
@@ -2031,7 +2189,7 @@
 
 	/** 手动状态补执行：把指定 assistant 消息的那一轮交给决策模型判断并补执行工具。 */
 	async function handleConfirmState(messageId: string): Promise<void> {
-		if (busy || settings.config.allowAiStateTools !== true) {
+		if (chatBusy || settings.config.allowAiStateTools !== true) {
 			return;
 		}
 		const index = session.conversation.findIndex((message) => message.id === messageId);
@@ -2104,7 +2262,7 @@
 
 	/** 从消息气泡下方快速切换分支（< >）。 */
 	async function handleSwitchBranch(tipId: string): Promise<void> {
-		if (busy) {
+		if (chatBusy) {
 			return;
 		}
 		try {
@@ -2118,7 +2276,7 @@
 
 	/** 手动压缩：立即把早期对话总结为摘要，供下次请求使用。 */
 	async function handleCompactNow(): Promise<void> {
-		if (busy || compacting) {
+		if (chatBusy || compacting) {
 			return;
 		}
 		compacting = true;
@@ -2526,7 +2684,7 @@
 
 	/** 演示：点一句剧本，走一步并重播状态高亮。 */
 	async function handleDemoPick(text: string): Promise<void> {
-		if (busy || demoAutoRunning) {
+		if (chatBusy || demoAutoRunning) {
 			return;
 		}
 		await handleSend(text, { search: false });
@@ -2536,7 +2694,7 @@
 
 	/** 演示：自动跑完剩余剧本，最后切到版本页。 */
 	async function handleDemoAuto(): Promise<void> {
-		if (busy || demoAutoRunning) {
+		if (chatBusy || demoAutoRunning) {
 			return;
 		}
 		demoAutoRunning = true;
@@ -2982,7 +3140,7 @@
 	}
 
 	/** 进入/切换工作区：切换成功后进入主界面。 */
-	async function handleEnterWorkspace(id: string): Promise<void> {
+	async function handleEnterWorkspace(id: string, announce = true): Promise<void> {
 		if (switchingWorkspace) {
 			return;
 		}
@@ -3002,6 +3160,7 @@
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
+			if (announce) windowSync?.publish({ type: 'workspace', workspaceId: id });
 		} catch (err) {
 			toasts.error(err);
 		} finally {
@@ -3046,6 +3205,7 @@
 			if (!isMobile) {
 				inspectorTab = 'state';
 			}
+			windowSync?.publish({ type: 'workspace', workspaceId: meta.id });
 			toasts.success(`工作区「${meta.name}」已创建`);
 		} catch (err) {
 			toasts.error(err);
@@ -3610,50 +3770,55 @@
 	/>
 {/snippet}
 
+{#snippet chatPanel(compact = false)}
+	<ChatPanel
+		conversation={session.conversation}
+		characterState={session.state}
+		{assistantName}
+		busy={chatBusy}
+		{searchSupported}
+		{searching}
+		developerMode={settings.developerMode}
+		{debugPrompt}
+		decisionDebug={lastDecisionDebug}
+		onPreview={(draft) => handlePreview(draft)}
+		onSend={(content, options) => void handleSend(content, options)}
+		onEditMessage={(id, content) => handleEditMessage(id, content)}
+		{recentLog}
+		onExportLog={() => handleExportLog()}
+		streamingSegments={visibleStreamingSegments}
+		streamingPhase={visibleStreamingPhase}
+		generationError={visibleGenerationError}
+		branches={session.branches}
+		snapshots={session.snapshots}
+		headId={session.headId}
+		allowStateTools={settings.config.allowAiStateTools === true}
+		onRetry={(id) => handleRetry(id)}
+		onConfirmState={(id) => handleConfirmState(id)}
+		onOpenStateEditor={() => openTab('state')}
+		onSwitchBranch={(tipId) => handleSwitchBranch(tipId)}
+		onStop={() => handleStop()}
+		demo={demoDockModel}
+		mobile={compact ? false : isMobile}
+		{compact}
+		onOpenStateSheet={() => {
+			inspectorTab = 'state';
+			mobileInspectorOpen = true;
+		}}
+		onAdvanceTime={async (minutes: number) => {
+			await handleAdvance(minutes);
+			toasts.success(`世界时间推进 ${minutes} 分钟`);
+		}}
+		onNotify={(message: string) => toasts.push('info', message)}
+		modelOptions={modelPickerOptions}
+		modelValue={activeModelOption?.value ?? ''}
+		onSelectModel={(value: string) => void handleAgentModelChange(value)}
+	/>
+{/snippet}
+
 {#snippet mainPanels()}
 	{#if tab === 'chat'}
-		<ChatPanel
-			conversation={session.conversation}
-			characterState={session.state}
-			{assistantName}
-			{busy}
-			{searchSupported}
-			{searching}
-			developerMode={settings.developerMode}
-			{debugPrompt}
-			decisionDebug={lastDecisionDebug}
-			onPreview={handlePreview}
-			onSend={handleSend}
-			onEditMessage={handleEditMessage}
-			{recentLog}
-			onExportLog={handleExportLog}
-			{streamingSegments}
-			{streamingPhase}
-			{generationError}
-			branches={session.branches}
-			snapshots={session.snapshots}
-			headId={session.headId}
-			allowStateTools={settings.config.allowAiStateTools === true}
-			onRetry={handleRetry}
-			onConfirmState={handleConfirmState}
-			onOpenStateEditor={() => openTab('state')}
-			onSwitchBranch={handleSwitchBranch}
-			onStop={handleStop}
-			demo={demoDockModel}
-			mobile={isMobile}
-			onOpenStateSheet={() => {
-				inspectorTab = 'state';
-				mobileInspectorOpen = true;
-			}}
-			onAdvanceTime={async (minutes) => {
-				await handleAdvance(minutes);
-				toasts.success(`世界时间推进 ${minutes} 分钟`);
-			}}
-			onNotify={(message) => toasts.push('info', message)}
-			modelOptions={modelPickerOptions}
-			modelValue={activeModelOption?.value ?? ''}
-			onSelectModel={(value) => void handleAgentModelChange(value)}
-		/>
+		{@render chatPanel()}
 	{:else if tab === 'character'}
 		<CharacterProfilePanel
 			profile={settings.profile}
@@ -3747,48 +3912,7 @@
 			{importReport}
 		/>
 	{:else}
-		<ChatPanel
-			conversation={session.conversation}
-			characterState={session.state}
-			{assistantName}
-			{busy}
-			{searchSupported}
-			{searching}
-			developerMode={settings.developerMode}
-			{debugPrompt}
-			decisionDebug={lastDecisionDebug}
-			onPreview={handlePreview}
-			onSend={handleSend}
-			onEditMessage={handleEditMessage}
-			{recentLog}
-			onExportLog={handleExportLog}
-			{streamingSegments}
-			{streamingPhase}
-			{generationError}
-			branches={session.branches}
-			snapshots={session.snapshots}
-			headId={session.headId}
-			allowStateTools={settings.config.allowAiStateTools === true}
-			onRetry={handleRetry}
-			onConfirmState={handleConfirmState}
-			onOpenStateEditor={() => openTab('state')}
-			onSwitchBranch={handleSwitchBranch}
-			onStop={handleStop}
-			demo={demoDockModel}
-			mobile={isMobile}
-			onOpenStateSheet={() => {
-				inspectorTab = 'state';
-				mobileInspectorOpen = true;
-			}}
-			onAdvanceTime={async (minutes) => {
-				await handleAdvance(minutes);
-				toasts.success(`世界时间推进 ${minutes} 分钟`);
-			}}
-			onNotify={(message) => toasts.push('info', message)}
-			modelOptions={modelPickerOptions}
-			modelValue={activeModelOption?.value ?? ''}
-			onSelectModel={(value) => void handleAgentModelChange(value)}
-		/>
+		{@render chatPanel()}
 	{/if}
 {/snippet}
 
@@ -3811,407 +3935,437 @@
 
 <div
 	class="app"
+	class:mini-window-mode={miniWindow}
 	class:titlebar-mode={tauriDesktop}
 	class:settings-open={settingsOpen && !isMobile}
 	class:demo-opening={guidedVisible && guidedPhase === 'opening'}
 	class:demo-director={guidedVisible && guidedPhase === 'guided'}
 	style:--director-zoom={guidedStep === 2 ? 1.008 : 1}
 >
-	{#if demoFeaturesEnabled && tourIndex !== null && demoTourSteps[tourIndex] !== undefined}
-		{#key tourIndex}
-			<DemoTour
-				steps={demoTourSteps}
-				index={tourIndex}
-				onNext={handleTourNext}
-				onPrev={handleTourPrev}
-				onSkip={handleTourFinish}
-			/>
-		{/key}
-	{/if}
-	<!-- 主题背景图图层：图片与透明度由 JS 直接设置，不走 CSS 变量
-	     （超长 data URL 存 CSS 变量在部分浏览器会解析失败）。 -->
-	<div class="theme-backdrop" aria-hidden="true"></div>
-	{#if tauriDesktop}
-		<Titlebar
-			workspaces={workspaceList}
-			{currentWorkspaceId}
-			timeText={formatWorldTime(session.state.schedule.time)}
-			{providerLabel}
-			snapshotCount={session.snapshots.length}
-			{busy}
-			{sidebarOpen}
-			onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
-			{inspectorOpen}
-			{showInspectorToggle}
-			onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
-			controlsPosition={settings.theme.windowControlsPosition ?? 'right'}
-			controlsStyle={settings.theme.windowControlsStyle ?? 'classic'}
-		/>
-	{/if}
-	{#if entered && !tauriDesktop && !isMobile}
-		<header class="header">
-			<div class="brand">
-				<img class="brand-mark" src="/cosbox-mark.svg" alt="" width="32" height="32" />
-				<span>CosBox</span>
-			</div>
-			<button
-				class="btn-ghost header-icon"
-				class:active={sidebarOpen}
-				type="button"
-				title="展开/收起左侧工作区侧栏"
-				aria-label="切换工作区侧栏"
-				aria-pressed={sidebarOpen}
-				onclick={() => (sidebarOpen = !sidebarOpen)}
+	{#if miniWindow}
+		{#if booted && entered}
+			<MiniChatWindow
+				workspaceName={currentWorkspaceName}
+				busy={chatBusy}
+				onSelectConversation={() => openWorkspaceModal(false)}
+				onNewConversation={() => openWorkspaceModal(true)}
+				onOpenMain={() => {
+					void focusMainWindow().catch((err) => toasts.error(err));
+				}}
 			>
-				<Icon name="sidebar-left" size={17} />
-			</button>
-			<div class="header-spacer"></div>
-			<span class="chip"
-				><span class="dot"></span>{formatWorldTime(session.state.schedule.time)}</span
-			>
-			<span class="chip ok"><span class="dot"></span>{providerLabel}</span>
-			<span class="chip"><span class="dot"></span>{session.snapshots.length} 快照</span>
-			{#if busy}
-				<span class="chip busy"><span class="dot"></span>思考中…</span>
-			{/if}
-			{#if showInspectorToggle}
-				<button
-					class="btn-ghost header-icon"
-					class:active={inspectorOpen}
-					type="button"
-					title="切换右侧状态检视器"
-					aria-label="切换检视器"
-					aria-pressed={inspectorOpen}
-					onclick={() => (inspectorOpen = !inspectorOpen)}
-				>
-					<Icon name="sidebar" size={16} />
-				</button>
-			{/if}
-		</header>
-	{/if}
-
-	{#if !booted || !entered}
-		<div class="body landing">
-			<main class="content full">
-				{#if storageRecoveryRequired}
-					<div class="panel" role="alert">
-						<h3>需要恢复工作区</h3>
-						<p class="empty-hint">{storageRecoveryMessage}</p>
-						<div class="row-actions">
-							<button
-								class="btn btn-primary"
-								onclick={() => recoveryInput?.click()}
-								disabled={!storageReady}
-							>
-								选择 .cbox 备份
-							</button>
-							<button class="btn" onclick={() => window.location.reload()}>重新检查</button>
-							<input
-								bind:this={recoveryInput}
-								type="file"
-								accept=".cbox"
-								style="display: none;"
-								onchange={(event) => {
-									const file = (event.currentTarget as HTMLInputElement).files?.[0];
-									if (file) void handleImportAsNewWorkspace(file);
-								}}
-							/>
-						</div>
-					</div>
-				{:else}
+				{@render chatPanel(true)}
+			</MiniChatWindow>
+		{:else}
+			<div class="body landing">
+				<main class="content full">
 					<div class="panel">
 						<p class="empty-hint">
-							{!booted ? '正在加载本地数据库…' : '正在进入工作区…'}
+							{storageRecoveryRequired ? storageRecoveryMessage : '正在加载本地数据库…'}
 						</p>
 					</div>
-				{/if}
-			</main>
-		</div>
-	{:else if isMobile}
-		<div class="mp-stack">
-			{#if mobilePushedPage === 'chat'}
-				<div class="mp-push-page" data-mobile-page="chat">
-					<header class="mp-header mp-chat-header">
-						<button
-							type="button"
-							class="mp-back-btn"
-							aria-label="返回对话"
-							onclick={closeMobileChat}
-						>
-							‹ 对话
-						</button>
-						<div class="mp-chat-head-center">
-							<div class="mp-header-title mp-chat-head-title">{currentWorkspaceName}</div>
-							<div class="mp-header-sub">
-								{assistantName} · {formatWorldTime(session.state.schedule.time)}{#if busy}
-									· 生成中…{/if}
-							</div>
-						</div>
-						{#if isDemoWorkspace && !guidedActive}
-							<button type="button" class="mp-pill-btn" onclick={startGuidedDemo}>引导</button>
-						{/if}
-						<button
-							type="button"
-							class="mp-pill-btn"
-							data-demo-tour="mobile-state"
-							aria-label="实时状态"
-							title="查看状态、版本与上下文"
-							onclick={() => {
-								inspectorTab = 'state';
-								mobileInspectorOpen = true;
-							}}
-						>
-							状态
-						</button>
-					</header>
-					<main class="mp-chat-main">
-						{@render mainPanels()}
-					</main>
-				</div>
-			{:else if mobilePushedPage === 'settings' && mobileSettingsSection !== null}
-				<div class="mp-push-page" data-mobile-page="settings-detail">
-					<header class="mp-header">
-						<button
-							type="button"
-							class="mp-back-btn"
-							aria-label="返回设置"
-							onclick={() => (mobileSettingsSection = null)}
-						>
-							‹ 设置
-						</button>
-						<div class="mp-header-title mp-header-title-center">
-							{mobileSettingsMeta?.label ?? '设置'}
-						</div>
-						<span class="mp-header-spacer" aria-hidden="true"></span>
-					</header>
-					<div
-						class="mp-scroll mp-settings-detail"
-						role="region"
-						aria-label={mobileSettingsMeta?.label ?? '设置'}
-					>
-						{#if mobileSettingsSection === 'monitor'}
-							{@render monitorPanel()}
-						{:else}
-							{@render settingsPanel(mobileSettingsSection)}
-						{/if}
-					</div>
-				</div>
-			{:else if mobilePushedPage === 'versions'}
-				<div class="mp-push-page" data-mobile-page="versions">
-					<header class="mp-header">
-						<button
-							type="button"
-							class="mp-back-btn"
-							aria-label="返回上一页"
-							onclick={closeMobileVersions}
-						>
-							‹ 返回
-						</button>
-						<div class="mp-header-title mp-header-title-center">版本与分支</div>
-						<span class="mp-header-spacer" aria-hidden="true"></span>
-					</header>
-					<main class="mp-scroll mp-panel-scroll">
-						<div class="version-tab">
-							{@render versionCue()}
-							<VersionPanel
-								snapshots={session.snapshots}
-								headId={session.headId}
-								branches={session.branches}
-								onCheckout={handleCheckout}
-								onAddCheckpoint={handleCheckpoint}
-								onDeleteBranch={handleDeleteBranch}
-								onDeleteBranches={handleDeleteBranches}
-							/>
-						</div>
-					</main>
-				</div>
-			{:else if mobileTab === 'chat'}
-				<MobileSessionsPage
-					workspaces={workspaceList}
-					currentId={currentWorkspaceId}
-					busy={busy || switchingWorkspace}
-					onOpen={(id) => void openMobileWorkspace(id)}
-					onManage={() => openWorkspaceModal(false)}
-					onNew={() => openWorkspaceModal(true)}
-				/>
-			{:else if mobileTab === 'settings'}
-				<div class="mp-root-page" data-mobile-page="settings">
-					<header class="mp-header">
-						<div class="mp-header-title">设置</div>
-					</header>
-					<div class="mp-scroll">
-						<div class="mp-settings-search">
-							<SettingsSearch
-								onSelect={(item) => void openMobileSettingsItem(item)}
-								onEscape={() => (mobileSettingsSection = null)}
-							/>
-						</div>
-						{#each SETTINGS_GROUPS as group (group.label)}
-							<div class="mp-set-group-lbl">{group.label}</div>
-							<div class="mp-set-group">
-								{#each group.items as item (item.id)}
-									<button
-										type="button"
-										class="mp-set-row"
-										data-section={item.id}
-										onclick={() => {
-											mobileSettingsSection = item.id;
-										}}
-									>
-										<span class="mp-set-left">
-											<span class="mp-set-ico"><Icon name={item.icon} size={16} /></span>
-											<span class="mp-set-label">{item.label}</span>
-											{#if item.id === 'data-bank'}
-												<NewBadge anchor="settings.data-bank" scope="page" />
-											{/if}
-										</span>
-										<span class="mp-set-right">
-											<span class="mp-set-desc">{item.desc}</span>
-											<ChevronRight size={16} />
-										</span>
-									</button>
-								{/each}
-							</div>
-						{/each}
-					</div>
-				</div>
-			{:else}
-				<div class="mp-root-page" data-mobile-page={mobileTab}>
-					<header class="mp-header">
-						<div class="mp-header-title">{mobileRootTitle}</div>
-						{#if mobileRootBadge !== ''}
-							<span class="badge-pill">{mobileRootBadge}</span>
-						{/if}
-					</header>
-					{#if secondaryTabs.length > 0}
-						{@render secondaryNav(true)}
-					{/if}
-					<main class="mp-scroll mp-panel-scroll">
-						{@render mainPanels()}
-					</main>
-				</div>
-			{/if}
-
-			{#if mobilePushedPage === null}
-				<MobileBottomNav active={mobileTab} onSelect={selectMobilePrimary} />
-			{/if}
-		</div>
-
-		{#if mobileInspectorOpen}
-			<div
-				class="mp-sheet-backdrop open"
-				role="presentation"
-				onclick={() => (mobileInspectorOpen = false)}
-			></div>
-			<div
-				class="mp-sheet open"
-				class:dragging={mobileSheetDragging}
-				role="dialog"
-				aria-label="状态检视器"
-				bind:this={mobileSheetEl}
-				style={mobileSheetHeight === null ? undefined : `height: ${mobileSheetHeight}px;`}
-			>
-				<button
-					type="button"
-					class="mp-sheet-grab"
-					aria-label="关闭状态检视器"
-					title="拖动调整大小，下滑关闭"
-					onpointerdown={startMobileSheetDrag}
-					onclick={handleMobileSheetGrabClick}
-				></button>
-				{@render inspectorPane(true)}
+				</main>
 			</div>
 		{/if}
 	{:else}
-		<div
-			class="body"
-			style={`--sidebar-width: ${sidebarOpen ? sidebarWidth : 0}px; --inspector-width: ${tab === 'chat' && inspectorOpen ? inspectorWidth : 0}px;`}
-		>
-			<AppRail active={primary} onSelect={selectPrimary} />
-			<WorkspaceSidebar
+		{#if demoFeaturesEnabled && tourIndex !== null && demoTourSteps[tourIndex] !== undefined}
+			{#key tourIndex}
+				<DemoTour
+					steps={demoTourSteps}
+					index={tourIndex}
+					onNext={handleTourNext}
+					onPrev={handleTourPrev}
+					onSkip={handleTourFinish}
+				/>
+			{/key}
+		{/if}
+		<!-- 主题背景图图层：图片与透明度由 JS 直接设置，不走 CSS 变量
+	     （超长 data URL 存 CSS 变量在部分浏览器会解析失败）。 -->
+		<div class="theme-backdrop" aria-hidden="true"></div>
+		{#if tauriDesktop}
+			<Titlebar
 				workspaces={workspaceList}
-				currentId={currentWorkspaceId}
-				open={sidebarOpen}
-				busy={busy || switchingWorkspace}
-				onEnter={(id) => void handleEnterWorkspace(id)}
+				{currentWorkspaceId}
+				timeText={formatWorldTime(session.state.schedule.time)}
+				{providerLabel}
+				snapshotCount={session.snapshots.length}
+				busy={chatBusy}
+				{sidebarOpen}
+				onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+				{inspectorOpen}
+				{showInspectorToggle}
+				onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
+				onOpenMiniChat={() => {
+					void openMiniChatWindow().catch((err) => toasts.error(err));
+				}}
+				controlsPosition={settings.theme.windowControlsPosition ?? 'right'}
+				controlsStyle={settings.theme.windowControlsStyle ?? 'classic'}
 			/>
-			{#if sidebarOpen}
+		{/if}
+		{#if entered && !tauriDesktop && !isMobile}
+			<header class="header">
+				<div class="brand">
+					<img class="brand-mark" src="/cosbox-mark.svg" alt="" width="32" height="32" />
+					<span>CosBox</span>
+				</div>
 				<button
+					class="btn-ghost header-icon"
+					class:active={sidebarOpen}
 					type="button"
-					class="panel-resize-handle sidebar-resize-handle"
-					aria-label="调整工作区侧栏宽度"
-					title="拖动调整宽度"
-					onpointerdown={(event) => startPanelResize(event, 'sidebar')}
-					onkeydown={(event) => resizePanelWithKeyboard(event, 'sidebar')}
-				></button>
-			{/if}
-			<main class="stage">
-				<div class="topbar">
-					<div class="topbar-left">
-						<div class="topbar-titles">
-							<div class="topbar-title">
-								{tab === 'chat' ? currentWorkspaceName : TAB_META[tab].label}
-							</div>
-							<div class="topbar-sub">
-								{#if tab === 'chat'}
-									{formatWorldTime(session.state.schedule.time)} · {session.state.location.name} ·
-									{session.snapshots.length} 快照
-								{:else}
-									{currentWorkspaceName}
-								{/if}
+					title="展开/收起左侧工作区侧栏"
+					aria-label="切换工作区侧栏"
+					aria-pressed={sidebarOpen}
+					onclick={() => (sidebarOpen = !sidebarOpen)}
+				>
+					<Icon name="sidebar-left" size={17} />
+				</button>
+				<div class="header-spacer"></div>
+				<span class="chip"
+					><span class="dot"></span>{formatWorldTime(session.state.schedule.time)}</span
+				>
+				<span class="chip ok"><span class="dot"></span>{providerLabel}</span>
+				<span class="chip"><span class="dot"></span>{session.snapshots.length} 快照</span>
+				{#if busy}
+					<span class="chip busy"><span class="dot"></span>思考中…</span>
+				{/if}
+				{#if showInspectorToggle}
+					<button
+						class="btn-ghost header-icon"
+						class:active={inspectorOpen}
+						type="button"
+						title="切换右侧状态检视器"
+						aria-label="切换检视器"
+						aria-pressed={inspectorOpen}
+						onclick={() => (inspectorOpen = !inspectorOpen)}
+					>
+						<Icon name="sidebar" size={16} />
+					</button>
+				{/if}
+			</header>
+		{/if}
+
+		{#if !booted || !entered}
+			<div class="body landing">
+				<main class="content full">
+					{#if storageRecoveryRequired}
+						<div class="panel" role="alert">
+							<h3>需要恢复工作区</h3>
+							<p class="empty-hint">{storageRecoveryMessage}</p>
+							<div class="row-actions">
+								<button
+									class="btn btn-primary"
+									onclick={() => recoveryInput?.click()}
+									disabled={!storageReady}
+								>
+									选择 .cbox 备份
+								</button>
+								<button class="btn" onclick={() => window.location.reload()}>重新检查</button>
+								<input
+									bind:this={recoveryInput}
+									type="file"
+									accept=".cbox"
+									style="display: none;"
+									onchange={(event) => {
+										const file = (event.currentTarget as HTMLInputElement).files?.[0];
+										if (file) void handleImportAsNewWorkspace(file);
+									}}
+								/>
 							</div>
 						</div>
-					</div>
-					<div class="topbar-actions">
-						{#if isDemoWorkspace && !guidedActive}
-							<button class="btn-ghost topbar-cmd-btn" type="button" onclick={startGuidedDemo}>
-								<Icon name="message-circle" size={14} />
-								<span class="topbar-action-label">3 分钟引导</span>
+					{:else}
+						<div class="panel">
+							<p class="empty-hint">
+								{!booted ? '正在加载本地数据库…' : '正在进入工作区…'}
+							</p>
+						</div>
+					{/if}
+				</main>
+			</div>
+		{:else if isMobile}
+			<div class="mp-stack">
+				{#if mobilePushedPage === 'chat'}
+					<div class="mp-push-page" data-mobile-page="chat">
+						<header class="mp-header mp-chat-header">
+							<button
+								type="button"
+								class="mp-back-btn"
+								aria-label="返回对话"
+								onclick={closeMobileChat}
+							>
+								‹ 对话
 							</button>
-						{/if}
-						{#if busy}
-							<span class="badge-pill accent">思考中…</span>
-						{/if}
-						<button
-							class="btn-ghost topbar-cmd-btn"
-							title="命令面板 (Ctrl/⌘+K)"
-							aria-label="命令面板"
-							onclick={openCommandPalette}
+							<div class="mp-chat-head-center">
+								<div class="mp-header-title mp-chat-head-title">{currentWorkspaceName}</div>
+								<div class="mp-header-sub">
+									{assistantName} · {formatWorldTime(session.state.schedule.time)}{#if busy}
+										· 生成中…{/if}
+								</div>
+							</div>
+							{#if isDemoWorkspace && !guidedActive}
+								<button type="button" class="mp-pill-btn" onclick={startGuidedDemo}>引导</button>
+							{/if}
+							<button
+								type="button"
+								class="mp-pill-btn"
+								data-demo-tour="mobile-state"
+								aria-label="实时状态"
+								title="查看状态、版本与上下文"
+								onclick={() => {
+									inspectorTab = 'state';
+									mobileInspectorOpen = true;
+								}}
+							>
+								状态
+							</button>
+						</header>
+						<main class="mp-chat-main">
+							{@render mainPanels()}
+						</main>
+					</div>
+				{:else if mobilePushedPage === 'settings' && mobileSettingsSection !== null}
+					<div class="mp-push-page" data-mobile-page="settings-detail">
+						<header class="mp-header">
+							<button
+								type="button"
+								class="mp-back-btn"
+								aria-label="返回设置"
+								onclick={() => (mobileSettingsSection = null)}
+							>
+								‹ 设置
+							</button>
+							<div class="mp-header-title mp-header-title-center">
+								{mobileSettingsMeta?.label ?? '设置'}
+							</div>
+							<span class="mp-header-spacer" aria-hidden="true"></span>
+						</header>
+						<div
+							class="mp-scroll mp-settings-detail"
+							role="region"
+							aria-label={mobileSettingsMeta?.label ?? '设置'}
 						>
-							<Icon name="command" size={16} />
-							<span class="topbar-action-label">命令</span>
-							<kbd class="kbd-chip topbar-kbd">{isMacPlatform ? '⌘K' : 'Ctrl K'}</kbd>
-						</button>
+							{#if mobileSettingsSection === 'monitor'}
+								{@render monitorPanel()}
+							{:else}
+								{@render settingsPanel(mobileSettingsSection)}
+							{/if}
+						</div>
 					</div>
-				</div>
-				{#if secondaryTabs.length > 0}
-					{@render secondaryNav(false)}
+				{:else if mobilePushedPage === 'versions'}
+					<div class="mp-push-page" data-mobile-page="versions">
+						<header class="mp-header">
+							<button
+								type="button"
+								class="mp-back-btn"
+								aria-label="返回上一页"
+								onclick={closeMobileVersions}
+							>
+								‹ 返回
+							</button>
+							<div class="mp-header-title mp-header-title-center">版本与分支</div>
+							<span class="mp-header-spacer" aria-hidden="true"></span>
+						</header>
+						<main class="mp-scroll mp-panel-scroll">
+							<div class="version-tab">
+								{@render versionCue()}
+								<VersionPanel
+									snapshots={session.snapshots}
+									headId={session.headId}
+									branches={session.branches}
+									onCheckout={handleCheckout}
+									onAddCheckpoint={handleCheckpoint}
+									onDeleteBranch={handleDeleteBranch}
+									onDeleteBranches={handleDeleteBranches}
+								/>
+							</div>
+						</main>
+					</div>
+				{:else if mobileTab === 'chat'}
+					<MobileSessionsPage
+						workspaces={workspaceList}
+						currentId={currentWorkspaceId}
+						busy={chatBusy || switchingWorkspace}
+						onOpen={(id) => void openMobileWorkspace(id)}
+						onManage={() => openWorkspaceModal(false)}
+						onNew={() => openWorkspaceModal(true)}
+					/>
+				{:else if mobileTab === 'settings'}
+					<div class="mp-root-page" data-mobile-page="settings">
+						<header class="mp-header">
+							<div class="mp-header-title">设置</div>
+						</header>
+						<div class="mp-scroll">
+							<div class="mp-settings-search">
+								<SettingsSearch
+									onSelect={(item) => void openMobileSettingsItem(item)}
+									onEscape={() => (mobileSettingsSection = null)}
+								/>
+							</div>
+							{#each SETTINGS_GROUPS as group (group.label)}
+								<div class="mp-set-group-lbl">{group.label}</div>
+								<div class="mp-set-group">
+									{#each group.items as item (item.id)}
+										<button
+											type="button"
+											class="mp-set-row"
+											data-section={item.id}
+											onclick={() => {
+												mobileSettingsSection = item.id;
+											}}
+										>
+											<span class="mp-set-left">
+												<span class="mp-set-ico"><Icon name={item.icon} size={16} /></span>
+												<span class="mp-set-label">{item.label}</span>
+												{#if item.id === 'data-bank'}
+													<NewBadge anchor="settings.data-bank" scope="page" />
+												{/if}
+											</span>
+											<span class="mp-set-right">
+												<span class="mp-set-desc">{item.desc}</span>
+												<ChevronRight size={16} />
+											</span>
+										</button>
+									{/each}
+								</div>
+							{/each}
+						</div>
+					</div>
+				{:else}
+					<div class="mp-root-page" data-mobile-page={mobileTab}>
+						<header class="mp-header">
+							<div class="mp-header-title">{mobileRootTitle}</div>
+							{#if mobileRootBadge !== ''}
+								<span class="badge-pill">{mobileRootBadge}</span>
+							{/if}
+						</header>
+						{#if secondaryTabs.length > 0}
+							{@render secondaryNav(true)}
+						{/if}
+						<main class="mp-scroll mp-panel-scroll">
+							{@render mainPanels()}
+						</main>
+					</div>
 				{/if}
-				<div class="stage-content">
-					{@render mainPanels()}
-				</div>
-			</main>
-			{#if tab === 'chat'}
-				<aside class="inspector" class:open={inspectorOpen} aria-label="状态检视器">
-					<div class="inspector-inner">
-						{@render inspectorPane()}
-					</div>
-				</aside>
-				{#if inspectorOpen}
+
+				{#if mobilePushedPage === null}
+					<MobileBottomNav active={mobileTab} onSelect={selectMobilePrimary} />
+				{/if}
+			</div>
+
+			{#if mobileInspectorOpen}
+				<div
+					class="mp-sheet-backdrop open"
+					role="presentation"
+					onclick={() => (mobileInspectorOpen = false)}
+				></div>
+				<div
+					class="mp-sheet open"
+					class:dragging={mobileSheetDragging}
+					role="dialog"
+					aria-label="状态检视器"
+					bind:this={mobileSheetEl}
+					style={mobileSheetHeight === null ? undefined : `height: ${mobileSheetHeight}px;`}
+				>
 					<button
 						type="button"
-						class="panel-resize-handle inspector-resize-handle"
-						aria-label="调整状态检视器宽度"
+						class="mp-sheet-grab"
+						aria-label="关闭状态检视器"
+						title="拖动调整大小，下滑关闭"
+						onpointerdown={startMobileSheetDrag}
+						onclick={handleMobileSheetGrabClick}
+					></button>
+					{@render inspectorPane(true)}
+				</div>
+			{/if}
+		{:else}
+			<div
+				class="body"
+				style={`--sidebar-width: ${sidebarOpen ? sidebarWidth : 0}px; --inspector-width: ${tab === 'chat' && inspectorOpen ? inspectorWidth : 0}px;`}
+			>
+				<AppRail active={primary} onSelect={selectPrimary} />
+				<WorkspaceSidebar
+					workspaces={workspaceList}
+					currentId={currentWorkspaceId}
+					open={sidebarOpen}
+					busy={chatBusy || switchingWorkspace}
+					onEnter={(id) => void handleEnterWorkspace(id)}
+				/>
+				{#if sidebarOpen}
+					<button
+						type="button"
+						class="panel-resize-handle sidebar-resize-handle"
+						aria-label="调整工作区侧栏宽度"
 						title="拖动调整宽度"
-						onpointerdown={(event) => startPanelResize(event, 'inspector')}
-						onkeydown={(event) => resizePanelWithKeyboard(event, 'inspector')}
+						onpointerdown={(event) => startPanelResize(event, 'sidebar')}
+						onkeydown={(event) => resizePanelWithKeyboard(event, 'sidebar')}
 					></button>
 				{/if}
-			{/if}
-		</div>
+				<main class="stage">
+					<div class="topbar">
+						<div class="topbar-left">
+							<div class="topbar-titles">
+								<div class="topbar-title">
+									{tab === 'chat' ? currentWorkspaceName : TAB_META[tab].label}
+								</div>
+								<div class="topbar-sub">
+									{#if tab === 'chat'}
+										{formatWorldTime(session.state.schedule.time)} · {session.state.location.name} ·
+										{session.snapshots.length} 快照
+									{:else}
+										{currentWorkspaceName}
+									{/if}
+								</div>
+							</div>
+						</div>
+						<div class="topbar-actions">
+							{#if isDemoWorkspace && !guidedActive}
+								<button class="btn-ghost topbar-cmd-btn" type="button" onclick={startGuidedDemo}>
+									<Icon name="message-circle" size={14} />
+									<span class="topbar-action-label">3 分钟引导</span>
+								</button>
+							{/if}
+							{#if busy}
+								<span class="badge-pill accent">思考中…</span>
+							{/if}
+							<button
+								class="btn-ghost topbar-cmd-btn"
+								title="命令面板 (Ctrl/⌘+K)"
+								aria-label="命令面板"
+								onclick={openCommandPalette}
+							>
+								<Icon name="command" size={16} />
+								<span class="topbar-action-label">命令</span>
+								<kbd class="kbd-chip topbar-kbd">{isMacPlatform ? '⌘K' : 'Ctrl K'}</kbd>
+							</button>
+						</div>
+					</div>
+					{#if secondaryTabs.length > 0}
+						{@render secondaryNav(false)}
+					{/if}
+					<div class="stage-content">
+						{@render mainPanels()}
+					</div>
+				</main>
+				{#if tab === 'chat'}
+					<aside class="inspector" class:open={inspectorOpen} aria-label="状态检视器">
+						<div class="inspector-inner">
+							{@render inspectorPane()}
+						</div>
+					</aside>
+					{#if inspectorOpen}
+						<button
+							type="button"
+							class="panel-resize-handle inspector-resize-handle"
+							aria-label="调整状态检视器宽度"
+							title="拖动调整宽度"
+							onpointerdown={(event) => startPanelResize(event, 'inspector')}
+							onkeydown={(event) => resizePanelWithKeyboard(event, 'inspector')}
+						></button>
+					{/if}
+				{/if}
+			</div>
+		{/if}
 	{/if}
 
-	{#if settingsOpen && !isMobile}
+	{#if settingsOpen && !isMobile && !miniWindow}
 		<SettingsModal
 			section={settingsSection}
 			onSelectSection={openSettingsSection}
@@ -4256,7 +4410,7 @@
 		<WorkspaceModal
 			workspaces={workspaceList}
 			currentId={currentWorkspaceId}
-			busy={busy || switchingWorkspace}
+			busy={chatBusy || switchingWorkspace}
 			focusCreate={workspaceModalFocusCreate}
 			onClose={closeWorkspaceModal}
 			onEnter={(id) => void handleWorkspaceModalEnter(id)}

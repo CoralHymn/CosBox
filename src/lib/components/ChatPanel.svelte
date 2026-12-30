@@ -70,6 +70,8 @@
 		demo?: DemoDockModel | null;
 		/** 移动端原生聊天页布局。 */
 		mobile?: boolean;
+		/** Mini chat 紧凑布局：复用同一消息流，不显示主页面专用区域。 */
+		compact?: boolean;
 		/** 移动端「+」菜单：打开状态底部 Sheet。 */
 		onOpenStateSheet?: () => void;
 		/** 移动端「+」菜单：推进世界时间。 */
@@ -111,6 +113,7 @@
 		onStop,
 		demo = null,
 		mobile = false,
+		compact = false,
 		onOpenStateSheet,
 		onAdvanceTime,
 		onNotify,
@@ -321,9 +324,15 @@
 	}
 </script>
 
-<div class="chat-layout" class:mobile-chat-layout={mobile} data-demo-tour="chat">
+<div
+	class="chat-layout"
+	class:mobile-chat-layout={mobile}
+	class:mini-chat-layout={compact}
+	data-chat-surface={compact ? 'mini' : 'main'}
+	data-demo-tour={compact ? undefined : 'chat'}
+>
 	<div class="chat-panel">
-		{#if mobile}
+		{#if mobile && !compact}
 			<div class="mp-atmo" aria-label="当前氛围">
 				<span class="mp-atmo-chip">
 					<Icon name="calendar-days" size={13} />
@@ -399,7 +408,7 @@
 				</div>
 			</div>
 		{/if}
-		{#if developerMode}
+		{#if developerMode && !compact}
 			<div class="debug-bar">
 				{#if debugPrompt !== null}
 					<button class="btn btn-small" onclick={openRecent}>
@@ -555,7 +564,7 @@
 				</div>
 			{/if}
 		{/if}
-		{#if demo !== null}
+		{#if demo !== null && !compact}
 			<DemoDock model={demo} />
 		{/if}
 		<div class="composer-wrap" class:mobile-composer-wrap={mobile}>
@@ -571,6 +580,7 @@
 					{onSend}
 					{onStop}
 					{mobile}
+					{compact}
 					{onOpenStateSheet}
 					{onAdvanceTime}
 					{onNotify}

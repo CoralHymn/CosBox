@@ -59,6 +59,21 @@ describe('CharacterManager', () => {
 		expect(manager2.getHeadId()).toBe(head);
 	});
 
+	it('reload 同步另一 WebView 落库的消息与 head', async () => {
+		const first = createManager();
+		const second = createManager();
+		await Promise.all([first.init(), second.init()]);
+		const root = first.getHeadId()!;
+		await first.addMessage('user', '另一个窗口发送');
+		await second.reload();
+		expect(second.getConversation().at(-1)?.content).toBe('另一个窗口发送');
+		expect(second.getHeadId()).toBe(first.getHeadId());
+		await first.checkout(root);
+		await second.reload();
+		expect(second.getHeadId()).toBe(root);
+		expect(second.getConversation()).toHaveLength(0);
+	});
+
 	it('init 在 kv 缺失时选择最新分支 tip', async () => {
 		const manager = createManager();
 		await manager.init();

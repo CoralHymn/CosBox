@@ -21,6 +21,8 @@
 		onStop: () => void;
 		/** 移动端原生输入条：左侧「+」菜单、仅「输入消息…」占位、Enter 换行。 */
 		mobile?: boolean;
+		/** 紧凑输入条：降低最大高度，隐藏桌面操作提示。 */
+		compact?: boolean;
 		onOpenStateSheet?: () => void;
 		onAdvanceTime?: (minutes: number) => void | Promise<void>;
 		onNotify?: (message: string) => void;
@@ -41,6 +43,7 @@
 		onSend,
 		onStop,
 		mobile = false,
+		compact = false,
 		onNotify,
 		modelOptions = [],
 		modelValue = '',
@@ -84,7 +87,7 @@
 		if (inputEl === null) {
 			return;
 		}
-		const maxHeight = mobile ? 96 : 150;
+		const maxHeight = mobile || compact ? 96 : 150;
 		inputEl.style.height = 'auto';
 		const next = Math.min(inputEl.scrollHeight, maxHeight);
 		inputEl.style.height = `${next}px`;
@@ -122,6 +125,7 @@
 		text = '';
 		search = false;
 		menuOpen = false;
+		if (!mobile) inputEl?.focus();
 	}
 
 	function onKeydown(event: KeyboardEvent): void {
@@ -326,9 +330,10 @@
 		<textarea
 			class="textarea composer-textarea"
 			data-chat-input
-			rows="2"
+			rows={compact ? 1 : 2}
 			bind:this={inputEl}
 			placeholder="输入消息…"
+			aria-label="输入消息"
 			bind:value={text}
 			onkeydown={onKeydown}
 			oninput={(event) => {

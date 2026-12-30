@@ -138,7 +138,21 @@ export class CharacterManager {
 	}
 
 	private refresh(): Promise<void> {
-		return this.reload();
+		return this.reloadCurrent();
+	}
+
+	/** Reload persisted head and state after another webview changes the same workspace. */
+	async reload(): Promise<void> {
+		return this.enqueue(async () => {
+			await this.ensureInit();
+			await this.loadConfigOverrides();
+			const saved = await this.deps.kv.get<string>(LAST_HEAD_KEY);
+			if (saved !== undefined) {
+				const node = await this.deps.snapshots.getNode(saved);
+				if (node !== undefined) this.headId = saved;
+			}
+			await this.reloadCurrent();
+		});
 	}
 
 	/** 把已落库的新节点合并进内存，避免每次追加都全表读取并重建。 */
@@ -221,7 +235,7 @@ export class CharacterManager {
 		this.emit();
 	}
 
-	private async reload(): Promise<void> {
+	private async reloadCurrent(): Promise<void> {
 		// 只读一次全表：分支与状态重建都是同一份数据的纯函数，
 		// 避免 getBranches / rebuildState 各自再全表读一次（大数据下启动翻倍减速）。
 		const all = await this.deps.snapshots.getAll();

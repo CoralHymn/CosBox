@@ -2,6 +2,8 @@
 mod android_save;
 mod sqlite;
 #[cfg(desktop)]
+mod mini_chat;
+#[cfg(desktop)]
 mod updater;
 
 use tauri::Manager;
@@ -58,6 +60,10 @@ pub fn run() {
       mark_storage_initialized,
       sqlite::sqlite_batch,
       #[cfg(desktop)]
+      mini_chat::open_mini_chat_window,
+      #[cfg(desktop)]
+      mini_chat::focus_main_window,
+      #[cfg(desktop)]
       updater::check_update_from
     ])
     .setup(|app| {
@@ -67,6 +73,12 @@ pub fn run() {
       if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_decorations(false);
         let _ = window.set_title("CosBox");
+        let handle = app.handle().clone();
+        window.on_window_event(move |event| {
+          if let tauri::WindowEvent::Destroyed = event {
+            handle.exit(0);
+          }
+        });
       }
       if cfg!(debug_assertions) {
         app.handle().plugin(

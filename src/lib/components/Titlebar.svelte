@@ -17,6 +17,7 @@
 		inspectorOpen?: boolean;
 		showInspectorToggle?: boolean;
 		onToggleInspector?: () => void;
+		onOpenMiniChat?: () => void;
 		controlsPosition?: 'left' | 'right';
 		controlsStyle?: 'classic' | 'traffic-lights';
 	}
@@ -33,6 +34,7 @@
 		inspectorOpen = true,
 		showInspectorToggle = false,
 		onToggleInspector,
+		onOpenMiniChat,
 		controlsPosition = 'right',
 		controlsStyle = 'classic'
 	}: Props = $props();
@@ -116,6 +118,17 @@
 			onclick={onToggleInspector}
 		>
 			<Icon name="sidebar" size={16} />
+		</button>
+	{/if}
+	{#if onOpenMiniChat}
+		<button
+			class="titlebar-toggle"
+			type="button"
+			title="打开 Mini chat 小窗口 · Ctrl/⌘+Alt+M"
+			aria-label="打开 Mini chat 小窗口"
+			onclick={onOpenMiniChat}
+		>
+			<Icon name="message-circle" size={16} />
 		</button>
 	{/if}
 	<div class="titlebar-controls">

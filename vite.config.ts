@@ -237,6 +237,11 @@ export default defineConfig({
 		]
 	},
 	server: {
+		// 与 src-tauri/tauri.conf.json 的 devUrl 保持一致。固定端口并启用
+		// strictPort，避免被其他项目占用时 Vite 静默换端口、Tauri 错载页面。
+		host: '127.0.0.1',
+		port: 5199,
+		strictPort: true,
 		watch: {
 			// 根因修复：dev 监视器会在首个请求时惰性地把整个项目树加入 chokidar
 			// 递归监视（实测 1.9 万文件/3.7 千目录耗时 38-47s，单核跑满、句柄

@@ -88,6 +88,13 @@ describe('ChatPanel states', () => {
 		expect(onRetry).toHaveBeenCalledWith('u1');
 	});
 
+	test('uses the compact surface without main-page tour and developer chrome', () => {
+		const target = render({ compact: true, developerMode: true, debugPrompt: null });
+		expect(target.querySelector('.chat-layout')?.getAttribute('data-chat-surface')).toBe('mini');
+		expect(target.querySelector('[data-demo-tour="chat"]')).toBeNull();
+		expect(target.querySelector('.debug-bar')).toBeNull();
+	});
+
 	test('renders the streaming draft without persistent message controls', () => {
 		const target = render({
 			conversation: [{ id: 'u1', role: 'user', content: '继续', timestamp: 1 }],
