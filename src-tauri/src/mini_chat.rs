@@ -21,7 +21,7 @@ pub async fn open_mini_chat_window(app: AppHandle) -> Result<(), String> {
   .inner_size(440.0, 640.0)
   .min_inner_size(360.0, 420.0)
   .resizable(true)
-  .decorations(true)
+  .decorations(false)
   .build()
   .map_err(|err| err.to_string())?;
   window.set_focus().map_err(|err| err.to_string())

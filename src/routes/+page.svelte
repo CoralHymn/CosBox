@@ -3943,29 +3943,32 @@
 	style:--director-zoom={guidedStep === 2 ? 1.008 : 1}
 >
 	{#if miniWindow}
-		{#if booted && entered}
-			<MiniChatWindow
-				workspaceName={currentWorkspaceName}
-				busy={chatBusy}
-				onSelectConversation={() => openWorkspaceModal(false)}
-				onNewConversation={() => openWorkspaceModal(true)}
-				onOpenMain={() => {
-					void focusMainWindow().catch((err) => toasts.error(err));
-				}}
-			>
+		<MiniChatWindow
+			workspaceName={currentWorkspaceName}
+			busy={chatBusy}
+			ready={booted && entered}
+			onSelectConversation={() => openWorkspaceModal(false)}
+			onNewConversation={() => openWorkspaceModal(true)}
+			onOpenMain={() => {
+				void focusMainWindow().catch((err) => toasts.error(err));
+			}}
+			controlsPosition={settings.theme.windowControlsPosition ?? 'right'}
+			controlsStyle={settings.theme.windowControlsStyle ?? 'classic'}
+		>
+			{#if booted && entered}
 				{@render chatPanel(true)}
-			</MiniChatWindow>
-		{:else}
-			<div class="body landing">
-				<main class="content full">
-					<div class="panel">
-						<p class="empty-hint">
-							{storageRecoveryRequired ? storageRecoveryMessage : '正在加载本地数据库…'}
-						</p>
-					</div>
-				</main>
-			</div>
-		{/if}
+			{:else}
+				<div class="body landing">
+					<main class="content full">
+						<div class="panel">
+							<p class="empty-hint">
+								{storageRecoveryRequired ? storageRecoveryMessage : '正在加载本地数据库…'}
+							</p>
+						</div>
+					</main>
+				</div>
+			{/if}
+		</MiniChatWindow>
 	{:else}
 		{#if demoFeaturesEnabled && tourIndex !== null && demoTourSteps[tourIndex] !== undefined}
 			{#key tourIndex}

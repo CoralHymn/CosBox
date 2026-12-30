@@ -1,34 +1,71 @@
 <script lang="ts">
-	import { ArrowUpRight, MessageCircle, Plus } from '@lucide/svelte';
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { ArrowUpRight, MessageCircle, Minus, Plus, Square, X } from '@lucide/svelte';
+	import { tick, type Snippet } from 'svelte';
+	import type { WindowControlsPosition, WindowControlsStyle } from '../theme/theme';
 
 	interface Props {
 		children: Snippet;
 		workspaceName: string;
 		busy: boolean;
+		ready?: boolean;
 		onSelectConversation: () => void;
 		onNewConversation: () => void;
 		onOpenMain: () => void;
+		controlsPosition?: WindowControlsPosition;
+		controlsStyle?: WindowControlsStyle;
 	}
 
 	let {
 		children,
 		workspaceName,
 		busy,
+		ready = false,
 		onSelectConversation,
 		onNewConversation,
-		onOpenMain
+		onOpenMain,
+		controlsPosition = 'right',
+		controlsStyle = 'classic'
 	}: Props = $props();
 
 	let root = $state<HTMLDivElement | null>(null);
-	onMount(() => {
-		void tick().then(() => root?.querySelector<HTMLTextAreaElement>('textarea')?.focus());
+	$effect(() => {
+		if (ready) {
+			void tick().then(() => root?.querySelector<HTMLTextAreaElement>('textarea')?.focus());
+		}
 	});
+
+	async function withWindow(
+		action: (window: import('@tauri-apps/api/window').Window) => Promise<void>
+	): Promise<void> {
+		try {
+			const { getCurrentWindow } = await import('@tauri-apps/api/window');
+			await action(getCurrentWindow());
+		} catch {
+			// 忽略：仅影响窗口控制，不阻断应用。
+		}
+	}
+
+	function minimize(): void {
+		void withWindow((win) => win.minimize());
+	}
+
+	function toggleMaximize(): void {
+		void withWindow((win) => win.toggleMaximize());
+	}
+
+	function close(): void {
+		void withWindow((win) => win.close());
+	}
 </script>
 
 <div bind:this={root} class="mini-window-app">
 	<div class="theme-backdrop" aria-hidden="true"></div>
-	<header class="mini-window-header">
+	<header
+		class="mini-window-header titlebar"
+		class:controls-left={controlsPosition === 'left'}
+		class:traffic-lights={controlsStyle === 'traffic-lights'}
+		data-tauri-drag-region
+	>
 		<span class="mini-window-mark" aria-hidden="true"><MessageCircle size={16} /></span>
 		<button class="mini-window-title" type="button" title="切换对话" onclick={onSelectConversation}>
 			<span>{workspaceName}</span>
@@ -47,6 +84,32 @@
 			<ArrowUpRight size={15} aria-hidden="true" />
 			<span>主窗口</span>
 		</button>
+		<div class="titlebar-controls">
+			<button
+				class="titlebar-control titlebar-minimize"
+				aria-label="最小化"
+				title="最小化"
+				onclick={minimize}
+			>
+				<Minus size={14} aria-hidden="true" />
+			</button>
+			<button
+				class="titlebar-control titlebar-maximize"
+				aria-label="最大化/还原"
+				title="最大化/还原"
+				onclick={toggleMaximize}
+			>
+				<Square size={13} aria-hidden="true" />
+			</button>
+			<button
+				class="titlebar-control titlebar-close"
+				aria-label="关闭"
+				title="关闭"
+				onclick={close}
+			>
+				<X size={15} aria-hidden="true" />
+			</button>
+		</div>
 	</header>
 	<main class="mini-window-content">
 		{@render children()}
@@ -139,6 +202,10 @@
 	.mini-window-content :global(.chat-panel) {
 		height: 100%;
 		min-height: 0;
+	}
+
+	.mini-window-content :global(.body.landing) {
+		height: 100%;
 	}
 
 	.mini-window-content :global(.messages-inner) {
