@@ -1876,6 +1876,10 @@ test('设置：开源协议声明使用主题色', async ({ page }) => {
 	});
 	await expect(dialog.locator('.credits-title')).toHaveCSS('color', colors.text);
 	await expect(dialog.locator('.credit-name').first()).toHaveCSS('color', colors.accent);
+	const svgSpinners = dialog.getByRole('link', { name: 'svg-spinners（n3r4zzurr0）' });
+	await expect(svgSpinners).toHaveAttribute('href', 'https://github.com/n3r4zzurr0/svg-spinners');
+	await expect(svgSpinners.locator('..')).toContainText('MIT');
+	await expect(svgSpinners.locator('..')).toContainText('blocks-wave');
 });
 
 test('输入框：模型选择器展示当前模型并可用键盘关闭', async ({ page }) => {

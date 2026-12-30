@@ -4,7 +4,7 @@ import { APP_URL, enterDefaultWorkspace, openInspectorTab, openTab } from './uti
 test.describe('真实面板数据接线', () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test('桌面右侧栏与监控页显示真实上下文与生成指标', async ({ page }) => {
+	test('桌面右侧栏与统计页显示真实上下文与生成指标', async ({ page }) => {
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.goto(APP_URL);
@@ -33,19 +33,18 @@ test.describe('真实面板数据接线', () => {
 		for (const text of await metrics.allTextContents()) {
 			expect(text.trim()).not.toBe('—');
 		}
-		await expect(work.locator('.wsp-row')).toContainText([
-			'耗时',
-			'阶段 已完成',
-			'停止原因'
-		]);
+		await expect(work.locator('.wsp-row')).toContainText(['耗时', '阶段 已完成', '停止原因']);
 
-		// 设置 → 监控页复用同一真实工作状态视图，并保留旧统计。
+		// 设置 → 统计页展示跨工作区汇总；右侧栏仍保留单轮工作状态。
 		await openTab(page, 'monitor');
-		const monitorPage = page.locator('.panel');
-		await expect(monitorPage.locator('.wsp--page')).toBeVisible();
-		await expect(monitorPage.locator('.wsp-title')).toHaveText('工作状态');
-		await expect(monitorPage.locator('.wsp-model-value')).toHaveText('gpt-4o-mini');
-		await expect(monitorPage).toContainText('累计计数');
+		const statisticsPage = page.locator('.settings-modal');
+		await expect(statisticsPage.locator('.settings-page-title')).toHaveText('统计');
+		await expect(statisticsPage).toContainText('所有工作区共用一份本地统计数据');
+		await expect(
+			statisticsPage.locator('.summary-grid[data-settings-item="statistics.usage"]')
+		).toContainText('对话轮次');
+		await expect(statisticsPage).toContainText('活动趋势');
+		await expect(statisticsPage).toContainText('Token 构成');
 
 		expect(errors).toEqual([]);
 	});

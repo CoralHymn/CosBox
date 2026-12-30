@@ -125,6 +125,13 @@ export const OPEN_SOURCE_CREDITS: readonly OpenSourceCredit[] = [
 		usage: '单元测试 DOM 环境',
 		category: 'dependency'
 	},
+	{
+		name: 'svg-spinners（n3r4zzurr0）',
+		license: 'MIT',
+		url: 'https://github.com/n3r4zzurr0/svg-spinners',
+		usage: 'Agent 活动状态 SVG 动效（blocks-wave）',
+		category: 'dependency'
+	},
 	// ---------- 参考 / 调研过的开源项目 ----------
 	{
 		name: 'OpenChamber',

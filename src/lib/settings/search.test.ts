@@ -9,6 +9,7 @@ describe('settings search', () => {
 		expect(searchSettings('工作区').map((item) => item.id)).toEqual(
 			expect.arrayContaining(['data.import', 'data.sync'])
 		);
+		expect(searchSettings('统计').map((item) => item.id)).toContain('statistics.usage');
 	});
 
 	it('requires every query token to match', () => {

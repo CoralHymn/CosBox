@@ -49,7 +49,7 @@
 		onTestConnection: (draft: LlmConfig) => Promise<void>;
 		onExportWorkspace: () => void;
 		onImportWorkspace: (file: File) => Promise<void>;
-		monitor: Snippet;
+		statistics: Snippet;
 	}
 
 	let {
@@ -78,7 +78,7 @@
 		onTestConnection,
 		onExportWorkspace,
 		onImportWorkspace,
-		monitor
+		statistics
 	}: Props = $props();
 
 	let search: SettingsSearch | null = $state(null);
@@ -267,7 +267,7 @@
 						<AppearanceSettings {theme} {onSaveTheme} />
 					</div>
 				{:else if section === 'monitor'}
-					<div class="legacy-settings-page">{@render monitor()}</div>
+					<div class="legacy-settings-page">{@render statistics()}</div>
 				{:else}
 					<div class="legacy-settings-page">
 						<SettingsPanel

@@ -74,7 +74,7 @@ export const ICONS = {
 	brain: Brain,
 	/** Data Bank。 */
 	database: Database,
-	/** 监控。 */
+	/** 统计。 */
 	activity: Activity,
 	/** 导入导出。 */
 	package: Package,

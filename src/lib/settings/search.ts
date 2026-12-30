@@ -97,11 +97,11 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
 		keywords: ['压缩', '阈值', '上下文', '摘要']
 	},
 	{
-		id: 'monitor.usage',
+		id: 'statistics.usage',
 		section: 'monitor',
-		title: '上下文用量',
-		description: 'Token 与费用估算',
-		keywords: ['用量', 'token', '费用', '监控']
+		title: '用量统计',
+		description: '跨工作区 Token、费用、模型与工具统计',
+		keywords: ['统计', '用量', 'token', '费用', '工作区', '模型', '工具']
 	},
 	{
 		id: 'appearance.color-mode',

@@ -181,11 +181,11 @@ test('移动端：设置根 Tab 原生分组列表与独立详情页', async ({ 
 	await expect(page.locator('.mp-root-page[data-mobile-page="sessions"]')).toBeVisible();
 	await expect(page.locator('.mp-tabbar .mp-tab[data-primary="chat"]')).toHaveClass(/active/);
 
-	// 监控分组走真实监控面板。
+	// 统计分组走跨工作区统计面板。
 	await page.locator('.mp-tabbar .mp-tab[data-primary="settings"]').click();
 	await settingsPage.locator('.mp-set-row[data-section="monitor"]').click();
 	await expect(detail).toBeVisible();
-	await expect(detail.locator('.mp-header-title')).toHaveText('监控');
+	await expect(detail.locator('.mp-header-title')).toHaveText('统计');
 	await detail.getByRole('button', { name: '返回设置' }).click();
 	await expect(settingsPage).toBeVisible();
 });

@@ -78,12 +78,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroupMeta[] = [
 			},
 			{
 				id: 'monitor',
-				label: '监控',
-				desc: '用量图表 / 运行指标',
+				label: '统计',
+				desc: '跨工作区用量 / 模型 / 工具统计',
 				icon: 'activity',
 				group: '模型与能力',
 				kind: 'single',
-				keywords: ['监控', '用量', 'Token', '费用', '指标']
+				keywords: ['统计', '用量', 'Token', '费用', '指标', '工作区', '模型', '工具']
 			}
 		]
 	},

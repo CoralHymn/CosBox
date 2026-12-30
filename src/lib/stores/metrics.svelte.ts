@@ -16,6 +16,28 @@ export interface TurnSample {
 	textFallbacks: number;
 	/** 端点 finish_reason（length 表示被 Max Tokens 截断）。 */
 	finishReason?: string;
+	/** 生成归属；旧数据缺失时统一进入“未归属”分组。 */
+	workspaceId?: string;
+	workspaceName?: string;
+	providerId?: string;
+	model?: string;
+	/** 完整生成快照补充的维度。 */
+	cachedTokens?: number;
+	requestCount?: number;
+	ttftMs?: number;
+	outputTps?: number;
+	cost?: number | null;
+	status?: 'completed' | 'failed' | 'cancelled';
+}
+
+/** 一次已结束的工具调用，用于统计成功率与耗时。 */
+export interface ToolSample {
+	t: number;
+	name: string;
+	success: boolean;
+	durationMs: number;
+	workspaceId?: string;
+	workspaceName?: string;
 }
 
 /** 最近事件流水（调试用，按时间倒序展示）。 */
@@ -26,16 +48,19 @@ export interface MetricEvent {
 	detail?: string;
 }
 
-/** 监控面板持久化数据。 */
+/** 应用级统计数据；所有工作区共享，不随工作区切换或删除而清空。 */
 export interface MetricsData {
 	counters: Record<string, number>;
 	turns: TurnSample[];
 	events: MetricEvent[];
+	tools: ToolSample[];
 }
 
 const KEY = 'metrics.v1';
-/** 轮次样本滚动窗口：保留最近 N 条，防止无限膨胀。 */
-const MAX_TURNS = 300;
+/** 轮次样本滚动窗口：保留较长的本地历史，供“全部时间”统计使用。 */
+const MAX_TURNS = 10_000;
+/** 工具样本滚动窗口。 */
+const MAX_TOOLS = 5_000;
 /** 事件流水滚动窗口。 */
 const MAX_EVENTS = 500;
 
@@ -45,24 +70,64 @@ function isTurnSample(value: unknown): value is TurnSample {
 		return false;
 	}
 	const record = value as Record<string, unknown>;
+	const optionalNumber = (key: string): boolean =>
+		record[key] === undefined || (typeof record[key] === 'number' && Number.isFinite(record[key]));
+	const optionalString = (key: string): boolean =>
+		record[key] === undefined || typeof record[key] === 'string';
+	const optionalNullableNumber = (key: string): boolean =>
+		record[key] === undefined || record[key] === null || optionalNumber(key);
 	return (
 		typeof record.t === 'number' &&
+		Number.isFinite(record.t) &&
 		typeof record.latencyMs === 'number' &&
+		Number.isFinite(record.latencyMs) &&
 		typeof record.promptTokens === 'number' &&
+		Number.isFinite(record.promptTokens) &&
 		typeof record.completionTokens === 'number' &&
-		typeof record.toolCalls === 'number'
+		Number.isFinite(record.completionTokens) &&
+		typeof record.toolCalls === 'number' &&
+		Number.isFinite(record.toolCalls) &&
+		optionalNumber('cachedTokens') &&
+		optionalNumber('requestCount') &&
+		optionalNumber('ttftMs') &&
+		optionalNumber('outputTps') &&
+		optionalNullableNumber('cost') &&
+		optionalString('workspaceId') &&
+		optionalString('workspaceName') &&
+		optionalString('providerId') &&
+		optionalString('model') &&
+		optionalString('finishReason') &&
+		(record.status === undefined ||
+			record.status === 'completed' ||
+			record.status === 'failed' ||
+			record.status === 'cancelled')
+	);
+}
+
+function isToolSample(value: unknown): value is ToolSample {
+	if (typeof value !== 'object' || value === null) return false;
+	const record = value as Record<string, unknown>;
+	return (
+		typeof record.t === 'number' &&
+		Number.isFinite(record.t) &&
+		typeof record.name === 'string' &&
+		typeof record.success === 'boolean' &&
+		typeof record.durationMs === 'number' &&
+		Number.isFinite(record.durationMs) &&
+		(record.workspaceId === undefined || typeof record.workspaceId === 'string') &&
+		(record.workspaceName === undefined || typeof record.workspaceName === 'string')
 	);
 }
 
 /**
- * 监控指标 store：计数器 + 轮次时间序列 + 事件流水，写入 IndexedDB 持久化。
- * 供「监控」tab 的折线图与计数卡展示；文本兜底触发次数等指标飙升时，
- * 可在设置里关闭双通道强制模型只走结构化 tool_calls。
+ * 全局指标 store：计数器、轮次时间序列、事件流水与工具结果，写入应用级持久化存储。
+ * 设置页的「统计」按工作区筛选，但底层数据始终由所有工作区共用。
  */
 export function createMetricsStore(kv: KvStore) {
 	let counters = $state<Record<string, number>>({});
 	let turns = $state<TurnSample[]>([]);
 	let events = $state<MetricEvent[]>([]);
+	let tools = $state<ToolSample[]>([]);
 	/** 防抖持久化：高频事件合并为一次写入。 */
 	let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -72,7 +137,7 @@ export function createMetricsStore(kv: KvStore) {
 		}
 		persistTimer = setTimeout(() => {
 			persistTimer = null;
-			const data: MetricsData = { counters, turns, events };
+			const data: MetricsData = { counters, turns, events, tools };
 			void kv.set(KEY, data).catch(() => undefined);
 		}, 600);
 	}
@@ -88,7 +153,7 @@ export function createMetricsStore(kv: KvStore) {
 				counters = { ...saved.counters };
 			}
 			if (Array.isArray(saved.turns)) {
-				turns = saved.turns.filter(isTurnSample);
+				turns = saved.turns.filter(isTurnSample).slice(-MAX_TURNS);
 			}
 			if (Array.isArray(saved.events)) {
 				events = saved.events.filter(
@@ -100,6 +165,9 @@ export function createMetricsStore(kv: KvStore) {
 						((event as MetricEvent).detail === undefined ||
 							typeof (event as MetricEvent).detail === 'string')
 				);
+			}
+			if (Array.isArray(saved.tools)) {
+				tools = saved.tools.filter(isToolSample).slice(-MAX_TOOLS);
 			}
 		} catch {
 			// 读取失败不阻断启动。
@@ -123,11 +191,22 @@ export function createMetricsStore(kv: KvStore) {
 		schedulePersist();
 	}
 
-	/** 清空全部监控数据。 */
+	/** 记录一次工具调用结果。 */
+	function recordTool(sample: ToolSample): void {
+		tools = [...tools.slice(-(MAX_TOOLS - 1)), sample];
+		schedulePersist();
+	}
+
+	/** 清空全部工作区的统计数据。 */
 	async function reset(): Promise<void> {
+		if (persistTimer !== null) {
+			clearTimeout(persistTimer);
+			persistTimer = null;
+		}
 		counters = {};
 		turns = [];
 		events = [];
+		tools = [];
 		try {
 			await kv.remove(KEY);
 		} catch {
@@ -145,9 +224,13 @@ export function createMetricsStore(kv: KvStore) {
 		get events() {
 			return events;
 		},
+		get tools() {
+			return tools;
+		},
 		load,
 		record,
 		recordTurn,
+		recordTool,
 		reset
 	};
 }

@@ -27,4 +27,16 @@ describe('开源协议声明数据', () => {
 		const names = OPEN_SOURCE_CREDITS.map((item) => item.name);
 		expect(new Set(names).size).toBe(names.length);
 	});
+
+	it('署名 Agent 活动动效使用的 svg-spinners', () => {
+		const credit = OPEN_SOURCE_CREDITS.find(
+			(item) => item.url === 'https://github.com/n3r4zzurr0/svg-spinners'
+		);
+		expect(credit).toMatchObject({
+			name: 'svg-spinners（n3r4zzurr0）',
+			license: 'MIT',
+			usage: 'Agent 活动状态 SVG 动效（blocks-wave）',
+			category: 'dependency'
+		});
+	});
 });

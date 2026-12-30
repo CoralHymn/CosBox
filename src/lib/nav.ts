@@ -102,7 +102,7 @@ export const TAB_META: Record<TabId, TabMeta> = {
 	memory: { id: 'memory', label: '记忆', icon: 'brain', primary: 'memory', place: 'main' },
 	monitor: {
 		id: 'monitor',
-		label: '监控',
+		label: '统计',
 		icon: 'activity',
 		primary: 'settings',
 		place: 'settings'

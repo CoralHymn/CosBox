@@ -60,7 +60,12 @@
 		type GenerationResult,
 		type GeneratorKind
 	} from '../lib/llm/generator';
-	import { estimateMessagesTokens, resolveContextWindow } from '../lib/llm/model-info';
+	import {
+		estimateCost,
+		estimateMessagesTokens,
+		findModelInfo,
+		resolveContextWindow
+	} from '../lib/llm/model-info';
 	import {
 		extractMemoriesFromConversation,
 		memoryExtractionProvenance
@@ -88,6 +93,7 @@
 		type ExecutedToolCall
 	} from '../lib/llm/state-tools';
 	import type { LlmConfig, ToolCall, TokenUsage } from '../lib/llm/types';
+	import type { GenerationSnapshot } from '../lib/llm/generation-metrics';
 	import { SyncService, type SyncResult } from '../lib/sync/sync-service';
 	import type { SyncSettings } from '../lib/sync/types';
 	import { applyThemeToDocument, type ThemeConfig } from '../lib/theme/theme';
@@ -183,7 +189,7 @@
 	import MiniChatWindow from '../lib/components/MiniChatWindow.svelte';
 	import LocationsPanel from '../lib/components/LocationsPanel.svelte';
 	import MemoryPanel from '../lib/components/MemoryPanel.svelte';
-	import MonitorPanel from '../lib/components/MonitorPanel.svelte';
+	import StatisticsPanel from '../lib/components/StatisticsPanel.svelte';
 	import PromptPanel from '../lib/components/PromptPanel.svelte';
 	import SchedulePanel from '../lib/components/SchedulePanel.svelte';
 	import SettingsModal from '../lib/components/SettingsModal.svelte';
@@ -1860,9 +1866,9 @@
 		generationError = null;
 		windowSync?.publish({ type: 'stream-start', workspaceId: scope.get() });
 		publishWindowStream();
-		const turnStartAt = Date.now();
 		let turnRetries = 0;
 		let turnFallbacks = 0;
+		const toolStarts: Record<string, number> = Object.create(null) as Record<string, number>;
 		const controller = new AbortController();
 		abortController = controller;
 		const input: ContextPipelineInput = {
@@ -1910,8 +1916,7 @@
 			rounds,
 			replySegments,
 			reasoningDetails,
-			toolTurns,
-			executedTools
+			toolTurns
 		} = await service.generateReply(
 			input,
 			chatConfig,
@@ -1932,6 +1937,7 @@
 					publishWindowStream();
 				},
 				onToolStart: (call: ToolCall) => {
+					toolStarts[call.id] = Date.now();
 					// 工具开始执行：气泡里立即出现「工具调用中」，避免长时间无反馈。
 					const argsText = formatToolArguments(call.arguments);
 					streamingSegments = [
@@ -1947,6 +1953,9 @@
 					publishWindowStream();
 				},
 				onToolResult: (result: ExecutedToolCall) => {
+					const startedAt = toolStarts[result.id];
+					recordToolResult(result, startedAt);
+					delete toolStarts[result.id];
 					streamingSegments = markStreamToolResult(streamingSegments ?? [], result);
 					publishWindowStream();
 				},
@@ -1970,6 +1979,13 @@
 				},
 				onGeneration: (snapshot) => {
 					generationMetrics.record(snapshot);
+					if (
+						snapshot.phase === 'completed' ||
+						snapshot.phase === 'failed' ||
+						snapshot.phase === 'cancelled'
+					) {
+						recordGenerationTurn(snapshot, turnRetries, turnFallbacks);
+					}
 				},
 				textToolFallback: settings.config.textToolFallback !== false,
 				tools: settings.config.allowAiStateTools === true ? [...editionStateTools] : [],
@@ -1996,17 +2012,6 @@
 		compactState = compaction;
 		streamingSegments = null;
 		streamingPhase = null;
-		// 监控：记录一轮样本（耗时/用量/工具与兜底计数），供监控 tab 图表展示。
-		metrics.recordTurn({
-			t: Date.now(),
-			latencyMs: Date.now() - turnStartAt,
-			promptTokens: usage?.promptTokens ?? 0,
-			completionTokens: usage?.completionTokens ?? 0,
-			toolCalls: executedTools.length,
-			retries: turnRetries,
-			textFallbacks: turnFallbacks,
-			...(finishReason !== undefined ? { finishReason } : {})
-		});
 		// AI 一轮回复合并为单条 assistant 消息：思考 / 正文 / 工具调用按序
 		// 保存为 segments，气泡内分段展示——不再把每个工具轮次拆成独立消息，
 		// 避免「一个思考绑一个输出」导致中间内容被吞。
@@ -2154,6 +2159,55 @@
 		maybeAutoMemoryExtract();
 	}
 
+	function recordToolResult(result: ExecutedToolCall, startedAt: number | undefined): void {
+		metrics.recordTool({
+			t: Date.now(),
+			name: result.name,
+			success: !isToolErrorOutput(result.output),
+			durationMs: startedAt === undefined ? 0 : Math.max(0, Date.now() - startedAt),
+			workspaceId: scope.get(),
+			workspaceName: currentWorkspaceName
+		});
+	}
+
+	/** 将完整生成快照写入应用级统计；切换工作区不会拆分或清空这份数据。 */
+	function recordGenerationTurn(
+		snapshot: GenerationSnapshot,
+		retries: number,
+		textFallbacks: number
+	): void {
+		const usage: TokenUsage = {
+			promptTokens: snapshot.inputTokens,
+			completionTokens: snapshot.outputTokens,
+			cachedTokens: snapshot.cachedTokens
+		};
+		metrics.recordTurn({
+			t: snapshot.completedAt ?? snapshot.updatedAt,
+			latencyMs: snapshot.durationMs,
+			promptTokens: snapshot.inputTokens,
+			completionTokens: snapshot.outputTokens,
+			cachedTokens: snapshot.cachedTokens,
+			toolCalls: snapshot.toolCalls,
+			retries,
+			textFallbacks,
+			requestCount: snapshot.requestCount,
+			ttftMs: snapshot.ttftMs ?? undefined,
+			outputTps: snapshot.outputTps ?? undefined,
+			cost: estimateCost(usage, findModelInfo(snapshot.model)),
+			workspaceId: scope.get(),
+			workspaceName: currentWorkspaceName,
+			providerId: snapshot.providerId,
+			model: snapshot.model,
+			status:
+				snapshot.phase === 'completed'
+					? 'completed'
+					: snapshot.phase === 'failed'
+						? 'failed'
+						: 'cancelled',
+			...(snapshot.finishReason !== null ? { finishReason: snapshot.finishReason } : {})
+		});
+	}
+
 	/** 消息重试（用户气泡）：回溯到该条用户消息并重新生成其回复；旧分支保留为备选。 */
 	async function handleRetry(messageId: string): Promise<void> {
 		if (chatBusy) {
@@ -2202,6 +2256,7 @@
 			.find((message) => message.role === 'user');
 		busy = true;
 		streamingPhase = '决策模型正在判断状态…';
+		const toolStarts: Record<string, number> = Object.create(null) as Record<string, number>;
 		try {
 			// 用该轮发生时的状态（含世界配置覆盖）做判断，避免被后续消息污染。
 			const stateAt = await session.getStateAt(assistant.id);
@@ -2224,6 +2279,11 @@
 					streamingPhase = label;
 				},
 				onMetric: (name) => metrics.record(name),
+				onToolStart: (call) => (toolStarts[call.id] = Date.now()),
+				onToolResult: (result) => {
+					recordToolResult(result, toolStarts[result.id]);
+					delete toolStarts[result.id];
+				},
 				textToolFallback: settings.config.textToolFallback !== false,
 				stateSummaryOptions: editionSummaryOptions,
 				includeSensitiveOutfitHints: editionRules.showSensitiveSlots
@@ -3651,16 +3711,13 @@
 	{/if}
 {/snippet}
 
-{#snippet monitorPanel()}
-	<MonitorPanel
-		view={monitorPanelView}
-		variant="page"
-		counters={metrics.counters}
+{#snippet statisticsPanel()}
+	<StatisticsPanel
 		turns={metrics.turns}
-		events={metrics.events}
-		onRetry={() => void reloadGenerationMetrics()}
+		tools={metrics.tools}
+		workspaces={workspaceList.map((workspace) => ({ id: workspace.id, name: workspace.name }))}
 		onReset={() => {
-			void metrics.reset().then(() => toasts.success('已清空监控数据'));
+			void metrics.reset().then(() => toasts.success('已清空全部工作区的统计数据'));
 		}}
 	/>
 {/snippet}
@@ -3682,7 +3739,7 @@
 	{:else if section === 'theme'}
 		<AppearanceSettings theme={settings.theme} onSaveTheme={handleSaveTheme} />
 	{:else if section === 'monitor'}
-		{@render monitorPanel()}
+		{@render statisticsPanel()}
 	{:else}
 		<SettingsPanel
 			config={settings.config}
@@ -3901,7 +3958,7 @@
 			memoryEvents={metrics.events.filter((event) => event.name.startsWith('memory.'))}
 		/>
 	{:else if tab === 'monitor'}
-		{@render monitorPanel()}
+		{@render statisticsPanel()}
 	{:else if tab === 'transfer'}
 		<ImportExportPanel
 			onImport={handleImport}
@@ -4146,7 +4203,7 @@
 							aria-label={mobileSettingsMeta?.label ?? '设置'}
 						>
 							{#if mobileSettingsSection === 'monitor'}
-								{@render monitorPanel()}
+								{@render statisticsPanel()}
 							{:else}
 								{@render settingsPanel(mobileSettingsSection)}
 							{/if}
@@ -4395,7 +4452,7 @@
 			onTestConnection={handleTestConnection}
 			onExportWorkspace={handleExportWorkspace}
 			onImportWorkspace={handleImportWorkspace}
-			monitor={monitorPanel}
+			statistics={statisticsPanel}
 		/>
 	{/if}
 
