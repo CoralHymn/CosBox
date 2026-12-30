@@ -308,6 +308,12 @@ test('桌面小窗口：真实 SSE 流、错误重试与跨窗口停止', async 
 	await input.fill('停止消息');
 	await input.press('Enter');
 	await expect(main.getByRole('button', { name: '停止生成' })).toBeVisible();
+	await expect(main.locator('.agent-activity')).toContainText('正在请求…');
+	await expect(main.locator('.agent-activity svg.blocks-wave')).toBeVisible();
+	await expect(mini.locator('.agent-activity')).toContainText('正在请求…');
+	await expect(mini.locator('.agent-activity svg.blocks-wave')).toBeVisible();
+	await expect(main.locator('.composer-wrap .agent-activity')).toHaveCount(0);
+	await main.screenshot({ path: 'test-results/agent-activity-below-output.png' });
 	await main.getByRole('button', { name: '停止生成' }).click();
 	await expect(mini.getByRole('button', { name: '发送', exact: true })).toBeVisible();
 	await expect(mini.locator('.message-row.assistant')).toHaveCount(assistantCount);

@@ -87,15 +87,6 @@
 			: '思考过程'
 	);
 
-	/** 流式阶段最终正文尚未产生时的等待文案：正在执行工具 or 正在思考。 */
-	const streamWaiting = $derived.by(() => {
-		const segments = message.segments ?? [];
-		const last = segments[segments.length - 1];
-		return last !== undefined && last.kind === 'tool' && last.status === 'running'
-			? '正在执行工具…'
-			: '思考中…';
-	});
-
 	const editable = $derived(
 		onEdit !== undefined &&
 			!disabled &&
@@ -279,11 +270,7 @@
 					{#each display.finals as segment, i (i)}
 						<div class="segment-text"><MarkdownContent text={segment.content} /></div>
 					{/each}
-				{:else if message.id === 'stream-draft'}
-					<span class="stream-wait" aria-label="AI 正在工作">
-						<span class="dot"></span>{streamWaiting}
-					</span>
-				{:else if message.role === 'assistant'}
+				{:else if message.id !== 'stream-draft' && message.role === 'assistant'}
 					<span class="muted">（无正文，仅思考过程）</span>
 				{/if}
 			{:else if !editing}
@@ -299,11 +286,7 @@
 					{:else}
 						{message.content}
 					{/if}
-				{:else if message.id === 'stream-draft'}
-					<span class="stream-wait" aria-label="AI 正在思考">
-						<span class="dot"></span>思考中…
-					</span>
-				{:else if message.role === 'assistant'}
+				{:else if message.id !== 'stream-draft' && message.role === 'assistant'}
 					<span class="muted">（无正文，仅思考过程）</span>
 				{/if}
 			{/if}
@@ -600,20 +583,6 @@
 		outline-offset: 3px;
 		border-radius: 6px;
 	}
-	.stream-wait {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		color: var(--text-3);
-		font-size: 13px;
-	}
-	.stream-wait .dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--accent);
-		animation: stream-pulse 1.1s ease-in-out infinite;
-	}
 	.segment-text {
 		white-space: pre-wrap;
 		word-break: break-word;
@@ -659,16 +628,5 @@
 		white-space: pre-wrap;
 		word-break: break-word;
 		flex-basis: 100%;
-	}
-	@keyframes stream-pulse {
-		0%,
-		100% {
-			opacity: 0.25;
-			transform: scale(0.85);
-		}
-		50% {
-			opacity: 1;
-			transform: scale(1);
-		}
 	}
 </style>

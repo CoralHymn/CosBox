@@ -71,6 +71,56 @@ describe('ChatPanel states', () => {
 		expect(target.querySelector('.empty-chat')?.textContent).toContain('开始一段新的故事吧');
 	});
 
+	test('shows the blocks-wave activity indicator below the assistant output while busy', () => {
+		const target = render({
+			conversation: [{ id: 'u1', role: 'user', content: '继续', timestamp: 1 }],
+			busy: true,
+			streamingSegments: [{ kind: 'text', content: '正在生成' }]
+		});
+		const status = target.querySelector('.agent-activity');
+		const assistant = target.querySelector('.message-row.assistant');
+		const composer = target.querySelector('.composer');
+		expect(status?.getAttribute('role')).toBe('status');
+		expect(status?.textContent).toContain('正在输出…');
+		expect(status?.querySelector('svg.blocks-wave')).not.toBeNull();
+		expect(status?.querySelectorAll('animate')).toHaveLength(36);
+		expect(assistant).not.toBeNull();
+		expect(composer).not.toBeNull();
+		expect(status).not.toBeNull();
+		expect(assistant!.compareDocumentPosition(status!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+			0
+		);
+		expect(composer!.contains(status!)).toBe(false);
+	});
+
+	test('hides the activity indicator while idle and reflects the current generation phase', () => {
+		const idle = render();
+		expect(idle.querySelector('.agent-activity')).toBeNull();
+
+		const busy = render({
+			conversation: [{ id: 'a1', role: 'assistant', content: '旧回复', timestamp: 1 }],
+			busy: true,
+			streamingPhase: '正在确认状态…'
+		});
+		expect(busy.querySelector('.agent-activity')?.textContent).toContain('正在确认状态…');
+	});
+
+	test('describes streaming output and tool execution in the activity indicator', () => {
+		const output = render({
+			busy: true,
+			streamingSegments: [{ kind: 'text', content: '正在生成' }]
+		});
+		expect(output.querySelector('.agent-activity')?.textContent).toContain('正在输出…');
+
+		const tool = render({
+			busy: true,
+			streamingSegments: [
+				{ kind: 'tool', toolName: 'advance_time', status: 'running', content: '' }
+			]
+		});
+		expect(tool.querySelector('.agent-activity')?.textContent).toContain('正在执行工具…');
+	});
+
 	test('shows generation errors inline and retries the last user message', () => {
 		const onRetry = vi.fn();
 		const target = render({

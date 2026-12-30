@@ -15,6 +15,7 @@
 	import type { DecisionDebugView } from '../llm/state-decision';
 	import type { DemoDockModel } from '../workspace/demo';
 	import { pushOverlay } from '../utils/overlay-stack';
+	import BlocksWave from './BlocksWave.svelte';
 	import DemoDock from './DemoDock.svelte';
 	import ChatInput from './ChatInput.svelte';
 	import Icon from './Icon.svelte';
@@ -134,6 +135,23 @@
 	let copyStatus = $state('');
 	let copyTimer: number | undefined;
 	const currentActivity = $derived(describeCurrentActivity(characterState.schedule));
+	const activityLabel = $derived.by(() => {
+		if (streamingPhase !== null && streamingPhase.trim() !== '') {
+			return streamingPhase;
+		}
+		if (searching) {
+			return '正在搜索…';
+		}
+		const segments = streamingSegments ?? [];
+		const last = segments[segments.length - 1];
+		if (last?.kind === 'tool' && last.status === 'running') {
+			return '正在执行工具…';
+		}
+		if (segments.some((segment) => segment.kind === 'text' && segment.content.trim() !== '')) {
+			return '正在输出…';
+		}
+		return segments.length > 0 ? '正在思考…' : '正在请求…';
+	});
 
 	/** 快照 id -> 节点（O(1) 查找；每个气泡的 branchNavFor 不再 O(n) 扫描全表）。 */
 	const nodeById = $derived.by(() => {
@@ -389,11 +407,10 @@
 							{assistantName}
 						/>
 					{/if}
-					{#if streamingPhase !== null}
-						<!-- 正文已输出后的后处理状态条：补调重试/状态判断/确认不再是黑盒停顿。 -->
-						<div class="phase-bar" role="status">
-							<span class="phase-dot"></span>
-							{streamingPhase}
+					{#if busy && (streamingSegments !== null || streamingPhase !== null)}
+						<div class="agent-activity" role="status" aria-live="polite" aria-atomic="true">
+							<BlocksWave size={14} />
+							<span>{activityLabel}</span>
 						</div>
 					{/if}
 					{#if generationError !== null}

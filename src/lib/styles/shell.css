@@ -1584,6 +1584,23 @@ button.world-switcher:hover {
 	margin: 0 auto;
 }
 
+.agent-activity {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	margin-top: -8px;
+	padding-left: 2px;
+	color: var(--text-3);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.agent-activity .blocks-wave {
+	flex: none;
+	color: var(--accent);
+}
+
 .composer.composer-box {
 	position: relative;
 	display: flex;

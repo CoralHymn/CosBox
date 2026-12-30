@@ -98,4 +98,9 @@ describe('MessageBubble', () => {
 		const target = render(baseMessage({ id: 'stream-draft', content: '正在生成' }));
 		expect(target.querySelector('.message-controls')).toBeNull();
 	});
+
+	test('leaves an empty streaming draft to the parent activity indicator', () => {
+		const target = render(baseMessage({ id: 'stream-draft', content: '', segments: [] }));
+		expect(target.querySelector('.message')?.textContent).not.toContain('无正文');
+	});
 });
