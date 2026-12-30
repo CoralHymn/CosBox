@@ -79,4 +79,4 @@ src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-rele
   模拟器，需要 `--target x86_64` 再出一个包。
 - `tauri.properties` 由 Tauri 在 Android 构建时自动生成，不要手动修改。
   当前未显式配置 `bundle.android.versionCode`，因此 `versionCode` 按
-  `major * 1000000 + minor * 1000 + patch` 计算；例如 `0.1.4` 对应 `1004`。
+  `major * 1000000 + minor * 1000 + patch` 计算；例如 `0.1.5` 对应 `1004`。

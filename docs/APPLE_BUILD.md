@@ -33,7 +33,7 @@ YAML 的 `on:` 决定。
 | `on:` 写法                 | 含义                                                               | 是否适合 CosBox 的 Apple 构建                                                |
 | -------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | `workflow_dispatch`        | 手动触发：Actions 页面出现「Run workflow」按钮，可选分支、可填参数 | ✅ **首选**。想构建时点一下，不点就永远不跑                                  |
-| `push: tags: ['v*']`       | 推 `v0.1.4` 这种 tag 时自动跑                                      | ✅ 第二阶段再加，用于正式发布                                                |
+| `push: tags: ['v*']`       | 推 `v0.1.5` 这种 tag 时自动跑                                      | ✅ 第二阶段再加，用于正式发布                                                |
 | `push: branches: [dev]`    | 每次往 dev 提交都跑                                                | ❌ 不要用。macOS 额度按 10 倍扣，一次冷构建 15–30 分钟，几次就把月度额度烧完 |
 | `pull_request`             | PR 创建/更新时跑                                                   | ❌ 同上；CI 校验用 `npm run check` / `test` 的 Linux 工作流就够              |
 | `schedule: cron`           | 定时跑                                                             | ❌ 没必要                                                                    |
@@ -313,9 +313,9 @@ macOS 则和 Windows 一样可以自托管 + 用 updater 自动更新：
 
 ```bash
 # 产物：src-tauri/target/release/bundle/macos/CosBox_<v>_aarch64.app.tar.gz（+ .sig）
-node scripts/make-update-manifest.mjs --version 0.1.4 --notes "更新说明" \
+node scripts/make-update-manifest.mjs --version 0.1.5 --notes "更新说明" \
   --target darwin-aarch64 \
-  --file src-tauri/target/release/bundle/macos/CosBox_0.1.4_aarch64.app.tar.gz
+  --file src-tauri/target/release/bundle/macos/CosBox_0.1.5_aarch64.app.tar.gz
 # 输出 JSON 存到 https://cosbox.benng.cc/updates/darwin-aarch64/latest.json
 ```
 
