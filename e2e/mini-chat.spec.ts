@@ -171,7 +171,7 @@ test('桌面小窗口：自定义顶栏支持拖拽、窗口控制与外观设�
 			return null;
 		};
 	});
-	await expect(header).toHaveAttribute('data-tauri-drag-region', '');
+	await expect(header).toHaveAttribute('data-tauri-drag-region', 'deep');
 	await expect(header).toHaveClass(/controls-left/);
 	await expect(header).toHaveClass(/traffic-lights/);
 	const headerBox = await header.boundingBox();
@@ -200,6 +200,34 @@ test('桌面小窗口：自定义顶栏支持拖拽、窗口控制与外观设�
 			)
 			.toContainEqual({ command, args: { label: 'mini-chat' } });
 	}
+});
+
+test('桌面小窗口：顶栏保留足够大的原生拖拽区域', async ({ page }) => {
+	await page.setViewportSize({ width: 440, height: 640 });
+	await page.addInitScript('window.__TAURI_INTERNALS__ = {};');
+	await page.goto(MINI_URL);
+	const header = page.locator('.mini-window-header');
+	await expect(header).toHaveAttribute('data-tauri-drag-region', 'deep');
+
+	const dragArea = page.locator('.mini-window-drag-spacer');
+	await expect(dragArea).toBeVisible();
+	await expect(dragArea).toHaveAttribute('data-tauri-drag-region', '');
+	const wideBox = await dragArea.boundingBox();
+	expect(wideBox).not.toBeNull();
+	expect(wideBox!.width).toBeGreaterThanOrEqual(24);
+	expect(wideBox!.height).toBeGreaterThanOrEqual(40);
+
+	const title = page.locator('.mini-window-title');
+	await expect(title).not.toHaveAttribute('data-tauri-drag-region');
+	await title.click();
+	await expect(page.getByRole('dialog', { name: '管理工作区' })).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	await page.setViewportSize({ width: 360, height: 480 });
+	const narrowBox = await dragArea.boundingBox();
+	expect(narrowBox).not.toBeNull();
+	expect(narrowBox!.width).toBeGreaterThanOrEqual(24);
+	await expect(header.getByRole('button', { name: '关闭' })).toBeVisible();
 });
 
 test('桌面小窗口：加载失败时仍保留自定义窗口控制', async ({ page }) => {

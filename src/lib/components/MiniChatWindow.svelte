@@ -64,13 +64,14 @@
 		class="mini-window-header titlebar"
 		class:controls-left={controlsPosition === 'left'}
 		class:traffic-lights={controlsStyle === 'traffic-lights'}
-		data-tauri-drag-region
+		data-tauri-drag-region="deep"
 	>
 		<span class="mini-window-mark" aria-hidden="true"><MessageCircle size={16} /></span>
 		<button class="mini-window-title" type="button" title="切换对话" onclick={onSelectConversation}>
 			<span>{workspaceName}</span>
 			{#if busy}<span class="mini-window-busy">生成中</span>{/if}
 		</button>
+		<div class="mini-window-drag-spacer" aria-hidden="true" data-tauri-drag-region></div>
 		<button
 			class="mini-window-action"
 			type="button"
@@ -136,6 +137,7 @@
 		padding: 0 10px 0 14px;
 		border-bottom: 1px solid var(--border-1);
 		background: var(--bg-app-header, var(--bg-1));
+		cursor: grab;
 	}
 
 	.mini-window-mark {
@@ -145,7 +147,7 @@
 	}
 
 	.mini-window-title {
-		flex: 1;
+		flex: 0 1 auto;
 		min-width: 0;
 		display: flex;
 		align-items: center;
@@ -157,6 +159,13 @@
 		font-size: 13px;
 		font-weight: 600;
 		text-align: left;
+	}
+
+	.mini-window-drag-spacer {
+		flex: 1 1 24px;
+		min-width: 24px;
+		height: 100%;
+		cursor: grab;
 	}
 
 	.mini-window-title > span:first-child {
@@ -239,5 +248,17 @@
 
 	.mini-window-content :global(.message-row) {
 		margin-bottom: 16px;
+	}
+
+	@media (max-width: 400px) {
+		.mini-window-main {
+			width: 32px;
+			padding: 0;
+		}
+
+		.mini-window-main span,
+		.mini-window-busy {
+			display: none;
+		}
 	}
 </style>
