@@ -6,7 +6,7 @@ import { expect, type Page } from '@playwright/test';
  */
 export const APP_URL = '/?demo=off';
 
-export type E2eTab =
+type E2eTab =
 	| 'chat'
 	| 'character'
 	| 'state'
@@ -21,7 +21,7 @@ export type E2eTab =
 	| 'transfer'
 	| 'settings';
 
-export type E2eSettingsSection =
+type E2eSettingsSection =
 	| 'model'
 	| 'websearch'
 	| 'data-bank'
@@ -35,12 +35,11 @@ export type E2eSettingsSection =
 
 /**
  * 启动流程：不再有工作区选择界面，打开/刷新后自动进入当前工作区或第一个可用工作区。
- * 主界面以系统顶栏状态条（时间 周一 08:00）与聊天输入框为标志
- * （Web 在 header，Tauri 桌面在标题栏，均为 `.chip`）。
+ * 主界面以系统顶栏状态条与聊天输入框为标志（Web 在 header，Tauri 桌面在标题栏）。
  */
 export async function enterDefaultWorkspace(page: Page): Promise<void> {
-	await expect(page.locator('.chip').first()).toContainText('周一 08:00');
-	await expect(page.getByPlaceholder(/输入消息/).first()).toBeVisible();
+	await expect(page.locator('.chip').first()).toBeVisible();
+	await expect(page.locator('[data-chat-input]').first()).toBeVisible();
 }
 
 /** 设置浮层覆盖主界面时先关闭它，再点击左侧主导航（等价用户点右上角关闭/ESC）。 */
@@ -58,15 +57,7 @@ async function closeDesktopSettingsIfOpen(page: Page): Promise<void> {
  */
 export async function openTab(page: Page, tab: E2eTab): Promise<void> {
 	if (tab === 'versions') {
-		// 版本时间线属于聊天页右侧检视器：先关闭设置浮层并回到对话页。
-		await closeDesktopSettingsIfOpen(page);
-		await page.locator('.app-rail [data-primary="chat"]').click();
-		const inspector = page.locator('.inspector');
-		const cls = (await inspector.getAttribute('class')) ?? '';
-		if (!cls.split(/\s+/).includes('open')) {
-			await page.getByRole('button', { name: '切换检视器' }).click();
-		}
-		await inspector.locator('[data-itab="timeline"]').click();
+		await openInspectorTab(page, 'timeline');
 		return;
 	}
 	if (tab === 'settings') {
@@ -98,7 +89,11 @@ export async function openTab(page: Page, tab: E2eTab): Promise<void> {
 }
 
 /** 在自定义 Select 中选择指定标签。 */
-export async function chooseSelect(page: Page, triggerSelector: string, label: string): Promise<void> {
+export async function chooseSelect(
+	page: Page,
+	triggerSelector: string,
+	label: string
+): Promise<void> {
 	await page.locator(triggerSelector).click();
 	await page.getByRole('option', { name: label, exact: true }).click();
 }
@@ -114,7 +109,8 @@ export async function expectSelectOption(
 	await page.keyboard.press('Escape');
 }
 
-/** 打开桌面设置浮层并切到指定分组（已打开时直接切分组）。 */export async function openSettings(
+/** 打开桌面设置浮层并切到指定分组（已打开时直接切分组）。 */
+export async function openSettings(
 	page: Page,
 	section: E2eSettingsSection = 'model'
 ): Promise<void> {

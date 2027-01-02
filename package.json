@@ -18,7 +18,8 @@
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage",
 		"test:server": "node --test server/index.test.mjs server/dev-config.test.mjs",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"test:e2e:smoke": "playwright test --grep @smoke"
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.73.0",

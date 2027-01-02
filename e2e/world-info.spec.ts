@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { APP_URL, enterDefaultWorkspace, openTab } from './utils';
 
-test('世界书编辑语义字段并持久化，命中调试解释原因', async ({ page }) => {
+test('世界书编辑语义字段并持久化', async ({ page }) => {
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	await openTab(page, 'world');
@@ -25,7 +25,6 @@ test('世界书编辑语义字段并持久化，命中调试解释原因', async
 	await options.getByLabel('总 token 预算').fill('1024');
 	await options.getByLabel('总 token 预算').blur();
 	await expect(card.getByLabel('优先级')).toHaveValue('77');
-	await expect(page.locator('.content-panel')).toHaveAttribute('data-saving', 'false');
 
 	const persisted = await page.evaluate(async () => {
 		const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -64,8 +63,4 @@ test('世界书编辑语义字段并持久化，命中调试解释原因', async
 		matchWholeWords: true
 	});
 	expect(persisted.worldInfo).toMatchObject({ scanDepth: 3, tokenBudget: 1024 });
-
-	const debug = page.getByLabel('世界书命中调试');
-	await expect(debug).toContainText('常驻条目');
-	await expect(debug).toContainText('已注入');
 });

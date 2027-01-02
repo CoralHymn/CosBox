@@ -147,6 +147,30 @@ describe('工作区背景设置', () => {
 			backgroundBlur: 6
 		});
 	});
+
+	it('窗口控制位置、样式与透明开关保存后重新加载仍保留', async () => {
+		scope.set('default');
+		const settings = createSettingsStore(kv, createScopeKv(kv, scope));
+		await settings.load();
+		await settings.saveTheme({
+			...settings.theme,
+			windowControlsPosition: 'left',
+			windowControlsStyle: 'traffic-lights',
+			windowTransparency: true
+		});
+		expect(await kv.get('settings.theme')).toMatchObject({
+			windowControlsPosition: 'left',
+			windowControlsStyle: 'traffic-lights',
+			windowTransparency: true
+		});
+		const reloaded = createSettingsStore(kv, createScopeKv(kv, scope));
+		await reloaded.load();
+		expect(reloaded.theme).toMatchObject({
+			windowControlsPosition: 'left',
+			windowControlsStyle: 'traffic-lights',
+			windowTransparency: true
+		});
+	});
 });
 
 describe('normalizeProfile', () => {

@@ -98,36 +98,28 @@ async function configureProtocol(page: Page, protocol: Protocol): Promise<void> 
 	await expect(page.getByText('模型设置已保存')).toBeVisible();
 }
 
-test('Gemini 原生 API 错误显示状态码且不追加回复', async ({ page }) => {
-	await page.route('**/llm-proxy/**', async (route) => {
-		await route.fulfill({
-			status: 401,
-			contentType: 'application/json',
-			body: JSON.stringify({ error: { message: 'invalid key' } })
-		});
-	});
-	await page.goto(APP_URL);
-	await enterDefaultWorkspace(page);
-	await configureProtocol(page, 'gemini-native');
-	await openTab(page, 'chat');
-	await page.getByPlaceholder(/输入消息/).fill('你好');
-	await page.getByRole('button', { name: '发送' }).click();
-	await expect(page.getByText(/模型服务返回 401/).first()).toBeVisible();
-	await expect(page.locator('.message.assistant')).toHaveCount(0);
-});
-
 for (const protocol of Object.keys(fixtures) as Protocol[]) {
-	test(`${protocol} 原生请求、工具循环与跨会话签名回放`, async ({ page }) => {
+	test(`@smoke ${protocol} 原生请求、工具循环与跨会话签名回放`, async ({ page }) => {
 		const fixture = fixtures[protocol];
+		const expectErrorFirst = protocol === 'gemini-native';
 		const bodies: Record<string, unknown>[] = [];
 		await page.route('**/llm-proxy/**', async (route) => {
 			const url = decodeURIComponent(route.request().url());
 			expect(url).toContain(fixture.endpoint);
 			bodies.push(route.request().postDataJSON());
+			if (expectErrorFirst && bodies.length === 1) {
+				await route.fulfill({
+					status: 401,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: { message: 'invalid key' } })
+				});
+				return;
+			}
+			const successCount = expectErrorFirst ? bodies.length - 1 : bodies.length;
 			await route.fulfill({
 				status: 200,
 				contentType: 'application/json',
-				body: JSON.stringify(bodies.length === 1 ? fixture.first : fixture.second)
+				body: JSON.stringify(successCount === 1 ? fixture.first : fixture.second)
 			});
 		});
 
@@ -135,17 +127,25 @@ for (const protocol of Object.keys(fixtures) as Protocol[]) {
 		await enterDefaultWorkspace(page);
 		await configureProtocol(page, protocol);
 		await openTab(page, 'chat');
-		await page.getByPlaceholder(/输入消息/).fill('去学校');
+
+		if (expectErrorFirst) {
+			await page.locator('[data-chat-input]').fill('你好');
+			await page.getByRole('button', { name: '发送' }).click();
+			await expect(page.getByText(/模型服务返回 401/).first()).toBeVisible();
+			await expect(page.locator('.message.assistant')).toHaveCount(0);
+		}
+
+		await page.locator('[data-chat-input]').fill('去学校');
 		await page.getByRole('button', { name: '发送' }).click();
 		await expect(page.locator('.message.assistant').last()).toContainText('已经到学校了');
-		expect(bodies).toHaveLength(2);
+		expect(bodies).toHaveLength(expectErrorFirst ? 3 : 2);
 
-		await page.getByPlaceholder(/输入消息/).fill('继续');
+		await page.locator('[data-chat-input]').fill('继续');
 		await expect(page.getByRole('button', { name: '发送' })).toBeEnabled();
 		await page.getByRole('button', { name: '发送' }).click();
 		await expect(page.locator('.message.assistant').last()).toContainText('已经到学校了');
-		await expect.poll(() => bodies.length).toBe(3);
-		const replay = JSON.stringify(bodies[2]);
+		await expect.poll(() => bodies.length).toBe(expectErrorFirst ? 4 : 3);
+		const replay = JSON.stringify(bodies.at(-1));
 		expect(replay).toContain(fixture.signature);
 		expect(replay).toContain(fixture.toolResult);
 	});

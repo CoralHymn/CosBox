@@ -119,4 +119,41 @@ describe('UpdateController', () => {
 		expect(controller.phase).toBe('up_to_date');
 		expect(controller.dialogOpen).toBe(false);
 	});
+
+	it('检查失败保留错误并可重试检查', async () => {
+		const check = vi
+			.fn<UpdateControllerDependencies['check']>()
+			.mockRejectedValueOnce(new Error('无法连接更新服务器'))
+			.mockResolvedValueOnce({ version: '0.2.0', notes: '' });
+		const { controller } = harness({ check });
+		await controller.check(true);
+		expect(controller.phase).toBe('error');
+		expect(controller.error).toBe('无法连接更新服务器');
+		expect(controller.dialogOpen).toBe(false);
+		controller.open();
+		expect(controller.dialogOpen).toBe(true);
+		await controller.retry();
+		expect(controller.phase).toBe('available');
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+
+	it('安装与刷新期间锁定弹窗关闭', async () => {
+		let finishInstall: (() => void) | undefined;
+		const { controller } = harness({
+			install: vi.fn(
+				async () =>
+					new Promise<void>((resolve) => {
+						finishInstall = resolve;
+					})
+			)
+		});
+		await controller.check(true);
+		await controller.download();
+		const installing = controller.install();
+		expect(controller.phase).toBe('installing');
+		controller.dismiss();
+		expect(controller.dialogOpen).toBe(true);
+		finishInstall?.();
+		await installing;
+	});
 });

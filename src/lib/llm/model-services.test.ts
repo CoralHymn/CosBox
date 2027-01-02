@@ -607,6 +607,22 @@ describe('deriveModelPickerOptions', () => {
 			model: DEFAULT_LLM_CONFIG.model
 		});
 	});
+
+	it('隐藏模型不进入模型选择器', () => {
+		const options = deriveModelPickerOptions({
+			...BASE,
+			modelServices: [
+				service({
+					id: 'ds-main',
+					models: [
+						{ id: 'shown', model: 'deepseek-v4-flash' },
+						{ id: 'hidden', model: 'deepseek-v4-pro', hidden: true }
+					]
+				})
+			]
+		});
+		expect(options.map((option) => option.value)).toEqual(['ds-main::shown']);
+	});
 });
 
 describe('resolveModelPickerOption', () => {

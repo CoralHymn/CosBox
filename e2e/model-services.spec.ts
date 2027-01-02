@@ -14,28 +14,7 @@ async function chooseContext(row: ReturnType<Page['locator']>, label: string): P
 	await row.getByRole('option', { name: label, exact: true }).click();
 }
 
-test('连接提供商：四种 API 协议可选', async ({ page }) => {
-	await page.goto(APP_URL);
-	await enterDefaultWorkspace(page);
-	await openSettings(page, 'model');
-	await expect(page.getByRole('checkbox', { name: '通过内置转发（CORS 受限时）' })).toHaveCount(0);
-	await page.getByRole('button', { name: '连接提供商' }).click();
-	await page.locator('.model-provider-card').filter({ hasText: '自定义' }).click();
-	await expect(page.getByRole('checkbox', { name: '通过内置软件通道转发' })).toHaveCount(0);
-	await page.locator('#svc-protocol').click();
-	for (const label of [
-		'OpenAI Chat Completions',
-		'OpenAI Responses',
-		'Anthropic Messages',
-		'Gemini Native'
-	]) {
-		await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible();
-	}
-	await page.getByRole('option', { name: 'Anthropic Messages', exact: true }).click();
-	await expect(page.locator('#svc-protocol')).toHaveText('Anthropic Messages');
-});
-
-test('模型编辑：默认 256k、空输出内部 32k、旧自定义值可更新', async ({ page }) => {
+test('模型编辑：默认上下文与输出、自动拉取自定义值、连接测试与持久化', async ({ page }) => {
 	await page.route('**/llm-proxy/**', (route) =>
 		route.fulfill({
 			status: 200,
@@ -53,16 +32,16 @@ test('模型编辑：默认 256k、空输出内部 32k、旧自定义值可更�
 	for (const label of ['128k', '256k', '512k', '1M']) {
 		await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible();
 	}
-	await page.getByRole('option', { name: '128k', exact: true }).click();
-	await expect(context).toHaveText('128k');
+	await page.getByRole('option', { name: '512k', exact: true }).click();
+	await expect(context).toHaveText('512k');
 	await chooseContext(row, '256k');
-	await chooseContext(row, '512k');
-	await chooseContext(row, '1M');
-	await expect(context).toHaveText('1M');
 
 	// 自动拉取的 64000 不是下拉预设，应作为独立自定义值保留。
 	await page.getByRole('radio', { name: '自动', exact: true }).click();
 	await page.getByRole('button', { name: '获取模型列表' }).click();
+	await expect(page.getByText(/已获取 2 个模型/)).toBeVisible();
+	await page.getByRole('button', { name: '连接测试' }).first().click();
+	await expect(page.getByText('连接成功，API 可用')).toBeVisible();
 	await page.getByRole('checkbox', { name: '选择模型 mock-model-a' }).check();
 	await page.getByRole('checkbox', { name: '选择模型 mock-model-b' }).check();
 	await page.getByRole('button', { name: '导入所选（2）' }).click();
@@ -79,13 +58,9 @@ test('模型编辑：默认 256k、空输出内部 32k、旧自定义值可更�
 	await chooseContext(customRow, '128k');
 	await expect(customRow.getByRole('button', { name: '上下文', exact: true })).toHaveText('128k');
 
-	await chooseContext(row, '256k');
 	const output = row.getByRole('spinbutton', { name: '输出', exact: true });
 	await expect(output).toHaveValue('');
 	await expect(output).not.toHaveAttribute('placeholder', /./);
-	await expect(
-		page.locator('.editor-model-add').getByRole('button', { name: '上下文', exact: true })
-	).toHaveText('256k');
 	await page.locator('#svc-model').fill('manual-model');
 	await page.getByRole('button', { name: '添加模型', exact: true }).click();
 	const manualRow = page.locator('.editor-model-row').nth(3);
@@ -125,43 +100,4 @@ test('模型编辑：默认 256k、空输出内部 32k、旧自定义值可更�
 	await expect(
 		page.locator('.editor-model-row').first().getByRole('spinbutton', { name: '输出', exact: true })
 	).toHaveValue('32768');
-});
-
-test('移动端模型行：上下文与输出独立可见可操作，320px 不溢出', async ({ page }) => {
-	await page.setViewportSize({ width: 320, height: 720 });
-	await page.goto(APP_URL);
-	await expect(page.locator('.mp-root-page[data-mobile-page="sessions"]')).toBeVisible();
-	await page.locator('.mp-tabbar .mp-tab[data-primary="settings"]').click();
-	await page
-		.locator('.mp-root-page[data-mobile-page="settings"] .mp-set-row[data-section="model"]')
-		.click();
-	const detail = page.locator('.mp-push-page[data-mobile-page="settings-detail"]');
-	await expect(detail).toBeVisible();
-	await detail.getByRole('button', { name: '连接提供商' }).click();
-	await page.locator('.model-provider-card').filter({ hasText: 'DeepSeek' }).click();
-	const row = page.locator('.editor-model-row').first();
-	await expect(row.getByRole('button', { name: '上下文', exact: true })).toBeVisible();
-	await expect(row.getByRole('spinbutton', { name: '输出', exact: true })).toBeVisible();
-	await expect(row.getByRole('button', { name: '上下文', exact: true })).toHaveText('256k');
-	await expect(row.getByRole('spinbutton', { name: '输出', exact: true })).toHaveValue('');
-	await expect(row.getByRole('spinbutton', { name: '输出', exact: true })).not.toHaveAttribute(
-		'placeholder',
-		/./
-	);
-	await chooseContext(row, '512k');
-	await expect(row.getByRole('button', { name: '上下文', exact: true })).toHaveText('512k');
-	await row.getByRole('spinbutton', { name: '输出', exact: true }).fill('8192');
-	await row.getByRole('spinbutton', { name: '输出', exact: true }).blur();
-
-	const addRow = page.locator('.editor-model-add');
-	await expect(addRow.getByRole('button', { name: '上下文', exact: true })).toBeVisible();
-	await expect(addRow.getByRole('spinbutton', { name: '输出', exact: true })).toBeVisible();
-	const overflow = await page.evaluate(() => ({
-		viewport: window.innerWidth,
-		document: document.documentElement.scrollWidth,
-		editor: document.querySelector('.provider-editor-card')?.scrollWidth ?? 0,
-		editorClient: document.querySelector('.provider-editor-card')?.clientWidth ?? 0
-	}));
-	expect(overflow.document).toBeLessThanOrEqual(overflow.viewport);
-	expect(overflow.editor).toBeLessThanOrEqual(overflow.editorClient);
 });

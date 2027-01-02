@@ -10,6 +10,7 @@ import {
 	findOfficialBackground,
 	findThemePreset,
 	getEffectiveBackgroundUrl,
+	normalizeThemeAppearance,
 	OFFICIAL_BACKGROUNDS,
 	resolveThemeCss,
 	resolveThemePalette,
@@ -408,5 +409,46 @@ describe('resolveThemeCss / applyThemeToDocument', () => {
 		expect(() =>
 			applyThemeToDocument({ ...DEFAULT_THEME_CONFIG, colors: { bg: '#000000' } })
 		).not.toThrow();
+	});
+});
+
+describe('normalizeThemeAppearance', () => {
+	it('保留窗口控制位置、样式与透明开关并收敛非法值', () => {
+		expect(
+			normalizeThemeAppearance({
+				presetId: 'catppuccin-dark',
+				colors: { accent: '#7130c7' },
+				themeMode: 'light',
+				lightThemeId: 'catppuccin-light',
+				darkThemeId: 'catppuccin-dark',
+				windowControlsPosition: 'left',
+				windowControlsStyle: 'traffic-lights',
+				windowTransparency: true
+			})
+		).toEqual({
+			presetId: 'catppuccin-dark',
+			colors: { accent: '#7130c7' },
+			themeMode: 'light',
+			lightThemeId: 'catppuccin-light',
+			darkThemeId: 'catppuccin-dark',
+			windowControlsPosition: 'left',
+			windowControlsStyle: 'traffic-lights',
+			windowTransparency: true
+		});
+
+		expect(
+			normalizeThemeAppearance({
+				themeMode: 'invalid' as never,
+				windowControlsPosition: 'top' as never,
+				windowControlsStyle: 'unknown' as never,
+				windowTransparency: 'yes' as never
+			})
+		).toMatchObject({
+			presetId: DEFAULT_THEME_CONFIG.presetId,
+			themeMode: undefined,
+			windowControlsPosition: 'right',
+			windowControlsStyle: 'classic',
+			windowTransparency: false
+		});
 	});
 });

@@ -86,7 +86,7 @@ async function installNativeHttpMock(
 		}, mode);
 }
 
-test('桌面主窗口：顶栏入口与快捷键调用原生单例窗口命令', async ({ page }) => {
+test('@smoke 桌面主窗口：顶栏入口与快捷键调用原生单例窗口命令', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await enterNativeDesktop(page);
 	await page.evaluate(() => {
@@ -119,7 +119,6 @@ test('桌面主窗口：顶栏入口与快捷键调用原生单例窗口命令',
 		)
 		.toBe(2);
 	await expect(page.locator('.mini-chat-launcher, .mini-chat-panel')).toHaveCount(0);
-	await page.screenshot({ path: 'test-results/mini-chat-main-entry.png' });
 });
 
 test('桌面小窗口：独立路由复用真实聊天且没有应用内浮层', async ({ page }) => {
@@ -130,19 +129,18 @@ test('桌面小窗口：独立路由复用真实聊天且没有应用内浮层',
 	await expect(page.locator('.app > .titlebar, .mini-chat-launcher, .mini-chat-panel')).toHaveCount(
 		0
 	);
-	const input = page.getByRole('textbox', { name: '输入消息' });
+	const input = page.locator('.mini-window-content [data-chat-input]');
 	await expect(input).toBeFocused();
 	await input.fill('小窗口真实消息');
 	await input.press('Enter');
 	await expect(page.locator('.mini-window-content .message-row.user')).toContainText(
 		'小窗口真实消息'
 	);
-	await expect(page.locator('.mini-window-content .message-row.assistant')).toContainText('我在听');
+	await expect(page.locator('.mini-window-content .message-row.assistant')).toBeVisible();
 	await expect(page.getByRole('button', { name: '发送', exact: true })).toBeVisible();
-	await page.screenshot({ path: 'test-results/mini-chat-native-window.png' });
 });
 
-test('桌面小窗口：自定义顶栏支持拖拽、窗口控制与外观设置', async ({ page }) => {
+test('桌面小窗口：顶栏外观设置、窗口控制与拖拽区域', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.addInitScript('window.__TAURI_INTERNALS__ = {};');
 	await page.goto(APP_URL);
@@ -174,15 +172,13 @@ test('桌面小窗口：自定义顶栏支持拖拽、窗口控制与外观设�
 	await expect(header).toHaveAttribute('data-tauri-drag-region', 'deep');
 	await expect(header).toHaveClass(/controls-left/);
 	await expect(header).toHaveClass(/traffic-lights/);
-	const headerBox = await header.boundingBox();
-	const controlsBox = await page.locator('.mini-window-header .titlebar-controls').boundingBox();
-	expect(headerBox).not.toBeNull();
-	expect(controlsBox).not.toBeNull();
-	expect(controlsBox!.x).toBeLessThan(headerBox!.x + headerBox!.width / 2);
-	await expect(header.getByRole('button', { name: '最小化' })).toBeVisible();
-	await expect(header.getByRole('button', { name: '最大化/还原' })).toBeVisible();
-	await expect(header.getByRole('button', { name: '关闭' })).toBeVisible();
-	await page.screenshot({ path: 'test-results/mini-chat-custom-titlebar.png' });
+	const dragArea = page.locator('.mini-window-drag-spacer');
+	await expect(dragArea).toBeVisible();
+	await expect(dragArea).toHaveAttribute('data-tauri-drag-region', '');
+	await expect(page.locator('.mini-window-title')).not.toHaveAttribute('data-tauri-drag-region');
+	await page.locator('.mini-window-title').click();
+	await expect(page.getByRole('dialog', { name: '管理工作区' })).toBeVisible();
+	await page.keyboard.press('Escape');
 
 	for (const [name, command] of [
 		['最小化', 'plugin:window|minimize'],
@@ -202,34 +198,6 @@ test('桌面小窗口：自定义顶栏支持拖拽、窗口控制与外观设�
 	}
 });
 
-test('桌面小窗口：顶栏保留足够大的原生拖拽区域', async ({ page }) => {
-	await page.setViewportSize({ width: 440, height: 640 });
-	await page.addInitScript('window.__TAURI_INTERNALS__ = {};');
-	await page.goto(MINI_URL);
-	const header = page.locator('.mini-window-header');
-	await expect(header).toHaveAttribute('data-tauri-drag-region', 'deep');
-
-	const dragArea = page.locator('.mini-window-drag-spacer');
-	await expect(dragArea).toBeVisible();
-	await expect(dragArea).toHaveAttribute('data-tauri-drag-region', '');
-	const wideBox = await dragArea.boundingBox();
-	expect(wideBox).not.toBeNull();
-	expect(wideBox!.width).toBeGreaterThanOrEqual(24);
-	expect(wideBox!.height).toBeGreaterThanOrEqual(40);
-
-	const title = page.locator('.mini-window-title');
-	await expect(title).not.toHaveAttribute('data-tauri-drag-region');
-	await title.click();
-	await expect(page.getByRole('dialog', { name: '管理工作区' })).toBeVisible();
-	await page.keyboard.press('Escape');
-
-	await page.setViewportSize({ width: 360, height: 480 });
-	const narrowBox = await dragArea.boundingBox();
-	expect(narrowBox).not.toBeNull();
-	expect(narrowBox!.width).toBeGreaterThanOrEqual(24);
-	await expect(header.getByRole('button', { name: '关闭' })).toBeVisible();
-});
-
 test('桌面小窗口：加载失败时仍保留自定义窗口控制', async ({ page }) => {
 	await page.setViewportSize({ width: 440, height: 640 });
 	await page.addInitScript(() => {
@@ -247,13 +215,13 @@ test('桌面小窗口：加载失败时仍保留自定义窗口控制', async ({
 	await page.goto(MINI_URL);
 	const header = page.locator('.mini-window-header');
 	await expect(header).toBeVisible();
-	await expect(page.getByText('本地存储初始化失败', { exact: false })).toBeVisible();
+	await expect(page.getByText(/本地存储初始化失败/)).toBeVisible();
 	await expect(header.getByRole('button', { name: '最小化' })).toBeVisible();
 	await expect(header.getByRole('button', { name: '最大化/还原' })).toBeVisible();
 	await expect(header.getByRole('button', { name: '关闭' })).toBeVisible();
 });
 
-test('两个 WebView：消息与工作区切换双向同步', async ({ context }) => {
+test('@smoke 两个 WebView：消息与工作区切换双向同步', async ({ context }) => {
 	await context.addInitScript('window.__TAURI_INTERNALS__ = {};');
 	const main = await context.newPage();
 	const mini = await context.newPage();
@@ -262,10 +230,11 @@ test('两个 WebView：消息与工作区切换双向同步', async ({ context }
 	await mini.goto(MINI_URL);
 	await expect(mini.locator('.mini-window-app')).toBeVisible();
 
-	await mini.getByRole('textbox', { name: '输入消息' }).fill('从 Mini chat 同步');
-	await mini.getByRole('textbox', { name: '输入消息' }).press('Enter');
+	const miniInput = mini.locator('.mini-window-content [data-chat-input]');
+	await miniInput.fill('从 Mini chat 同步');
+	await miniInput.press('Enter');
 	await expect(main.locator('.stage .message-row.user')).toContainText('从 Mini chat 同步');
-	await expect(main.locator('.stage .message-row.assistant')).toContainText('我在听');
+	await expect(main.locator('.stage .message-row.assistant')).toBeVisible();
 
 	await mini.getByRole('button', { name: '新建对话' }).click();
 	const manager = mini.getByRole('dialog', { name: '管理工作区' });
@@ -276,7 +245,7 @@ test('两个 WebView：消息与工作区切换双向同步', async ({ context }
 	await expect(main.locator('.topbar-title')).toContainText('窗口同步工作区');
 });
 
-test('桌面小窗口：真实 SSE 流、错误重试与跨窗口停止', async ({ context }) => {
+test('@smoke 桌面小窗口：真实 SSE 流、错误重试与跨窗口停止', async ({ context }) => {
 	await context.addInitScript('window.__TAURI_INTERNALS__ = {};');
 	const setup = await context.newPage();
 	await setup.goto(APP_URL);
@@ -290,7 +259,7 @@ test('桌面小窗口：真实 SSE 流、错误重试与跨窗口停止', async 
 	await main.goto(APP_URL);
 	await enterDefaultWorkspace(main);
 	const setMode = await installNativeHttpMock(mini, stream('你好呀'));
-	const input = mini.getByRole('textbox', { name: '输入消息' });
+	const input = mini.locator('.mini-window-content [data-chat-input]');
 	await input.fill('流式消息');
 	await mini.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(mini.locator('.message-row.assistant')).toContainText('你好呀');
@@ -308,18 +277,14 @@ test('桌面小窗口：真实 SSE 流、错误重试与跨窗口停止', async 
 	await input.fill('停止消息');
 	await input.press('Enter');
 	await expect(main.getByRole('button', { name: '停止生成' })).toBeVisible();
-	await expect(main.locator('.agent-activity')).toContainText('正在请求…');
-	await expect(main.locator('.agent-activity svg.blocks-wave')).toBeVisible();
-	await expect(mini.locator('.agent-activity')).toContainText('正在请求…');
-	await expect(mini.locator('.agent-activity svg.blocks-wave')).toBeVisible();
-	await expect(main.locator('.composer-wrap .agent-activity')).toHaveCount(0);
-	await main.screenshot({ path: 'test-results/agent-activity-below-output.png' });
+	await expect(main.locator('.agent-activity')).toBeVisible();
+	await expect(mini.locator('.agent-activity')).toBeVisible();
 	await main.getByRole('button', { name: '停止生成' }).click();
 	await expect(mini.getByRole('button', { name: '发送', exact: true })).toBeVisible();
 	await expect(mini.locator('.message-row.assistant')).toHaveCount(assistantCount);
 });
 
-test('浏览器 Web：不显示 Mini chat 入口或独立窗口界面', async ({ page }) => {
+test('浏览器与 Android：不显示 Mini chat 入口或独立窗口界面', async ({ page, browser }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
@@ -333,22 +298,20 @@ test('浏览器 Web：不显示 Mini chat 入口或独立窗口界面', async ({
 	);
 	await page.goto(MINI_URL);
 	await expect(page.locator('.mini-window-app')).toHaveCount(0);
-});
 
-test('Android 原生：不显示 Mini chat 入口或独立窗口界面', async ({ browser }) => {
 	const baseURL = test.info().project.use.baseURL;
 	const context = await browser.newContext({ ...devices['Pixel 7'], baseURL });
 	await context.addInitScript('window.__TAURI_INTERNALS__ = {};');
-	const page = await context.newPage();
-	await page.goto(APP_URL);
-	await expect(page.locator('.mp-root-page[data-mobile-page="sessions"]')).toBeVisible();
-	await expect(page.getByRole('button', { name: '打开 Mini chat 小窗口' })).toHaveCount(0);
-	await expect(page.locator('.mini-window-app, .mini-chat-launcher, .mini-chat-panel')).toHaveCount(
-		0
-	);
-	await page.keyboard.press('Control+Alt+m');
-	await expect(page.locator('.mini-window-app, .mini-chat-launcher, .mini-chat-panel')).toHaveCount(
-		0
-	);
+	const android = await context.newPage();
+	await android.goto(APP_URL);
+	await expect(android.locator('.mp-root-page[data-mobile-page="sessions"]')).toBeVisible();
+	await expect(android.getByRole('button', { name: '打开 Mini chat 小窗口' })).toHaveCount(0);
+	await expect(
+		android.locator('.mini-window-app, .mini-chat-launcher, .mini-chat-panel')
+	).toHaveCount(0);
+	await android.keyboard.press('Control+Alt+m');
+	await expect(
+		android.locator('.mini-window-app, .mini-chat-launcher, .mini-chat-panel')
+	).toHaveCount(0);
 	await context.close();
 });

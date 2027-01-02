@@ -103,4 +103,29 @@ describe('MessageBubble', () => {
 		const target = render(baseMessage({ id: 'stream-draft', content: '', segments: [] }));
 		expect(target.querySelector('.message')?.textContent).not.toContain('无正文');
 	});
+
+	test('renders legacy thinking collapsed until expanded', () => {
+		const target = render(baseMessage({ content: '最终回复', thinking: '让我先想想' }));
+		const details = target.querySelector<HTMLDetailsElement>('details.thinking');
+		expect(details).not.toBeNull();
+		expect(details?.open).toBe(false);
+		expect(details?.querySelector('summary')?.textContent).toBe('思考过程');
+		expect(details?.querySelector('pre')?.textContent).toBe('让我先想想');
+	});
+
+	test('edits a message inline and saves trimmed content through onEdit', async () => {
+		const onEdit = vi.fn(async () => undefined);
+		const target = render(baseMessage({ id: 'm-edit', content: '旧正文' }), { onEdit });
+		target.querySelector<HTMLButtonElement>('[aria-label="编辑消息"]')!.click();
+		flushSync();
+		const textarea = target.querySelector<HTMLTextAreaElement>('textarea.inline-edit');
+		expect(textarea).not.toBeNull();
+		expect(textarea?.value).toBe('旧正文');
+		textarea!.value = '  新正文  ';
+		textarea!.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		target.querySelector<HTMLButtonElement>('[aria-label="保存"]')!.click();
+		await vi.waitFor(() => expect(onEdit).toHaveBeenCalledWith('m-edit', '新正文'));
+		await vi.waitFor(() => expect(target.querySelector('textarea.inline-edit')).toBeNull());
+	});
 });

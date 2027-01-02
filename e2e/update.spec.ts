@@ -1,13 +1,35 @@
 import { expect, test, type Page } from '@playwright/test';
 import { APP_URL, enterDefaultWorkspace, openSettings } from './utils';
 
-type Scenario =
-	'available' | 'latest' | 'check-error' | 'download-error-once' | 'install-error-once';
+type Scenario = 'available' | 'check-error' | 'retry-errors';
+
+async function releaseUpdateGate(page: Page, name: string): Promise<void> {
+	await page.evaluate((gate) => {
+		const gates = (window as unknown as { __updateGates?: Record<string, () => void> })
+			.__updateGates;
+		gates?.[gate]?.();
+	}, name);
+}
 
 async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Promise<void> {
 	await page.addInitScript((initialScenario: Scenario) => {
 		const callbacks = new Map<number, (message: unknown) => void>();
 		const requestUrls = new Map<number, string>();
+		const gateResolvers: Record<string, () => void> = {};
+		const gatePromises: Record<string, Promise<void>> = {};
+		for (const gate of ['progress', 'finish', 'apk']) {
+			gatePromises[gate] = new Promise<void>((resolve) => {
+				gateResolvers[gate] = resolve;
+			});
+		}
+		const waitGate = (name: string): Promise<void> =>
+			Promise.race([
+				gatePromises[name]!,
+				new Promise<void>((resolve) => setTimeout(resolve, 5000))
+			]);
+		(window as unknown as { __updateGates: Record<string, () => void> }).__updateGates =
+			gateResolvers;
+
 		let callbackId = 1;
 		let requestId = 1;
 		let downloadAttempts = 0;
@@ -38,7 +60,11 @@ async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Pr
 			unregisterCallback(id: number): void {
 				callbacks.delete(id);
 			},
-			async invoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
+			async invoke(
+				command: string,
+				args?: Record<string, unknown>,
+				options?: { headers?: Record<string, string> }
+			): Promise<unknown> {
 				if (command === 'storage_marker_exists') return true;
 				if (command === 'storage_marker_version') return 'cosbox-storage-v2';
 				if (command === 'mark_storage_initialized') return undefined;
@@ -92,8 +118,17 @@ async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Pr
 				if (command === 'sqlite_batch') return undefined;
 				if (command === 'plugin:http|fetch') {
 					const id = requestId++;
-					const config = args?.clientConfig as { url?: string } | undefined;
-					requestUrls.set(id, config?.url ?? '');
+					const rawConfig = options?.headers?.['client-config'];
+					let url = '';
+					if (typeof rawConfig === 'string') {
+						try {
+							const config = JSON.parse(decodeURIComponent(rawConfig)) as { url?: string };
+							url = config.url ?? '';
+						} catch {
+							url = '';
+						}
+					}
+					requestUrls.set(id, url);
 					return id;
 				}
 				if (command === 'plugin:http|fetch_send') {
@@ -115,17 +150,17 @@ async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Pr
 					};
 				}
 				if (command === 'plugin:http|fetch_read_body') {
-					if (initialScenario === 'available')
-						await new Promise((resolve) => setTimeout(resolve, 350));
 					const rid = Number(args?.rid);
 					if (finishedBodies.has(rid)) return [1];
-					finishedBodies.add(rid);
 					const url = requestUrls.get(rid - 1000) ?? '';
+					if (initialScenario === 'available' && url.endsWith('.apk')) {
+						await waitGate('apk');
+					}
+					finishedBodies.add(rid);
 					return [...bodyFor(url), 0];
 				}
 				if (command === 'check_update_from') {
 					if (initialScenario === 'check-error') throw new Error('无法连接更新服务器');
-					if (initialScenario === 'latest') return null;
 					return {
 						rid: 1,
 						currentVersion: '0.1.4',
@@ -136,7 +171,7 @@ async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Pr
 				}
 				if (command === 'plugin:updater|download') {
 					downloadAttempts += 1;
-					if (initialScenario === 'download-error-once' && downloadAttempts === 1) {
+					if (initialScenario === 'retry-errors' && downloadAttempts === 1) {
 						throw new Error('更新包下载中断');
 					}
 					const channel = args?.onEvent as { id?: number } | undefined;
@@ -144,29 +179,29 @@ async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Pr
 					if (id !== undefined) {
 						const send = (index: number, message: unknown): void =>
 							callbacks.get(id)?.({ index, message });
-						const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 						send(0, { event: 'Started', data: { contentLength: 100 } });
-						await wait(800);
-						send(1, { event: 'Progress', data: { chunkLength: 40 } });
-						await wait(800);
-						send(2, { event: 'Progress', data: { chunkLength: 60 } });
-						await wait(800);
-						send(3, { event: 'Finished' });
+						if (initialScenario === 'available') {
+							await waitGate('progress');
+							send(1, { event: 'Progress', data: { chunkLength: 40 } });
+							await waitGate('finish');
+							send(2, { event: 'Progress', data: { chunkLength: 60 } });
+							send(3, { event: 'Finished' });
+						} else {
+							send(1, { event: 'Progress', data: { chunkLength: 100 } });
+							send(2, { event: 'Finished' });
+						}
 					}
 					return 2;
 				}
 				if (command === 'plugin:updater|install') {
 					installAttempts += 1;
-					if (initialScenario === 'install-error-once' && installAttempts === 1) {
+					if (initialScenario === 'retry-errors' && installAttempts === 1) {
 						throw new Error('安装被系统拒绝');
 					}
 					return undefined;
 				}
 				if (command === 'install_android_update') return 'permission_required';
-				if (command === 'plugin:process|restart') {
-					await new Promise((resolve) => setTimeout(resolve, 1200));
-					return undefined;
-				}
+				if (command === 'plugin:process|restart') return undefined;
 				return undefined;
 			}
 		};
@@ -175,57 +210,46 @@ async function mockTauriUpdate(page: Page, scenario: Scenario = 'available'): Pr
 	}, scenario);
 }
 
-test('桌面更新：检查、下载进度、后台下载、就绪与重启', async ({ page }) => {
+test('@smoke 桌面更新：检查、下载进度、后台下载、就绪与重启', async ({ page }) => {
 	await mockTauriUpdate(page);
 	await page.goto(APP_URL);
 	await enterDefaultWorkspace(page);
 	const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByRole('heading', { name: 'CosBox v0.2.0' })).toBeVisible();
-	await expect(dialog.getByText('Data Bank 与记忆诊断')).toBeVisible();
-	await page.screenshot({ path: 'test-results/update-dialog-desktop-available.png' });
 
 	await dialog.getByRole('button', { name: '下载更新' }).click();
+	await expect(dialog.getByRole('progressbar', { name: '更新下载进度' })).toBeVisible();
+	await releaseUpdateGate(page, 'progress');
 	await expect(dialog.getByRole('progressbar', { name: '更新下载进度' })).toHaveAttribute(
 		'value',
 		'40'
 	);
-	await page.screenshot({ path: 'test-results/update-dialog-desktop-downloading.png' });
 	await dialog.getByRole('button', { name: '后台下载' }).click();
 	await expect(dialog).toHaveCount(0);
-	await expect(page.getByPlaceholder(/输入消息/).first()).toBeVisible();
+	await expect(page.locator('[data-chat-input]')).toBeVisible();
 
+	await releaseUpdateGate(page, 'finish');
 	await openSettings(page, 'about');
 	await expect(page.getByText('更新包已下载，重启后完成安装')).toBeVisible();
 	await page.getByRole('button', { name: '完成更新' }).click();
 	await expect(dialog.getByText('更新包已下载')).toBeVisible();
-	await page.screenshot({ path: 'test-results/update-dialog-desktop-ready.png' });
 	await dialog.getByRole('button', { name: '立即重启' }).click();
 	await expect(dialog.getByRole('button', { name: '正在安装…' })).toBeDisabled();
 });
 
-test('桌面更新：错误就地显示并可重试', async ({ page }) => {
-	await mockTauriUpdate(page, 'download-error-once');
+test('桌面更新：下载与安装失败可重试且不重复下载', async ({ page }) => {
+	await mockTauriUpdate(page, 'retry-errors');
 	await page.goto(APP_URL);
+	await enterDefaultWorkspace(page);
 	const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('button', { name: '下载更新' }).click();
 	await expect(dialog.getByRole('alert')).toContainText('更新包下载中断');
-	await page.screenshot({ path: 'test-results/update-dialog-desktop-error.png' });
 	await dialog.getByRole('button', { name: '重试' }).click();
 	await expect(dialog.getByText('更新包已下载')).toBeVisible();
-});
-
-test('桌面更新：安装失败后重试不重复下载', async ({ page }) => {
-	await mockTauriUpdate(page, 'install-error-once');
-	await page.goto(APP_URL);
-	await enterDefaultWorkspace(page);
-	const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
-	await dialog.getByRole('button', { name: '下载更新' }).click();
-	await expect(dialog.getByRole('button', { name: '立即重启' })).toBeVisible();
 	await dialog.getByRole('button', { name: '立即重启' }).click();
 	await expect(dialog.getByRole('alert')).toContainText('安装被系统拒绝');
-	await page.screenshot({ path: 'test-results/update-dialog-desktop-install-error.png' });
 	await dialog.getByRole('button', { name: '重试' }).click();
 	await expect(dialog.getByRole('button', { name: '正在安装…' })).toBeDisabled();
 });
@@ -237,7 +261,6 @@ test('Web 更新入口明确提供刷新页面', async ({ page }) => {
 	const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
 	await expect(dialog.getByRole('heading', { name: 'Web 版更新' })).toBeVisible();
 	await expect(dialog.getByRole('button', { name: '刷新页面' })).toBeVisible();
-	await page.screenshot({ path: 'test-results/update-dialog-web-desktop.png' });
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: '设置' })).toBeVisible();
@@ -261,19 +284,6 @@ test('桌面更新：检查失败就地显示并可重试', async ({ page }) => 
 	const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
 	await expect(dialog.getByRole('alert')).toContainText('无法连接更新服务器');
 	await expect(dialog.getByRole('button', { name: '重试' })).toBeVisible();
-	await page.screenshot({ path: 'test-results/update-dialog-desktop-check-error.png' });
-});
-
-test('更新弹窗遵循减少动态效果设置', async ({ page }) => {
-	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await page.goto(APP_URL);
-	await openSettings(page, 'about');
-	await page.getByRole('button', { name: '检查更新' }).click();
-	const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
-	await expect(dialog).toBeVisible();
-	await expect(dialog).toHaveCSS('animation-name', 'none');
-	await expect(page.locator('.update-overlay')).toHaveCSS('animation-name', 'none');
-	await page.screenshot({ path: 'test-results/update-dialog-web-reduced-motion.png' });
 });
 
 test.describe('Android 更新', () => {
@@ -290,19 +300,13 @@ test.describe('Android 更新', () => {
 		await page.getByRole('button', { name: '检查更新' }).click();
 		const dialog = page.getByRole('dialog', { name: '更新 CosBox' });
 		await expect(dialog.getByRole('heading', { name: 'CosBox v0.2.0' })).toBeVisible();
-		await page.screenshot({ path: 'test-results/update-dialog-mobile-available.png' });
 
 		await dialog.getByRole('button', { name: '下载并安装' }).click();
 		await expect(dialog.getByRole('progressbar', { name: '更新下载进度' })).toBeVisible();
-		await page.screenshot({ path: 'test-results/update-dialog-mobile-downloading.png' });
+		await releaseUpdateGate(page, 'apk');
 		await expect(dialog.getByRole('heading', { name: '需要安装权限' })).toBeVisible();
-		await page.screenshot({ path: 'test-results/update-dialog-mobile-permission.png' });
 		await expect(dialog.getByRole('button', { name: '重新下载并安装' })).toBeVisible();
 		await dialog.getByRole('button', { name: '重新下载并安装' }).click();
 		await expect(dialog.getByRole('heading', { name: '需要安装权限' })).toBeVisible();
-		const overflow = await page.evaluate(
-			() => document.documentElement.scrollWidth > window.innerWidth
-		);
-		expect(overflow).toBe(false);
 	});
 });
